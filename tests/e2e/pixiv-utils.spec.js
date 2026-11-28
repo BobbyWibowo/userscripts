@@ -289,6 +289,38 @@ test('keeps mobile blocked cards sized by preserving the thumbnail link', async 
   expect(result.linkHeight).toBeGreaterThan(0);
 });
 
+test('keeps discovery thumbnail links visible after blocking', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(() => {
+    const card = document.createElement('li');
+    card.dataset.pixiv_utils_blocked = 'true';
+    card.innerHTML = `
+      <div class="sc-a5d757d0-4">
+        <div type="illust">
+          <div class="relative z-0">
+            <a class="gtm-illust-recommend-thumbnail-link" href="/artworks/1">
+              <div class="sc-def1bc41-0"><figure></figure></div>
+            </a>
+            <div class="sc-a5d757d0-2">
+              <a class="gtm-illust-recommend-title" href="/artworks/1">Title</a>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.append(card);
+    const thumbnail = card.querySelector('.gtm-illust-recommend-thumbnail-link');
+    const title = card.querySelector('.gtm-illust-recommend-title');
+    return {
+      thumbnailDisplay: getComputedStyle(thumbnail).display,
+      titleDisplay: getComputedStyle(title).display
+    };
+  });
+
+  expect(result.thumbnailDisplay).not.toBe('none');
+  expect(result.titleDisplay).toBe('none');
+});
+
 test('uses small image styling for React mobile standard grids', async ({ page }) => {
   await openFixture(page);
 
