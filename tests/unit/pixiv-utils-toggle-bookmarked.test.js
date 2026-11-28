@@ -115,6 +115,38 @@ describe('pixiv-utils toggle bookmarked', () => {
     expect(hiddenStates()).toEqual([true, false]);
   });
 
+  it('limits preset sections to their allowed display modes', async () => {
+    const pixiv = await load();
+
+    const discovery = document.createElement('div');
+    discovery.className = 'bg-background1';
+    discovery.innerHTML = '<div><div class="grid"><div class="flex"></div></div></div><div class="gtm-illust-recommend-zone"></div>';
+    const zone = discovery.querySelector('.gtm-illust-recommend-zone');
+    zone.append(document.querySelector('#card-marker'), document.querySelector('#card-plain'));
+    document.body.append(discovery);
+
+    await pixiv.observeElement(discovery);
+
+    const toggle = discovery.querySelector('.pixiv_utils_toggle_bookmarked');
+    const mode = () => discovery.dataset[MODE_KEY];
+    expect(toggle).not.toBeNull();
+    expect(mode()).toBe('0');
+
+    press(toggle);
+    expect(mode()).toBe('1');
+    expect(toggle.textContent).toContain('Show not bookmarked');
+    expect(hiddenStates()).toEqual([true, false]);
+
+    press(toggle);
+    expect(mode()).toBe('0');
+    expect(toggle.textContent).toContain('Show all');
+    expect(hiddenStates()).toEqual([false, false]);
+
+    press(toggle, 'contextmenu');
+    expect(mode()).toBe('1');
+    expect(hiddenStates()).toEqual([true, false]);
+  });
+
   it('adopts the saved preference on shift-click', async () => {
     const pixiv = await load();
     const element = await openSection(pixiv);
