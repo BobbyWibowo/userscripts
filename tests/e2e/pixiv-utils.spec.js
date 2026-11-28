@@ -63,11 +63,11 @@ const installStubs = settings => {
   };
 };
 
-const openFixture = async (page, settings = {}) => {
+const openFixture = async (page, settings = {}, fixturePath = FIXTURE_PATH) => {
   await page.addInitScript(installStubs, settings);
   await page.addInitScript({ path: GMCONFIG_PATH });
   await page.addInitScript({ path: SCRIPT_PATH });
-  await page.goto(FIXTURE_PATH);
+  await page.goto(fixturePath);
 };
 
 /**
@@ -238,12 +238,6 @@ test('re-adds edit bookmark buttons to reused artist bar cards', async ({ page }
     host.querySelector('nav > div').append(clone);
     document.body.append(host);
 
-    const anchor = clone.querySelector('a[href*="/artworks/"]');
-    window.__pixivUtilsObserved.deliver({
-      type: 'childList',
-      target: anchor.parentElement,
-      addedNodes: [anchor]
-    });
     await new Promise(resolve => setTimeout(resolve, 800));
     return {
       processed,
@@ -325,6 +319,46 @@ test('keeps discovery thumbnail links visible after blocking', async ({ page }) 
   expect(result.cardVisibility).toBe('visible');
   expect(result.thumbnailDisplay).not.toBe('none');
   expect(result.titleDisplay).toBe('none');
+});
+
+test('processes at most the first 60 toggle-section cards without a test hook', async ({ page }) => {
+  await openFixture(page, {}, '/tests/fixtures/pixiv-batch.html');
+  await page.waitForFunction(() => document.querySelector('style') !== null);
+
+  await page.evaluate(() => {
+    const section = document.createElement('section');
+    section.dataset.pixiv_utils_toggle_bookmarked_section = 'batch';
+    section.dataset.pixiv_utils_toggle_bookmarked_mode = '0';
+    section.style.marginTop = '100vh';
+
+    const list = document.createElement('ul');
+    list.style.listStyle = 'none';
+    for (let index = 0; index < 65; index += 1) {
+      const card = document.createElement('div');
+      card.dataset.ga4Label = 'thumbnail';
+      card.dataset.testCard = String(index);
+      card.innerHTML = `<a href="/en/artworks/${60000 + index}"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>`;
+      list.append(card);
+    }
+    section.append(list);
+    document.body.append(section);
+  });
+
+  await expect.poll(() => page.evaluate(() => (
+    document.querySelectorAll('[data-test-card][data-pixiv_utils_processed]').length
+  )), { timeout: 15000 }).toBe(60);
+
+  const result = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('[data-test-card]')];
+    return {
+      processed: cards.map(card => Boolean(card.dataset.pixiv_utils_processed)),
+      outside: document.querySelectorAll('[data-pixiv_utils_processed]').length - cards.filter(card => card.dataset.pixiv_utils_processed).length
+    };
+  });
+
+  expect(result.processed.slice(0, 60).every(Boolean)).toBe(true);
+  expect(result.processed.slice(60).some(Boolean)).toBe(false);
+  expect(result.outside).toBe(0);
 });
 
 test('uses small image styling for React mobile standard grids', async ({ page }) => {

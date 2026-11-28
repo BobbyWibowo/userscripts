@@ -66,10 +66,6 @@ describe('pixiv-utils configuration error isolation', () => {
     }
 
     // ...and the built-in image selectors remain active.
-    const imageSelector = pixiv.observedSelectors().find(selector => String(selector).includes('data-ga4-label="thumbnail"'));
-    expect(imageSelector).toBeDefined();
-
-    // Unrelated features are untouched: the default listener set registered.
     expect(pixiv.listeners).toHaveLength(DEFAULT_LISTENER_COUNT);
   });
 
@@ -177,10 +173,8 @@ describe('pixiv-utils configuration error isolation', () => {
     )).toBe(true);
 
     // The valid custom section is registered with the shared observer, not
-    // Sentinel, so the Sentinel listener count is unchanged. The gate is built
-    // dynamically from the configured sections and includes the custom parent.
+    // Sentinel, so the Sentinel listener count is unchanged.
     expect(pixiv.listeners).toHaveLength(DEFAULT_LISTENER_COUNT);
-    expect(pixiv.observedSelectors().some(selector => String(selector).includes('article'))).toBe(true);
   });
 
   it('reuses a valid pre-built selector cache without rebuilding', async () => {
@@ -210,19 +204,6 @@ describe('pixiv-utils configuration error isolation', () => {
     expect(logMessages(second)).toContain('[Pixiv Utils]: Reusing cached pre-built CSS selectors.');
     expect(logMessages(second)).not.toContain('[Pixiv Utils]: CSS selectors have been pre-built and cached for future runs.');
     expect(second.console.error).toEqual([]);
-
-    // The cached selectors are the ones registered with the shared observer.
-    expect(second.observedSelectors()).toContain(cached.selectors.SELECTORS_IMAGE);
-    expect(second.observedSelectors()).toHaveLength(
-      1 + cachedGate.targets.length + cachedImageGate.image.length + cachedImageGate.artist.length
-    );
-    for (const gateSelector of [
-      ...cachedGate.targets,
-      ...cachedImageGate.image,
-      ...cachedImageGate.artist
-    ]) {
-      expect(second.observedSelectors()).toContain(gateSelector);
-    }
     expect(second.listeners).toHaveLength(DEFAULT_LISTENER_COUNT);
   });
 
@@ -323,7 +304,6 @@ describe('pixiv-utils configuration error isolation', () => {
     }
 
     // ...and the built-in image selectors remain active.
-    expect(pixiv.observedSelectors().some(selector => String(selector).includes('data-ga4-label="thumbnail"'))).toBe(true);
     expect(pixiv.listeners).toHaveLength(DEFAULT_LISTENER_COUNT);
   });
 
@@ -338,9 +318,6 @@ describe('pixiv-utils configuration error isolation', () => {
     expect(logMessages(pixiv)).not.toContain('[Pixiv Utils]: Reusing cached pre-built CSS selectors.');
     expect(logMessages(pixiv)).toContain('[Pixiv Utils]: CSS selectors have been pre-built and cached for future runs.');
     expect(pixiv.console.error).toEqual([]);
-    for (const selector of pixiv.observedSelectors()) {
-      expect(String(selector)).not.toContain('div>>');
-    }
   });
 
   it('rejects an older section gate version and rebuilds', async () => {
@@ -367,9 +344,6 @@ describe('pixiv-utils configuration error isolation', () => {
     expect(logMessages(pixiv)).not.toContain('[Pixiv Utils]: Reusing cached pre-built CSS selectors.');
     expect(logMessages(pixiv)).toContain('[Pixiv Utils]: CSS selectors have been pre-built and cached for future runs.');
     expect(pixiv.console.error).toEqual([]);
-    for (const selector of pixiv.observedSelectors()) {
-      expect(String(selector)).not.toContain('div>>');
-    }
   });
 
   it('rejects an older image gate version and rebuilds', async () => {
@@ -393,7 +367,6 @@ describe('pixiv-utils configuration error isolation', () => {
     for (const pixiv of [first, second]) {
       expect(logMessages(pixiv)).not.toContain('[Pixiv Utils]: CSS selectors have been pre-built and cached for future runs.');
       expect(logMessages(pixiv)).not.toContain('[Pixiv Utils]: Reusing cached pre-built CSS selectors.');
-      expect(pixiv.observedSelectors()).toHaveLength(4);
     }
     expect(storage.values.get(PREBUILT_KEY)).toBeNull();
   });

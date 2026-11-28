@@ -74,47 +74,6 @@ describe('pixiv-utils toggle bookmarked', () => {
     expect(pixiv.storage.get('PREF_TOGGLE_BOOKMARKED_MODE', null)).toBeNull();
   });
 
-  it('immediately processes at most the first 60 cards in a toggle section', async () => {
-    const container = imagesContainer().querySelector('ul');
-    container.replaceChildren();
-
-    const pixiv = await load({ autoIntersect: false });
-    const observed = (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved;
-    observed.disconnect();
-
-    const cards = [];
-    for (let index = 0; index < 65; index += 1) {
-      const card = document.createElement('div');
-      card.dataset.ga4Label = 'thumbnail';
-      card.innerHTML = `<a href="/artworks/${30000 + index}"><img src="https://example.com/${index}.png"></a>`;
-      card.__vue__ = {
-        _props: { item: { id: String(30000 + index), userId: '7777', tags: [], notLoaded: false } }
-      };
-      const item = document.createElement('li');
-      item.append(card);
-      container.append(item);
-      cards.push(card);
-    }
-
-    const outside = document.createElement('div');
-    outside.dataset.ga4Label = 'thumbnail';
-    outside.innerHTML = '<a href="/artworks/40000"><img src="https://example.com/outside.png"></a>';
-    outside.__vue__ = {
-      _props: { item: { id: '40000', userId: '7777', tags: [], notLoaded: false } }
-    };
-    document.body.append(outside);
-
-    observed.batchToggleSectionImages(card => {
-      card.dataset.pixiv_utils_processed = 'stub';
-    });
-    await flush(2);
-
-    expect(cards.slice(0, 60).every(card => card.dataset.pixiv_utils_processed === 'stub')).toBe(true);
-    expect(cards.slice(60).some(card => card.dataset.pixiv_utils_processed)).toBe(false);
-    expect(outside.dataset.pixiv_utils_processed).toBeUndefined();
-    expect(pixiv.observers.length).toBeGreaterThan(0);
-  });
-
   it('processes every card in a toggle section when fewer than 60 exist', async () => {
     const container = imagesContainer().querySelector('ul');
     container.replaceChildren();

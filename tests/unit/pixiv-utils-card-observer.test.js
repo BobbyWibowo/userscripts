@@ -25,23 +25,6 @@ describe('pixiv-utils shared card observer', () => {
     cleanupPixivUtils();
   });
 
-  it('replaces the image Sentinel registrations with observer registrations', async () => {
-    const pixiv = await loadPixivUtils();
-
-    // The image selectors are no longer Sentinel registrations...
-    expect(pixiv.selectors().some(selector => String(selector).includes('works-item-illust:has(.thumb)'))).toBe(false);
-
-    // ...but are observed by the shared MutationObserver.
-    const observed = pixiv.observedSelectors().join('\n');
-    expect(observed).toContain('data-ga4-label="thumbnail"');
-    expect(observed).toContain('works-item-illust:has(.thumb)');
-
-    // Desktop image entries match a bare `img` (no src gate) so a hover-popup
-    // card is recognized at insertion, before its lazy thumbnail fills in.
-    expect(observed).toContain('a[href*="artworks/"] img');
-    expect(observed).not.toContain('img[src]');
-  });
-
   it('processes a card delivered as a fresh insertion (frame-1 path)', async () => {
     const pixiv = await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true } });
     const card = cardFor('16112933');
@@ -67,8 +50,7 @@ describe('pixiv-utils shared card observer', () => {
     card.dataset.tx = '999';
     setVueItem(card, { id: '16112933', userId: '8888', tags: [] });
 
-    const observed = (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved;
-    observed.deliver({ type: 'attributes', target: card, attributeName: 'data-tx' });
+    pixiv.deliverObserved({ type: 'attributes', target: card, attributeName: 'data-tx' });
     await flush(6);
 
     expect(isBlocked(card)).toBe(true);
@@ -105,8 +87,7 @@ describe('pixiv-utils shared card observer', () => {
 
     // A class tweak without an identity change must not re-run the card.
     card.dataset.pixiv_utils_marker = 'already-processed';
-    const observed = (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved;
-    observed.deliver({ type: 'attributes', target: card, attributeName: 'class' });
+    pixiv.deliverObserved({ type: 'attributes', target: card, attributeName: 'class' });
     await flush(6);
 
     // Still not blocked, and no moderation tooltip was re-applied.
@@ -115,7 +96,7 @@ describe('pixiv-utils shared card observer', () => {
   });
 
   it('processes an artist-popup card whose wrapper only matches once its artwork link is inserted', async () => {
-    await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true } });
+    const pixiv = await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true } });
 
     // Mirror the live popup shape: an empty wrapper below the user link, whose
     // artwork anchor and image are added several levels deeper afterwards.
@@ -136,14 +117,13 @@ describe('pixiv-utils shared card observer', () => {
     }
     wrapper.append(deepHost);
 
-    const observed = (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved;
     const anchor = document.createElement('a');
     anchor.href = '/artworks/16112933';
     const img = document.createElement('img');
     anchor.append(img);
     cursor.append(anchor);
 
-    observed.deliver({ type: 'childList', target: cursor, addedNodes: [anchor] });
+    pixiv.deliverObserved({ type: 'childList', target: cursor, addedNodes: [anchor] });
     await flush(6);
 
     // The ancestor walk reaches the wrapper seven levels up and runs doImage on it.
@@ -151,7 +131,7 @@ describe('pixiv-utils shared card observer', () => {
   });
 
   it('processes an artist-popup card when its thumbnail arrives after the anchor', async () => {
-    await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true } });
+    const pixiv = await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true } });
 
     const root = document.createElement('div');
     root.innerHTML = '<div open><a href="/users/11"></a><div><div></div></div></div>';
@@ -168,11 +148,10 @@ describe('pixiv-utils shared card observer', () => {
     }
     wrapper.append(deepHost);
 
-    const observed = (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved;
     const anchor = document.createElement('a');
     anchor.href = '/artworks/16112933';
     cursor.append(anchor);
-    observed.deliver({ type: 'childList', target: cursor, addedNodes: [anchor] });
+    pixiv.deliverObserved({ type: 'childList', target: cursor, addedNodes: [anchor] });
     await flush(6);
 
     // The card selector requires the image, so the anchor alone must not be
@@ -181,7 +160,7 @@ describe('pixiv-utils shared card observer', () => {
 
     const img = document.createElement('img');
     anchor.append(img);
-    observed.deliver({ type: 'childList', target: anchor, addedNodes: [img] });
+    pixiv.deliverObserved({ type: 'childList', target: anchor, addedNodes: [img] });
     await flush(6);
 
     // The ancestor walk re-dispatches the gate anchor now that the card matches.
@@ -189,15 +168,14 @@ describe('pixiv-utils shared card observer', () => {
   });
 
   it('processes a first-paint card after Pixiv swaps in the loaded Vue item', async () => {
-    await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true, WAIT_FOR_POLL: 5 } });
+    const pixiv = await loadPixivUtils({ settings: { ENABLE_EDIT_BOOKMARK: true, WAIT_FOR_POLL: 5 } });
     const card = cardFor('16112933');
 
     // At insertion Pixiv exposes a placeholder object. It is later replaced, not
     // mutated, so a wait bound to this object would never settle.
     setVueItem(card, { notLoaded: true });
 
-    const observed = (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved;
-    observed.deliver({ type: 'childList', target: card.parentNode ?? document.body, addedNodes: [card] });
+    pixiv.deliverObserved({ type: 'childList', target: card.parentNode ?? document.body, addedNodes: [card] });
     await flush(2);
 
     // Pixiv swaps in a fresh loaded prop object.

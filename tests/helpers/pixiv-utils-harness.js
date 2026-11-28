@@ -177,6 +177,52 @@ export const createIntersectionObserver = ({ autoIntersect = true } = {}) => {
   return { IntersectionObserverStub, instances };
 };
 
+/**
+ * Wrapper around `MutationObserver` that records callbacks and can deliver
+ * synthetic records through the same callback. Real mutations are forwarded to
+ * the native observer, so unrelated settings-panel observers keep working.
+ */
+export const createMutationObserver = (NativeMutationObserver = globalThis.MutationObserver) => {
+  const instances = [];
+
+  class MutationObserverStub {
+    constructor (callback) {
+      this.callback = callback;
+      this.target = null;
+      this.options = null;
+      this.connected = true;
+      this.native = NativeMutationObserver
+        ? new NativeMutationObserver((records) => this.callback(records, this))
+        : null;
+      instances.push(this);
+    }
+
+    observe (target, options = {}) {
+      this.target = target;
+      this.options = options;
+      this.connected = true;
+      this.native?.observe(target, options);
+    }
+
+    disconnect () {
+      this.connected = false;
+      this.target = null;
+      this.native?.disconnect();
+    }
+
+    takeRecords () {
+      return this.native ? this.native.takeRecords() : [];
+    }
+
+    deliver (records) {
+      if (!this.connected) return;
+      this.callback(Array.isArray(records) ? records : [records], this);
+    }
+  }
+
+  return { MutationObserverStub, instances };
+};
+
 const activeCleanups = [];
 
 /**
@@ -301,18 +347,21 @@ const snapshotHistory = () => {
   };
 };
 
-/** Install the browser globals jsdom lacks (and the `IntersectionObserver` stub). */
+/** Install the browser globals jsdom lacks (and the observer stubs). */
 const installBrowserGlobals = ({ autoIntersect, nativeUrlChange }) => {
   const { IntersectionObserverStub, instances } = createIntersectionObserver({ autoIntersect });
+  const { MutationObserverStub, instances: mutationInstances } = createMutationObserver(windowTargets()[0].MutationObserver);
   const previous = windowTargets().map(target => ({
     target,
     intersectionObserver: target.IntersectionObserver,
+    mutationObserver: target.MutationObserver,
     onurlchange: target.onurlchange
   }));
   const previousScrollIntoView = globalThis.Element.prototype.scrollIntoView;
 
   for (const { target } of previous) {
     target.IntersectionObserver = IntersectionObserverStub;
+    target.MutationObserver = MutationObserverStub;
 
     // Without `@grant window.onurlchange` the manager leaves it `undefined`, so
     // the script falls back to patching the history API. `null` means "native".
@@ -325,10 +374,14 @@ const installBrowserGlobals = ({ autoIntersect, nativeUrlChange }) => {
 
   return {
     instances,
+    mutationInstances,
     restore: () => {
-      for (const { target, intersectionObserver, onurlchange } of previous) {
+      for (const { target, intersectionObserver, mutationObserver, onurlchange } of previous) {
         if (intersectionObserver === undefined) delete target.IntersectionObserver;
         else target.IntersectionObserver = intersectionObserver;
+
+        if (mutationObserver === undefined) delete target.MutationObserver;
+        else target.MutationObserver = mutationObserver;
 
         if (onurlchange === undefined) delete target.onurlchange;
         else target.onurlchange = onurlchange;
@@ -443,16 +496,24 @@ export const loadPixivUtils = async (options = {}) => {
   const restoreListeners = patchListeners();
   const restoreHistory = snapshotHistory();
 
+  const observedMutationObserver = () =>
+    browser.mutationInstances.find(instance => instance.target === document.documentElement) ??
+    [...browser.mutationInstances].reverse().find(instance => instance.target) ??
+    browser.mutationInstances.at(-1);
+
+  const deliverObserved = record => {
+    const observer = observedMutationObserver();
+    if (!observer) throw new Error('The script did not create a shared observer.');
+    observer.deliver([record]);
+  };
+
   const cleanup = () => {
     restoreListeners();
     restoreTimers();
     restoreHistory();
+    for (const observer of browser.mutationInstances) observer.disconnect();
     browser.restore();
     removeGmApis();
-
-    // Disconnect the script's shared card observer so a later module import
-    // cannot be affected by this instance still observing the document.
-    (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved?.disconnect?.();
 
     for (const restore of restoreConsole) restore();
   };
@@ -499,18 +560,12 @@ export const loadPixivUtils = async (options = {}) => {
   };
 
   /**
-   * Drive any element through the script's shared MutationObserver. The script
-   * exposes a deterministic delivery hook (jsdom's :has() and MutationObserver
-   * staging are unreliable), so the same processing path a real insertion takes
-   * is used.
+   * Drive any element through the script's shared MutationObserver. jsdom cannot
+   * stage arbitrary mutation records, so the harness's observer stub delivers
+   * the same childList record the production observer would receive.
    */
   const observeElement = async element => {
-    const pageWorld = globalThis.unsafeWindow ?? globalThis;
-    const observed = pageWorld.__pixivUtilsObserved;
-
-    if (!observed) throw new Error('The script did not expose its shared observer hook.');
-
-    observed.deliver({ type: 'childList', target: element.parentNode ?? document.body, addedNodes: [element] });
+    deliverObserved({ type: 'childList', target: element.parentNode ?? document.body, addedNodes: [element] });
     await flush(5);
 
     return element;
@@ -519,13 +574,10 @@ export const loadPixivUtils = async (options = {}) => {
   /** Drive an artwork card through the script's shared MutationObserver. */
   const observeImageCard = card => observeElement(card);
 
-  /** Selectors currently registered with the script's shared observer. */
-  const observedSelectors = () => (globalThis.unsafeWindow ?? globalThis).__pixivUtilsObserved?.selectors() ?? [];
-
   return {
     observeElement,
     observeImageCard,
-    observedSelectors,
+    deliverObserved,
     sentinel,
     listeners,
     selectors,

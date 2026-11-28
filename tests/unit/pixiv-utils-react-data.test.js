@@ -425,12 +425,7 @@ describe('pixiv-utils React artwork data extraction', () => {
   });
 
   it('covers the novels top page recommended users with a structural selector', async () => {
-    const pixiv = await loadPixivUtils();
-
-    // Registration: the normalized desktop SELECTORS_IMAGE preset includes the
-    // novels top page recommended-users entry (structural, no sc- hashes).
-    const registered = pixiv.observedSelectors().join('\n');
-    expect(registered).toContain('gtm-novel-toppage-recommend-user-work');
+    await loadPixivUtils();
 
     // Matching: the live-observed 4-div wrapper chain around the cover link.
     document.body.innerHTML = `

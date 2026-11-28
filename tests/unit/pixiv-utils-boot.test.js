@@ -100,24 +100,14 @@ describe('pixiv-utils boot', () => {
 
     expect(pixiv.console.error).toEqual([]);
   });
-  it('registers toggle-bookmarked sections with the shared observer', async () => {
+  it('initializes toggle-bookmarked sections without Sentinel callbacks', async () => {
     const pixiv = await loadPixivUtils();
 
     expect(TOGGLE_SECTION_COUNT).toBeGreaterThan(0);
-    // The section gate chunk, image attribute-only registration, artist gate,
-    // and image gate all register with the shared observer.
-    const observed = pixiv.observedSelectors();
-    expect(observed).toHaveLength(4);
-    const targetGate = observed.find(selector => String(selector).includes('data-ga4-label="works_content"'));
-    expect(targetGate).toBeDefined();
-    expect(targetGate).toContain('section');
-    expect(targetGate).toContain('div[data-ga4-label="works_content"]');
-    expect(targetGate).toContain('h2[font-size][color="text2"]');
-    expect(targetGate).toContain('.gtm-illust-recommend-zone');
-    expect(targetGate).not.toContain('h3[font-size]');
-    expect(targetGate).toContain('div[style*="--street-main-ranking-height"] nav');
-    expect(targetGate).toContain('div[style*="--street-main-ranking-height"] h1');
-    expect(targetGate).toContain('div[style*="--street-main-ranking-height"] ol');
+    const section = document.querySelector('[data-pixiv_utils_toggle_bookmarked_section]');
+    expect(section).not.toBeNull();
+    expect(section.dataset.pixiv_utils_toggle_bookmarked_mode).toBe('0');
+    expect(section.querySelector('.pixiv_utils_toggle_bookmarked')).not.toBeNull();
     // No Sentinel callbacks are added for the sections.
     expect(pixiv.listeners).toHaveLength(DEFAULT_LISTENER_COUNT);
   });
