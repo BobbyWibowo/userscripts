@@ -9477,7 +9477,7 @@
     return true;
   };
 
-  const processToggleSectionImageBatch = (processor = doImage) => {
+  const processToggleSectionImageBatch = () => {
     if (!CONFIG.ENABLE_TOGGLE_BOOKMARKED || toggleSectionImageBatchRemaining <= 0) return;
     let images;
     try {
@@ -9491,7 +9491,7 @@
       // match so one artwork consumes one slot in the batch budget.
       if (image.querySelector(CONFIG.SELECTORS_IMAGE)) continue;
       if (!shouldBatchToggleSectionImage(image)) continue;
-      processNewElement(processor, image, { isHome, isOwnProfile, forceImmediate: true });
+      processNewElement(doImage, image, { isHome, isOwnProfile, forceImmediate: true });
       rememberObservedIdentity(image);
     }
   };
@@ -9951,22 +9951,6 @@
     }
     resetToggleSectionImageBatch();
     rescanObservedElements();
-  };
-
-  // Deterministic handle for the unit-test harness. jsdom's :has() support is
-  // incomplete and its MutationObserver records cannot be staged, so tests
-  // deliver a childList record through the same processing path the real
-  // observer uses. Exposed on the page window alongside normal DOM expandos.
-  const observedTestWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-  observedTestWindow.__pixivUtilsObserved = {
-    selectors: () => observedRegistrations.map(registration => registration.selector),
-    disconnect: () => observedObserver.disconnect(),
-    // Reuse the production pipeline; force skips the WeakSet so a re-delivered
-    // element is processed again (tests deliver the same node more than once).
-    deliver: record => processObservedMutation(record, true),
-    // Unit tests use this to verify frame-1 budget selection without running
-    // metadata extraction for every card.
-    batchToggleSectionImages: processor => processToggleSectionImageBatch(processor)
   };
 
   let imagesIntersectionObserver = null;
