@@ -293,8 +293,11 @@ test('keeps discovery thumbnail links visible after blocking', async ({ page }) 
   await openFixture(page);
 
   const result = await page.evaluate(() => {
+    const section = document.createElement('section');
+    section.dataset.pixiv_utils_toggle_bookmarked_section = 'test';
     const card = document.createElement('li');
     card.dataset.pixiv_utils_blocked = 'true';
+    card.style.visibility = 'hidden';
     card.innerHTML = `
       <div class="sc-a5d757d0-4">
         <div type="illust">
@@ -308,15 +311,18 @@ test('keeps discovery thumbnail links visible after blocking', async ({ page }) 
           </div>
         </div>
       </div>`;
-    document.body.append(card);
+    section.append(card);
+    document.body.append(section);
     const thumbnail = card.querySelector('.gtm-illust-recommend-thumbnail-link');
     const title = card.querySelector('.gtm-illust-recommend-title');
     return {
+      cardVisibility: getComputedStyle(card).visibility,
       thumbnailDisplay: getComputedStyle(thumbnail).display,
       titleDisplay: getComputedStyle(title).display
     };
   });
 
+  expect(result.cardVisibility).toBe('visible');
   expect(result.thumbnailDisplay).not.toBe('none');
   expect(result.titleDisplay).toBe('none');
 });

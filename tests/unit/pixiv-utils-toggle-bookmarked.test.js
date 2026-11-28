@@ -136,6 +136,21 @@ describe('pixiv-utils toggle bookmarked', () => {
     expect(cards.every(card => card.dataset.pixiv_utils_processed)).toBe(true);
   });
 
+  it('clears a stale inline visibility lock when the filter is released', async () => {
+    const pixiv = await load();
+    await openSection(pixiv);
+    const card = document.querySelector('#card-plain');
+    card.dataset.pixiv_utils_blocked = 'true';
+    card.style.visibility = 'hidden';
+
+    press(button());
+    press(button());
+    press(button());
+
+    expect(section().dataset[MODE_KEY]).toBe('0');
+    expect(card.style.visibility).toBe('');
+  });
+
   it('cycles forward through all three display modes', async () => {
     const pixiv = await load();
     const element = await openSection(pixiv);
