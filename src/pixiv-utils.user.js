@@ -8386,6 +8386,8 @@
     }
   };
   const scheduleArtistCheck = (element, pixivData) => {
+    if (!CONFIG.ADD_IMAGE_ARTIST &&
+      !element.querySelector('.pixiv_utils_image_artist_container')) return;
     pendingArtistChecks.set(element, pixivData);
     if (artistChecksScheduled) return;
     artistChecksScheduled = true;
@@ -8742,6 +8744,7 @@
   // button handler and by the navigation-time re-apply (see below).
   const applyToggleBookmarkedFilter = (imagesContainer, mode) => {
     if (!Number.isInteger(mode)) return;
+    if (mode === 0 && !imagesContainer.querySelector('[data-pixiv_utils_toggle_bookmarked_hide]')) return;
     const visibility = [];
     for (const image of imagesContainer.querySelectorAll(CONFIG.SELECTORS_IMAGE)) {
       visibility.push([image, shouldHideByToggle(image, mode)]);
@@ -9471,8 +9474,14 @@
   };
 
   const rememberObservedIdentity = element => {
-    element.dataset.pixiv_utils_last_tx = element.dataset.tx ?? '';
-    element.dataset.pixiv_utils_last_grid = String(element.classList.contains('grid'));
+    const tx = element.dataset.tx ?? '';
+    if (element.dataset.pixiv_utils_last_tx !== tx) {
+      element.dataset.pixiv_utils_last_tx = tx;
+    }
+    const grid = String(element.classList.contains('grid'));
+    if (element.dataset.pixiv_utils_last_grid !== grid) {
+      element.dataset.pixiv_utils_last_grid = grid;
+    }
   };
 
   // Card-level registrations. Registered once at boot; route changes only
