@@ -42,8 +42,9 @@
   // dialog, toast stack, floating tooltip) never contains artwork cards. The
   // shared image observer skips these subtrees so it does not scan them with the
   // full SELECTORS_IMAGE preset list. Declared early so the lazily created
-  // singletons can register themselves as soon as they mount. Both checks are
-  // free when nothing is on screen (empty set, inactive flag).
+  // singletons can register themselves as soon as they mount. The set holds a
+  // few persistent script UI roots once they mount, so the per-mutation check
+  // stays cheap.
   const observedSkipRoots = new Set();
   let observedSettingsActive = false;
 
@@ -178,8 +179,9 @@
       /* desktop */
       /* Thumbnails are matched without a src gate so cards are recognized at
          insertion even before the lazy thumbnail fills in (hover-popup cards and
-         grid cards alike). The artwork link still scopes the match and doImage
-         re-runs a card once its real data is complete. */
+         grid cards alike). The artwork link scopes the list and popup selectors;
+         the bare thumbnail wrapper is scoped by its data-ga4-label instead.
+         doImage re-runs a card once its real data is complete. */
       div[data-ga4-label="thumbnail"],
       ul > li:has(
         a[href*="artworks/"] :is(img, figure),
@@ -230,8 +232,9 @@
 
       /* mobile */
       /* Cards insert with a one-pixel data: placeholder that is replaced as the
-         card loads, so the thumbnail must not gate matching; the artwork data is
-         already readable from the Vue instance at insertion. */
+         card loads, so thumbnail cards must not gate matching; the artwork data
+         is already readable from the Vue instance at insertion. The novels
+         editor's-picks selector is the exception and waits for a non-data cover. */
       .works-item-illust:has(.thumb),
       /* novel */
       .works-item:not(.works-item-illust):has(.thumb),
@@ -355,7 +358,7 @@
       body > div > div[style*="translateY"] ul li.inline-block,
       /* recommended users on home's illustrations tab */
       ul > div:has(.gtm-illust-toppage-recommend-user-profile),
-      /* recommended users on home's illustrations tab */
+      /* recommended users on home's novels tab */
       ul > div:has(.gtm-novel-toppage-recommend-user-profile)
     `,
 
@@ -384,7 +387,7 @@
       .reupload-info .tooltip-text
     `,
 
-    // Keys that starts with "selector", and in array, will automatically be converted to single-line strings.
+    // Each section's selectorParent, selectorHeader, and selectorImagesContainer are normalized to single-line strings.
     SECTIONS_TOGGLE_BOOKMARKED: [
       // "Newest by followed" page
       {
@@ -2449,9 +2452,6 @@
   if (_debugMode) GM_setValue(_PREBUILT_KEY, null);
 
   const _prebuilt = GM_getValue(_PREBUILT_KEY, null);
-  // A hand-edited cache can hold syntactically invalid selectors; reject it
-  // so the build path below re-validates and isolates them. On a cache hit
-  // this is the only validation pass selector settings get on a page load.
   // Normalize a section's selector fields without validating them. Shared by
   // the pre-built cache read path (which only needs comparable strings) and
   // normalizeSection().
@@ -2479,6 +2479,9 @@
   // Cache probe: normalize first so hand-edited multi-line or commented
   // selectors are judged on their parsed form.
   const isValidSection = section => normalizeSection(section) !== null;
+  // A hand-edited cache can hold syntactically invalid selectors; reject it
+  // so the build path below re-validates and isolates them. On a cache hit
+  // this is the only validation pass selector settings get on a page load.
   const _prebuiltBaseValid = !_debugMode && Boolean(_prebuilt) && typeof _prebuilt === 'object' && !Array.isArray(_prebuilt) &&
     _prebuilt.version === GM_info.script.version &&
     _prebuilt.selectors && typeof _prebuilt.selectors === 'object' && !Array.isArray(_prebuilt.selectors);
@@ -3496,8 +3499,9 @@
         throw new TypeError(`Unsafe setting name: ${key}`);
       }
       if (!Object.hasOwn(ENV_DEFAULTS, key)) {
-        // Preserve old/extra preference keys in backups; only known config keys
-        // have schemas. This retains the original partial-import semantics.
+        // Tolerate unknown or legacy preference keys in backups; only known
+        // config keys have schemas. This retains the original partial-import
+        // semantics.
         if (key === 'PREF_TOGGLE_BOOKMARKED_MODE' &&
           (!Number.isInteger(value) || value < 0 || value > 2)) {
           throw new TypeError(`${key}: expected an integer between 0 and 2.`);
@@ -4724,7 +4728,7 @@
     outline: 2px solid var(--pixiv-utils-ui-accent);
     outline-offset: 2px;
   }
-  /* A just-reordered item keeps the focus-box outline until the next click,
+  /* A just-reordered item keeps the focus-box outline until the next pointerdown,
      so a scroll jump cannot hide where the item landed. */
   .gc-p .gc-li.pixiv-utils-moved-highlight {
     outline: 2px solid var(--pixiv-utils-ui-accent);
@@ -5222,8 +5226,8 @@
     if (reload && reload.textContent !== tr('action.reload')) reload.textContent = tr('action.reload');
   };
 
-  // Compatibility fallback: only the UI panel is initialized on demand;
-  // the pinned unminified IIFE is eagerly loaded via @require.
+  // The gmConfig IIFE is loaded via @require; the settings panel is
+  // constructed on demand.
   const loadSettingsConstructor = async () => {
     if (typeof gmConfig !== 'function') throw new Error('gmConfig IIFE not loaded.');
     return createPixivUtilsConfig(gmConfig);
@@ -5300,8 +5304,8 @@
     }, true);
 
     // Restore the view from the last time the panel was open: activate the
-    // remembered tab (gmConfig re-renders on click), then put the scroll
-    // container back at its offset on the next frame.
+    // remembered tab (gmConfig toggles the active pane on click), then put the
+    // scroll container back at its offset on the next frame.
     const remembered = settingsActiveTabIndex;
     const tabList = buttons();
     if (remembered !== null && remembered < tabList.length) {
@@ -5367,8 +5371,9 @@
         },
         onOpen: () => {
           refreshSettingsEnhancements(panel, false);
-          // Nested list changes do not fire top-level onChange. Refresh only the
-          // affected highlighted group (or the highlighted list for top-level changes).
+          // Adding or removing nested list items does not fire top-level onChange.
+          // Refresh only the affected highlighted group (or the highlighted list
+          // for top-level changes).
           panel._dlg?.addEventListener('click', event => {
             if (!event.target.closest('.gc-list-add, .gc-bd')) return;
             const group = event.target.closest('.gc-g:has(> .gc-list[id$="_tags"])');
@@ -5591,10 +5596,10 @@
 
   // Pixiv serves exactly two layouts, chosen server-side by the client's
   // User-Agent: the React/Next.js desktop app and the Vue 2 mobile app. The
-  // layout cannot change without a full reload, so it is detected once (with
-  // retries until the markers appear) and cached for the page's lifetime.
-  // #__next / #spa-contents ship in the SSR HTML, so detection works before
-  // hydration; window.next.router and the Vue instance cover late boot.
+  // layout cannot change without a full reload, so detection is on demand and
+  // cached once a marker appears; calls made before hydration return null and
+  // retry later. #__next / #spa-contents ship in the SSR HTML, so detection
+  // works before hydration; window.next.router covers a late React boot.
   // Pixiv's own scripts run in the page's main world, while userscript
   // managers execute this script in an isolated world: page JS globals (e.g.
   // the Next.js router on window.next) are invisible here, but the DOM — and
@@ -5616,8 +5621,8 @@
 
   const scanFiberTreeForRouter = hostRoot => {
     // AppContext.Provider (props.value.router) and the App component
-    // (props.router) sit near the root, so a shallow budget suffices. Only
-    // child/sibling links are followed, keeping the walk acyclic.
+    // (props.router) sit near the root, so the breadth-first sweep reaches them
+    // early. Only child/sibling links are followed, keeping the walk acyclic.
     const queue = [hostRoot];
     let scanned = 0;
     while (queue.length > 0 && scanned < 20000) {
@@ -5930,7 +5935,7 @@
     padding: 0 4px;
   }
 
-  /* mobile images */
+  /* non-works-item cards (desktop) */
   :not(#higher_specificity) :not(.works-item)[data-pixiv_utils_toggle_bookmarked_hide] {
     display: none !important;
   }
@@ -6409,7 +6414,8 @@
   };
 
   // Share one polling timer across all pending element lookups. Each request
-  // retains its own deadline, detached-element check and navigation cancellation.
+  // retains its own deadline and detached-element check; a detectnavigate
+  // listener cancels all pending lookups.
   const pendingWaitFors = new Set();
   let waitForTimer = null;
   const finishWaitFor = (pending, result) => {
@@ -7269,7 +7275,7 @@
         renderTags(tags, false);
         headerRow.style.display = '';
         privacyContainer.style.display = '';
-        // Fetch current assigned tags from bookmark_add.php (cached per session).
+        // Fetch current assigned tags from bookmark_add.php (bounded LRU cache).
         // The status spinner cleared once the tags rendered, so the reload
         // button spinner marks this second fetch phase.
         setButtonLoading(refreshButton, true);
@@ -7472,7 +7478,7 @@
     return true;
   };
 
-  // Ordered by priority; IMG SRCs are only considered where explicitly requested.
+  // Ordered by priority.
   const ITEM_SOURCES = [
     { selector: 'a[href*="artworks/"]', regex: /artworks\/(\d+)/, type: 'illust' },
     { selector: 'a[href*="illust_id="]', regex: /illust_id=(\d+)/, type: 'illust' },
@@ -7599,8 +7605,8 @@
       // The props object itself can be the artwork.
       if (isReactArtworkProps(object)) return object;
 
-      // A value under a known key is the artwork. The legacy ranking `content`
-      // has no identity of its own and keeps it in a thumbnail instead.
+      // A value under a known key is the artwork when it carries an identity;
+      // some legacy ranking content values instead carry it in a thumbnail.
       for (const key of REACT_SOURCE_KEYS) {
         const value = object[key];
         if (isReactArtworkValue(value)) return value;
@@ -7615,7 +7621,7 @@
   };
 
   // The card's own fiber subtree carries the source within a few levels
-  // (depth 1-2 down on every verified page); home's collection cards carry it
+  // (a few levels down, with a five-step search budget); home's collection cards carry it
   // up to three ancestor levels up instead. Down takes priority: descendant
   // metadata identifies the artwork's artist more reliably than ancestors.
   const findReactPixivSource = element => {
@@ -8251,7 +8257,8 @@
 
   const setImageBlocked = (element, options = {}) => {
     // Skip if already blocked (the element carries the marker, which survives
-    // re-renders; the visual is pure CSS keyed off data-pixiv_utils_blocked).
+    // re-renders; the visual is a CSS overlay or an inline display rule,
+    // depending on the blocking mode).
     const alreadyBlocked = element.dataset.pixiv_utils_blocked === 'true' ||
       isModerationBlocked(element);
     if (!options.priority && alreadyBlocked) {
@@ -8622,7 +8629,7 @@
     if (!element.isConnected || data.id === null) return false;
 
     if (PIXIV_BLOCKED_TAGS_VALIDATED) {
-      // Always reset expanded view's blocked status first.
+      // Reset the expanded view's blocked status before re-evaluating.
       delete image.dataset.pixiv_utils_expanded_view_blocked;
     }
 
@@ -8642,7 +8649,7 @@
     }
 
     if (!blocked) {
-      // The artwork is no longer blockable, so drop any earlier verdict.
+      // The artwork was not blocked this pass, so drop any earlier verdict.
       if (isModerationBlocked(image)) clearModerationBlock(image);
       setModerationTooltip(titleTarget, evaluation);
     }
@@ -8695,8 +8702,8 @@
       ensureEditBookmarkButton(element, id, isNovel, 'append');
 
       // The artist bottom bar is covered by the shared observer: its cards are
-      // new nodes on every bar render (verified live), so no whole-bar re-scan
-      // is needed here.
+      // reused across artwork navigation and lose their injected buttons, so
+      // the observer refreshes them; no whole-bar re-scan is needed here.
       return true;
     }
 
@@ -8849,12 +8856,10 @@
     return true;
   };
 
-  // Re-apply each initialized toggle-bookmarked section's current mode to the
-  // cards already in view. Needed after SPA navigation (e.g. into an expanded
-  // view and back): the section keeps its marker so doToggleBookmarkedSection
-  // early-returns, and in-viewport cards keep their processed signature so
-  // doImage skips them, so neither re-runs the filter. Off-screen cards still
-  // filter when scrolled in, and page navigation re-initializes new containers.
+  // Re-apply each initialized toggle-bookmarked section's current mode to all
+  // of its cards. Needed after SPA navigation (e.g. into an expanded view and
+  // back): the section keeps its marker and processed cards skip doImage, so
+  // neither re-runs the filter. New sections initialize from the saved mode.
   const reapplyToggleBookmarkedSections = () => {
     pruneToggleSectionObservers();
     if (!CONFIG.ENABLE_TOGGLE_BOOKMARKED) return;
@@ -9215,8 +9220,9 @@
   // MutationObserver instead matches insertions in the same task the DOM mutates,
   // and re-runs a registration when a watched attribute of its target changes.
   //
-  // Cost control: matching only ever runs over added subtrees (or a single
-  // mutated target), never the whole document; detached subtrees are skipped;
+  // Cost control: mutation matching only runs over added subtrees (or a single
+  // mutated target); route/load rescans are a separate full-document pass;
+  // detached subtrees are skipped;
   // insertions are tracked in a WeakSet so a node is registered once; queued
   // records are drained in one microtask per batch.
   const observedRegistrations = [];
@@ -9262,8 +9268,9 @@
       ancestors: Number.isInteger(options.ancestors) ? options.ancestors : 0
     };
     observedRegistrations.push(registration);
-    // Rescans re-check every current match after a route change, for callbacks
-    // that read document-wide state instead of a single card.
+    // Rescans re-check current matches after a route change to catch nodes the
+    // observer never finished (adopted, lazily mounted, or processed while data
+    // was still null); processed cards are skipped.
     if (options.rescan) observedRescans.push(registration);
     return registration;
   };
@@ -9347,7 +9354,7 @@
           if (!force && observedElements.has(element)) {
             // A node adopted/reinserted after an earlier dispatch can still have
             // no processed signature (its data was not ready then). Re-run it now
-            // instead of waiting for a scroll rescan.
+            // instead of waiting for the next route or load rescan.
             if (!element.dataset.pixiv_utils_processed) dispatchObservedMatch(registration, element);
             continue;
           }
@@ -9468,10 +9475,9 @@
     element.dataset.pixiv_utils_last_grid = String(element.classList.contains('grid'));
   };
 
-  // Card-level registrations. Called at boot and again after each route change.
-  // It is safe to call repeatedly: insertions are deduped by the WeakSet, and
-  // the rescans are idempotent because doImage skips a card that already has
-  // the button for its artwork.
+  // Card-level registrations. Registered once at boot; route changes only
+  // rescan. Rescans are idempotent because doImage skips cards whose processed
+  // signature is unchanged.
   const observeImages = () => {
     // Keep the full image selector only for class/data-tx identity changes
     // (recycled cards). It never participates in child-list matching.
@@ -9902,7 +9908,8 @@
       tooltip.dataset.mode = mode;
 
       // Keep the mouse's initial cursor anchor and keyboard's element anchor.
-      // Touch uses its original touchstart position, not the artwork bounds.
+      // Touch uses its original touchstart position when valid, otherwise the
+      // artwork bounds with a reduced offset.
       const touch = mode === 'touch' && touchGesture?.target === target ? touchGesture : null;
       const touchPointValid = touch && validTouchPoint(touch.x, touch.y);
       const reference = mode === 'mouse'
@@ -10171,8 +10178,8 @@
     isOwnProfile = isOwnProfileByUrl() || Boolean(document.querySelector(CONFIG.SELECTORS_OWN_PROFILE));
 
     // Detect the layout once (React desktop or Vue mobile; server-decided by
-    // User-Agent and frozen for the page's lifetime). getPixivLayout() retries
-    // internally if the boot ran before hydration markers appeared.
+    // User-Agent and frozen for the page's lifetime). getPixivLayout() returns
+    // null before hydration markers appear; a later call retries.
     logDebug(`Pixiv layout: ${getPixivLayout() ?? 'unknown (will retry on first use)'}`);
 
     sentinel.on(CONFIG.SELECTORS_HOME, () => { isHome = true; });
@@ -10225,8 +10232,9 @@
     // have existed before the observer saw them, and the artist bar is rebuilt as
     // a whole. Handlers run after detectnavigate, so a frame is allowed for them.
     // Sections initialized before this route keep their mode marker and their
-    // cards keep processed signatures, so re-filter them explicitly (a fresh page
-    // load must not filter until the user interacts, hence navigation-only).
+    // cards keep processed signatures, so re-filter them explicitly. Fresh page
+    // loads already adopt the persisted mode when each section initializes; this
+    // navigation-only pass covers sections that were initialized earlier.
     window.addEventListener('detectnavigate', () => requestAnimationFrame(() => {
       activateObservedImages();
       if (CONFIG.ENABLE_TOGGLE_BOOKMARKED) reapplyToggleBookmarkedSections();
