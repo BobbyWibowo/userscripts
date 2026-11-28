@@ -5567,6 +5567,7 @@
   }
 
   let currentUrl = new URL(window.location.href);
+  let navigationStarted = false;
   const notify = url => {
     const newUrl = new URL(url || window.location.href, window.location.origin);
     if (currentUrl.href !== newUrl.href) {
@@ -5575,7 +5576,17 @@
       });
       window.dispatchEvent(event);
       currentUrl = newUrl;
+      navigationStarted = true;
     }
+  };
+
+  const dispatchRouteComplete = url => {
+    const newUrl = new URL(url || window.location.href, window.location.origin);
+    const previousUrl = currentUrl;
+    if (currentUrl.href !== newUrl.href) notify(newUrl.href);
+    window.dispatchEvent(new CustomEvent('detectnavigatecomplete', {
+      detail: { currentUrl: previousUrl, newUrl }
+    }));
   };
 
   if (window.onurlchange === null) {
@@ -5742,6 +5753,88 @@
       if (spaNavigate(anchor.href)) event.preventDefault();
     });
     return anchor;
+  };
+
+  // Router lifecycle hooks let the post-route work start after Pixiv has
+  // finished its own navigation instead of at the early history/popstate write.
+  let routerHooksInstalled = false;
+  let reactRouterHooksInstalled = false;
+  let vueRouterHooksInstalled = false;
+  let initialRouteCompleteDispatched = false;
+  let routeCompleteScheduled = false;
+  let routeSectionScanPending = false;
+
+  const scheduleRouteComplete = (url = window.location.href) => {
+    if (routeCompleteScheduled) return;
+    routeCompleteScheduled = true;
+    requestAnimationFrame(() => {
+      routeCompleteScheduled = false;
+      dispatchRouteComplete(url);
+    });
+  };
+
+  const dispatchInitialRouteComplete = () => {
+    if (initialRouteCompleteDispatched) return;
+    initialRouteCompleteDispatched = true;
+    requestAnimationFrame(() => dispatchRouteComplete(window.location.href));
+  };
+
+  const waitForReactReady = router => {
+    let frames = 0;
+    const check = () => {
+      if (router.isReady) {
+        dispatchInitialRouteComplete();
+        return;
+      }
+      frames += 1;
+      if (frames < 600) requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  };
+
+  const installReactNavigationHooks = () => {
+    const router = getReactRouter();
+    if (!router || typeof router.events?.on !== 'function') return false;
+    if (!reactRouterHooksInstalled) {
+      router.events.on('routeChangeStart', url => notify(url));
+      router.events.on('routeChangeComplete', url => dispatchRouteComplete(url));
+      reactRouterHooksInstalled = true;
+    }
+    routerHooksInstalled = true;
+    if (router.isReady) dispatchInitialRouteComplete();
+    else waitForReactReady(router);
+    return true;
+  };
+
+  const installVueNavigationHooks = () => {
+    const router = document.getElementById('spa-contents')?.__vue__?.$router;
+    if (!router || typeof router.afterEach !== 'function') return false;
+    if (!vueRouterHooksInstalled) {
+      if (typeof router.beforeEach === 'function') {
+        router.beforeEach((to, from, next) => {
+          notify(to.fullPath);
+          next();
+        });
+      }
+      router.afterEach(to => scheduleRouteComplete(to.fullPath));
+      vueRouterHooksInstalled = true;
+    }
+    routerHooksInstalled = true;
+    if (typeof router.onReady === 'function') router.onReady(dispatchInitialRouteComplete);
+    else dispatchInitialRouteComplete();
+    return true;
+  };
+
+  const installNavigationHooks = () => {
+    if (routerHooksInstalled) return true;
+    try {
+      const layout = getPixivLayout();
+      if (layout === 'react') return installReactNavigationHooks();
+      if (layout === 'vue') return installVueNavigationHooks();
+    } catch (error) {
+      console.warn('[Pixiv Utils]: router hooks unavailable:', error);
+    }
+    return false;
   };
 
   class SimpleCache {
@@ -8885,12 +8978,29 @@
       }
       for (const section of sections) {
         const modeValue = section.dataset.pixiv_utils_toggle_bookmarked_mode;
-        if (modeValue === undefined) continue;
+        if (modeValue === undefined) {
+          handleToggleSection(section, sectionConfig);
+          continue;
+        }
         const imagesContainer = section.querySelector(sectionConfig.selectorImagesContainer);
         if (!imagesContainer) continue;
         observeToggleSection(section, sectionConfig);
         applyToggleBookmarkedFilter(imagesContainer, Number(modeValue));
       }
+    }
+  };
+
+  // Initial/route scans are the fallback when a section parent or its delayed
+  // header/container never crosses one of the shared observer's gate targets.
+  const initializeToggleSections = () => {
+    for (const sectionConfig of CONFIG.SECTIONS_TOGGLE_BOOKMARKED) {
+      let sections;
+      try {
+        sections = document.querySelectorAll(sectionConfig.selectorParent);
+      } catch {
+        continue;
+      }
+      for (const section of sections) handleToggleSection(section, sectionConfig);
     }
   };
 
@@ -8951,6 +9061,29 @@
   let toggleSectionRetryPending = false;
   let toggleSectionRetryBudget = 0;
   const pendingToggleSections = new Map();
+  const pendingToggleSectionObservers = new Map();
+  const stopWatchingPendingToggleSection = section => {
+    const observer = pendingToggleSectionObservers.get(section);
+    if (!observer) return;
+    observer.disconnect();
+    pendingToggleSectionObservers.delete(section);
+    pendingToggleSections.delete(section);
+  };
+  const watchPendingToggleSection = (section, sectionConfig) => {
+    if (pendingToggleSectionObservers.has(section)) return;
+    const observer = new MutationObserver(() => {
+      if (!section.isConnected) {
+        stopWatchingPendingToggleSection(section);
+        return;
+      }
+      handleToggleSection(section, sectionConfig);
+      if (section.dataset.pixiv_utils_toggle_bookmarked_section) {
+        stopWatchingPendingToggleSection(section);
+      }
+    });
+    observer.observe(section, { childList: true, subtree: true });
+    pendingToggleSectionObservers.set(section, observer);
+  };
   const scheduleToggleSectionRetry = () => {
     if (toggleSectionRetryPending) return;
     toggleSectionRetryBudget = TOGGLE_SECTION_RETRY_LIMIT;
@@ -8985,17 +9118,17 @@
     toggleSectionRetryBudget -= 1;
     for (const [section, sectionConfig] of [...pendingToggleSections]) {
       if (!section.isConnected || section.dataset.pixiv_utils_toggle_bookmarked_section) {
-        pendingToggleSections.delete(section);
+        stopWatchingPendingToggleSection(section);
         continue;
       }
       doToggleBookmarkedSection(section, sectionConfig);
       if (section.dataset.pixiv_utils_toggle_bookmarked_section) {
-        pendingToggleSections.delete(section);
+        stopWatchingPendingToggleSection(section);
         continue;
       }
       const header = section.querySelector(sectionConfig.selectorHeader);
       const container = section.querySelector(sectionConfig.selectorImagesContainer);
-      if (header && container) pendingToggleSections.delete(section);
+      if (header && container) stopWatchingPendingToggleSection(section);
     }
     toggleSectionRetryPending = pendingToggleSections.size > 0 && toggleSectionRetryBudget > 0;
     if (!toggleSectionRetryPending) pendingToggleSections.clear();
@@ -9005,6 +9138,12 @@
       if (section.isConnected) continue;
       observer.disconnect();
       toggleSectionObservers.delete(section);
+    }
+    for (const [section, observer] of pendingToggleSectionObservers) {
+      if (section.isConnected) continue;
+      observer.disconnect();
+      pendingToggleSectionObservers.delete(section);
+      pendingToggleSections.delete(section);
     }
   };
   const observeToggleSection = (section, sectionConfig) => {
@@ -9274,6 +9413,9 @@
       // still reacting to attribute changes in their own context.
       attributeCallback: typeof options.attributeCallback === 'function' ? options.attributeCallback : null,
       attributes: Array.isArray(options.attributes) ? options.attributes : null,
+      // Section gates can resolve a detached hydration subtree; other
+      // registrations still wait for connected nodes.
+      sectionGate: options.sectionGate === true,
       // Attribute-only registrations stay out of the child-list hot path.
       insertions: options.insertions !== false,
       // When set, an inserted child also re-checks this many ancestor levels so a
@@ -9359,9 +9501,11 @@
     }
 
     for (const node of record.addedNodes) {
-      if (node.nodeType !== 1 || !node.isConnected) continue;
+      if (node.nodeType !== 1) continue;
+      const nodeConnected = node.isConnected;
       for (const registration of observedRegistrations) {
         if (!registration.insertions) continue;
+        if (!nodeConnected && !registration.sectionGate) continue;
         const directMatches = collectObservedMatches(node, registration.selector, false);
         for (const element of directMatches) {
           if (!force && observedElements.has(element)) {
@@ -9407,6 +9551,45 @@
     observedRecords = [];
     observedFlushScheduled = false;
     for (const record of records) processObservedMutation(record);
+    // A route can complete before late section content mounts. Recheck the
+    // section parents only when a mutated subtree has one in its ancestry.
+    if (routeSectionScanPending && CONFIG.ENABLE_TOGGLE_BOOKMARKED) {
+      const sectionParents = CONFIG.SECTIONS_TOGGLE_BOOKMARKED.map(config => config.selectorParent);
+      const matchesSectionParent = element => {
+        for (const selector of sectionParents) {
+          try {
+            if (element.matches(selector)) return true;
+          } catch {
+            continue;
+          }
+        }
+        return false;
+      };
+      let sectionParentAdded = false;
+      const checkAncestors = element => {
+        for (let depth = 0; element && depth < 10; depth += 1, element = element.parentElement) {
+          if (matchesSectionParent(element)) return true;
+        }
+        return false;
+      };
+      for (const record of records) {
+        if (record.type === 'childList') {
+          for (const node of record.addedNodes) {
+            if (node.nodeType === 1 && checkAncestors(node)) {
+              sectionParentAdded = true;
+              break;
+            }
+          }
+        } else if (record.target?.nodeType === 1 && checkAncestors(record.target)) {
+          sectionParentAdded = true;
+        }
+        if (sectionParentAdded) break;
+      }
+      if (sectionParentAdded) {
+        initializeToggleSections();
+        routeSectionScanPending = !document.querySelector('[data-pixiv_utils_toggle_bookmarked_section]');
+      }
+    }
     // Controls that appeared for a paused card retry in the same microtask; the
     // forced run bypasses the processed signature so the button step can finish.
     if (pendingControlRetries.size) {
@@ -9588,17 +9771,21 @@
   const observeToggleSections = () => {
     if (!CONFIG.ENABLE_TOGGLE_BOOKMARKED) return;
     for (const gateSelector of sectionGateGroups.targets) {
-      observeElements(gateSelector, resolveToggleSectionFromGate, { rescan: true });
+      observeElements(gateSelector, resolveToggleSectionFromGate, { rescan: true, sectionGate: true });
     }
   };
 
   const handleToggleSection = (section, sectionConfig) => {
     doToggleBookmarkedSection(section, sectionConfig);
-    if (section.dataset.pixiv_utils_toggle_bookmarked_section) return;
+    if (section.dataset.pixiv_utils_toggle_bookmarked_section) {
+      stopWatchingPendingToggleSection(section);
+      return;
+    }
     const header = section.querySelector(sectionConfig.selectorHeader);
     const container = section.querySelector(sectionConfig.selectorImagesContainer);
     if (!header || !container) {
       pendingToggleSections.set(section, sectionConfig);
+      watchPendingToggleSection(section, sectionConfig);
       scheduleToggleSectionRetry();
     }
   };
@@ -9701,6 +9888,12 @@
 
     // Re-init IntersectionObserver for images.
     initImagesIntersectionObserver();
+  });
+
+  // If the router is not available yet, keep the URL event useful for
+  // post-route observers by completing it on the next frame.
+  window.addEventListener('detectnavigate', event => {
+    if (!installNavigationHooks()) scheduleRouteComplete(event.detail.newUrl.href);
   });
 
   const processNewElement = (func, element, options = {}) => {
@@ -10237,27 +10430,33 @@
     activateObservedImages();
 
     // Initial hydration can finish after DOMContentLoaded (notably the rankings
-    // page, whose section wrapper becomes matchable late). Rescan once on load
-    // and once on the next rendered frame; this is an initialization signal, not
-    // a polling loop, and route changes still use detectnavigate.
+    // page, whose section wrapper becomes matchable late). Router readiness is
+    // the primary signal; load/rAF remains the no-router fallback.
     const rescanAfterInitialLoad = () => {
+      installNavigationHooks();
       rescanObservedElements();
+      if (CONFIG.ENABLE_TOGGLE_BOOKMARKED) initializeToggleSections();
       requestAnimationFrame(() => rescanObservedElements());
     };
     if (document.readyState === 'complete') rescanAfterInitialLoad();
     else window.addEventListener('load', rescanAfterInitialLoad, { once: true });
 
-    // After a route change, re-scan the current cards: route-adopted cards may
-    // have existed before the observer saw them, and the artist bar is rebuilt as
-    // a whole. Handlers run after detectnavigate, so a frame is allowed for them.
-    // Sections initialized before this route keep their mode marker and their
-    // cards keep processed signatures, so re-filter them explicitly. Fresh page
-    // loads already adopt the persisted mode when each section initializes; this
-    // navigation-only pass covers sections that were initialized earlier.
-    window.addEventListener('detectnavigate', () => requestAnimationFrame(() => {
+    // After a completed route, re-scan the current cards: route-adopted cards
+    // may have existed before the observer saw them, and the artist bar is
+    // rebuilt as a whole. The router complete event is after Pixiv's own
+    // navigation instead of the early history/popstate write.
+    window.addEventListener('detectnavigatecomplete', () => {
+      const spaNavigation = navigationStarted;
+      navigationStarted = false;
       activateObservedImages();
-      if (CONFIG.ENABLE_TOGGLE_BOOKMARKED) reapplyToggleBookmarkedSections();
-    }));
+      if (CONFIG.ENABLE_TOGGLE_BOOKMARKED) {
+        reapplyToggleBookmarkedSections();
+        routeSectionScanPending = spaNavigation &&
+          !document.querySelector('[data-pixiv_utils_toggle_bookmarked_section]');
+      }
+    });
+
+    installNavigationHooks();
 
     // Multi View Entries
     sentinel.on(CONFIG.SELECTORS_MULTI_VIEW, element => {
