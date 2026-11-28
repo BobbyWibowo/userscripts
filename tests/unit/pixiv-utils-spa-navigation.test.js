@@ -128,6 +128,38 @@ describe('pixiv-utils SPA navigation', () => {
     expect(location.pathname).toBe('/users/4242');
   });
 
+  it('subscribes to React router lifecycle events once', async () => {
+    const on = vi.fn();
+    const router = { push: vi.fn(), pathname: '/', isReady: true, events: { on } };
+    window.next = { router };
+
+    await loadPixivUtils();
+
+    expect(on).toHaveBeenCalledWith('routeChangeStart', expect.any(Function));
+    expect(on).toHaveBeenCalledWith('routeChangeComplete', expect.any(Function));
+    expect(on).toHaveBeenCalledTimes(2);
+  });
+
+  it('subscribes to Vue router lifecycle events once', async () => {
+    const vueRoot = document.createElement('div');
+    vueRoot.id = 'spa-contents';
+    const router = {
+      push: vi.fn(),
+      beforeEach: vi.fn(),
+      afterEach: vi.fn(),
+      onReady: vi.fn(),
+      currentRoute: { fullPath: '/' }
+    };
+    vueRoot.__vue__ = { $router: router };
+    document.body.append(vueRoot);
+
+    await loadPixivUtils();
+
+    expect(router.beforeEach).toHaveBeenCalledTimes(1);
+    expect(router.afterEach).toHaveBeenCalledTimes(1);
+    expect(router.onReady).toHaveBeenCalledWith(expect.any(Function));
+  });
+
   it('keeps default navigation when no layout is detectable', async () => {
     const pixiv = await loadPixivUtils();
 

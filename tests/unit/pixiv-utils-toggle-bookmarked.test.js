@@ -268,7 +268,9 @@ describe('pixiv-utils toggle bookmarked', () => {
     section().replaceWith(fresh);
 
     const currentUrl = new URL(window.location.href);
-    window.dispatchEvent(new CustomEvent('detectnavigate', { detail: { currentUrl, newUrl: currentUrl } }));
+    const detail = { currentUrl, newUrl: currentUrl };
+    window.dispatchEvent(new CustomEvent('detectnavigate', { detail }));
+    window.dispatchEvent(new CustomEvent('detectnavigatecomplete', { detail }));
     await new Promise(resolve => setTimeout(resolve, 0));
     await flush();
 
@@ -299,7 +301,9 @@ describe('pixiv-utils toggle bookmarked', () => {
     expect(hiddenStates()).toEqual([false, false]);
 
     const currentUrl = new URL(window.location.href);
-    window.dispatchEvent(new CustomEvent('detectnavigate', { detail: { currentUrl, newUrl: currentUrl } }));
+    const detail = { currentUrl, newUrl: currentUrl };
+    window.dispatchEvent(new CustomEvent('detectnavigate', { detail }));
+    window.dispatchEvent(new CustomEvent('detectnavigatecomplete', { detail }));
     await new Promise(resolve => setTimeout(resolve, 0));
     await flush();
 
