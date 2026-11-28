@@ -6089,6 +6089,14 @@
     visibility: hidden !important;
   }
 
+  /* Pixiv can leave an inline visibility lock on a blocked card after a toggle
+     filter is released during SPA navigation. Do not let it keep a visible card
+     hidden once it is no longer filtered by the toggle section. */
+  [data-pixiv_utils_toggle_bookmarked_section]
+    [data-pixiv_utils_blocked]:not([data-pixiv_utils_toggle_bookmarked_hide]) {
+    visibility: visible !important;
+  }
+
   ${CONFIG.SELECTORS_IMAGE_CONTROLS} {
     display: flex;
     justify-content: flex-end;
@@ -8429,6 +8437,8 @@
     const sectionMode = getToggleBookmarkedMode(element);
     if (sectionMode !== null && sectionMode !== 0) {
       element.dataset.pixiv_utils_toggle_bookmarked_hide = true;
+    } else if (sectionMode === 0) {
+      clearToggleVisibilityLock(element);
     }
 
     // For mobile, never remove blocked, as it does not behave well with Pixiv's in-place navigation.
@@ -8595,7 +8605,10 @@
         (sectionMode === 1 ? bookmarked : !bookmarked)
       );
       if (hide) element.dataset.pixiv_utils_toggle_bookmarked_hide = true;
-      else delete element.dataset.pixiv_utils_toggle_bookmarked_hide;
+      else {
+        delete element.dataset.pixiv_utils_toggle_bookmarked_hide;
+        clearToggleVisibilityLock(element);
+      }
     };
     applyToggleFilter();
 
@@ -8886,6 +8899,13 @@
     (Boolean(image.dataset.pixiv_utils_blocked) ||
       (mode === 1 ? isImageBookmarked(image) : !isImageBookmarked(image)));
 
+  const clearToggleVisibilityLock = image => {
+    if (!image.dataset.pixiv_utils_blocked) return;
+    if (image.style.getPropertyValue('visibility') === 'hidden') {
+      image.style.removeProperty('visibility');
+    }
+  };
+
   // Apply a toggle-bookmarked mode to a single card. Used by the bookmark-state
   // mutation path, where re-evaluating the whole section would be wasteful.
   const applyToggleBookmarkedFilterToCard = (image, mode) => {
@@ -8893,7 +8913,10 @@
     const hide = shouldHideByToggle(image, mode);
     const hidden = image.hasAttribute(HIDE_BY_TOGGLE);
     if (hide && !hidden) image.dataset.pixiv_utils_toggle_bookmarked_hide = true;
-    else if (!hide && hidden) delete image.dataset.pixiv_utils_toggle_bookmarked_hide;
+    else if (!hide) {
+      delete image.dataset.pixiv_utils_toggle_bookmarked_hide;
+      clearToggleVisibilityLock(image);
+    }
   };
 
   // Apply a toggle-bookmarked mode to every card currently in the section.
@@ -8902,7 +8925,7 @@
   // button handler and by the navigation-time re-apply (see below).
   const applyToggleBookmarkedFilter = (imagesContainer, mode) => {
     if (!Number.isInteger(mode)) return;
-    if (mode === 0 && !imagesContainer.querySelector('[data-pixiv_utils_toggle_bookmarked_hide]')) return;
+    if (mode === 0 && !imagesContainer.querySelector(`[${HIDE_BY_TOGGLE}], [style*="visibility"]`)) return;
     const visibility = [];
     for (const image of imagesContainer.querySelectorAll(CONFIG.SELECTORS_IMAGE)) {
       visibility.push([image, shouldHideByToggle(image, mode)]);
@@ -8910,7 +8933,10 @@
     for (const [image, hide] of visibility) {
       const hidden = image.hasAttribute(HIDE_BY_TOGGLE);
       if (hide && !hidden) image.dataset.pixiv_utils_toggle_bookmarked_hide = true;
-      else if (!hide && hidden) delete image.dataset.pixiv_utils_toggle_bookmarked_hide;
+      else if (!hide) {
+        delete image.dataset.pixiv_utils_toggle_bookmarked_hide;
+        clearToggleVisibilityLock(image);
+      }
     }
   };
 
