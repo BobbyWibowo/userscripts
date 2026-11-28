@@ -6194,6 +6194,8 @@
     border-radius: inherit;
   }
 
+  div[open] a[href*="users/"] ~ div > div:has(a[href*="artworks/"] img)[data-pixiv_utils_blocked],
+  div[open] div:has(a[href*="users/"]) + div > div:has(a[href*="artworks/"] img)[data-pixiv_utils_blocked],
   div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work)[data-pixiv_utils_blocked],
   div:has(> div > a.gtm-commission-portal-follow-work)[data-pixiv_utils_blocked],
   div:has(> div > a.gtm-commission-portal-new-work)[data-pixiv_utils_blocked] {
@@ -6418,8 +6420,7 @@
     filter: unset;
   }
 
-  /** Pixiv general tweaks **/
-
+  /* pixiv tweak: remove border-radius from artworks on illustration page's recomended users card */
   div:has(> div > a.gtm-illust-toppage-recommend-user-work) {
     border-radius: 0;
   }
