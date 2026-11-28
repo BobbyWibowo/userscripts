@@ -467,7 +467,10 @@
         `,
         selectorImagesContainer: /*css*/`
           & > .gtm-illust-recommend-zone
-        `
+        `,
+        // Discovery only recommends unbookmarked works, so "show bookmarked"
+        // has nothing to show. Preset-only metadata; custom sections cannot set it.
+        allowedModes: [0, 1]
       },
       // Rankings page
       {
@@ -2515,6 +2518,9 @@
         if (match && typeof match.sanityCheck === 'function') {
           result.sanityCheck = match.sanityCheck;
         }
+        if (match && Array.isArray(match.allowedModes)) {
+          result.allowedModes = match.allowedModes.slice();
+        }
       }
       return result;
     })
@@ -2585,6 +2591,9 @@
         ENV[key].forEach((section, index) => {
           const normalized = normalizeSection(section);
           if (normalized) {
+            // allowedModes is preset-only metadata; do not let stored custom
+            // sections opt into a restricted mode set.
+            delete normalized.allowedModes;
             customSections.push(normalized);
           } else {
             console.error(`[Pixiv Utils]: ${key} section ${index} contains an invalid selector and was ignored. Stored value =`, section);
@@ -2868,8 +2877,27 @@
   // 0 = Show all
   // 1 = Show not bookmarked
   // 2 = Show bookmarked
-  const _TB_MIN = 0;
-  const _TB_MAX = 2;
+  const _TB_SHOW_ALL = 0;
+  const _TB_SHOW_NOT_BOOKMARKED = 1;
+  const _TB_SHOW_BOOKMARKED = 2;
+  const _TB_MIN = _TB_SHOW_ALL;
+  const TOGGLE_BOOKMARKED_MODES = [_TB_SHOW_ALL, _TB_SHOW_NOT_BOOKMARKED, _TB_SHOW_BOOKMARKED];
+
+  // Preset sections may restrict the modes offered by their toggle button.
+  // Custom sections do not carry this metadata and retain all three modes.
+  const toggleModesForSection = sectionConfig => {
+    const allowed = Array.isArray(sectionConfig?.allowedModes)
+      ? sectionConfig.allowedModes.filter(mode => TOGGLE_BOOKMARKED_MODES.includes(mode))
+      : TOGGLE_BOOKMARKED_MODES;
+    const modes = [...new Set(allowed)];
+    return modes.length ? modes : TOGGLE_BOOKMARKED_MODES;
+  };
+  const coerceToggleMode = (mode, modes) => modes.includes(mode) ? mode : modes[0];
+  const cycleToggleMode = (mode, modes, direction) => {
+    const index = modes.indexOf(mode);
+    if (index === -1) return modes[0];
+    return modes[(index + direction + modes.length) % modes.length];
+  };
 
   /** SETTINGS PANEL (gmConfig 1.0.0, existing per-key GM storage) **/
 
@@ -5567,7 +5595,6 @@
   }
 
   let currentUrl = new URL(window.location.href);
-  let navigationStarted = false;
   const notify = url => {
     const newUrl = new URL(url || window.location.href, window.location.origin);
     if (currentUrl.href !== newUrl.href) {
@@ -5576,7 +5603,6 @@
       });
       window.dispatchEvent(event);
       currentUrl = newUrl;
-      navigationStarted = true;
     }
   };
 
@@ -8860,16 +8886,19 @@
   };
 
   let toggling = false;
-  const toggleBookmarked = (section, button, imagesContainer, options = {}) => {
+  const toggleBookmarked = (section, button, imagesContainer, sectionConfig, options = {}) => {
     if (toggling) return false;
     toggling = true;
 
-    let mode = options.sync
-      ? GM_getValue('PREF_TOGGLE_BOOKMARKED_MODE', _TB_MIN)
-      : Number(section.dataset.pixiv_utils_toggle_bookmarked_mode) + (options.rightClick ? -1 : 1);
-
-    if (mode > _TB_MAX) mode = _TB_MIN;
-    else if (mode < _TB_MIN) mode = _TB_MAX;
+    const modes = toggleModesForSection(sectionConfig);
+    let mode;
+    if (options.sync) {
+      const saved = GM_getValue('PREF_TOGGLE_BOOKMARKED_MODE', _TB_MIN);
+      mode = coerceToggleMode(saved, modes);
+    } else {
+      const current = Number(section.dataset.pixiv_utils_toggle_bookmarked_mode);
+      mode = cycleToggleMode(coerceToggleMode(current, modes), modes, options.rightClick ? -1 : 1);
+    }
 
     setToggleBookmarkedMode(section, imagesContainer, mode);
     updateToggleBookmarkedButton(button, mode);
@@ -8908,10 +8937,13 @@
     }
 
     // Keep the section's temporary mode when its image container is replaced.
-    // New sections initialize from the last saved preference.
-    const mode = element.dataset.pixiv_utils_toggle_bookmarked_mode === undefined
+    // New sections initialize from the last saved preference, coerced to the
+    // preset's allowed modes when necessary.
+    const modes = toggleModesForSection(sectionConfig);
+    const savedMode = element.dataset.pixiv_utils_toggle_bookmarked_mode === undefined
       ? GM_getValue('PREF_TOGGLE_BOOKMARKED_MODE', _TB_MIN)
       : Number(element.dataset.pixiv_utils_toggle_bookmarked_mode);
+    const mode = coerceToggleMode(savedMode, modes);
 
     // Mark as processed.
     const uuid = element.dataset.pixiv_utils_toggle_bookmarked_section || uuidv4();
@@ -8939,7 +8971,7 @@
     // Left click.
     button.addEventListener('click', event => {
       event.preventDefault();
-      toggleBookmarked(element, button, imagesContainer, {
+      toggleBookmarked(element, button, imagesContainer, sectionConfig, {
         sync: event.shiftKey
       });
     });
@@ -8947,7 +8979,7 @@
     // Right click.
     button.addEventListener('contextmenu', event => {
       event.preventDefault();
-      toggleBookmarked(element, button, imagesContainer, {
+      toggleBookmarked(element, button, imagesContainer, sectionConfig, {
         rightClick: true
       });
     });
@@ -10446,13 +10478,10 @@
     // rebuilt as a whole. The router complete event is after Pixiv's own
     // navigation instead of the early history/popstate write.
     window.addEventListener('detectnavigatecomplete', () => {
-      const spaNavigation = navigationStarted;
-      navigationStarted = false;
       activateObservedImages();
       if (CONFIG.ENABLE_TOGGLE_BOOKMARKED) {
         reapplyToggleBookmarkedSections();
-        routeSectionScanPending = spaNavigation &&
-          !document.querySelector('[data-pixiv_utils_toggle_bookmarked_section]');
+        routeSectionScanPending = !document.querySelector('[data-pixiv_utils_toggle_bookmarked_section]');
       }
     });
 
