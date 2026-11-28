@@ -6258,8 +6258,8 @@
     /* The following page's title link shares the thumbnail-link class, so never
        hide the thumbnail anchor itself: it is what draws the placeholder. Mobile
        thumbnail anchors also have no data-ga4-label, so keep any title-shaped
-       anchor that still contains an image (the mobile thumbnail link). */
-    :is(${CONFIG.SELECTORS_IMAGE_TITLE}):not([data-ga4-label="thumbnail_link"]):not(:has(img)),
+       anchor that still contains an image or placeholder figure. */
+    :is(${CONFIG.SELECTORS_IMAGE_TITLE}):not([data-ga4-label="thumbnail_link"]):not([class*="thumbnail-link"]):not(:has(img, figure)),
     :is(${CONFIG.SELECTORS_IMAGE_ARTIST_AVATAR}),
     :is(${CONFIG.SELECTORS_IMAGE_AUXILIARY_ELEMENTS}),
     :is(${CONFIG.SELECTORS_IMAGE_CONTROLS}) {
