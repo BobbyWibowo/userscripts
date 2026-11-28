@@ -374,6 +374,167 @@ test('keeps grouped highlight corners flat with rounded outer edges', async ({ p
   expect(result.followingThird.topLeft).toBe('0px');
 });
 
+test('matches and styles request creator thumbnails individually', async ({ page }) => {
+  await openFixture(page, {
+    ENABLE_FLOATING_TOOLTIPS: false,
+    PIXIV_HIGHLIGHTED_TAGS: ['test-tag'],
+    PIXIV_BLOCKED_TAGS: ['test-tag']
+  });
+
+  await page.evaluate(() => {
+    const image = 'https://example.com/probe.png';
+    const fiberKey = '__reactFiber$request';
+    const username = 'Test artist';
+
+    const makeThumbnail = id => ({
+      id: String(id),
+      title: `Request work ${id}`,
+      type: 'illust',
+      tags: ['test-tag'],
+      aiType: 1,
+      userId: '100',
+      userName: username,
+      createDate: '2026-01-01T00:00:00+09:00'
+    });
+
+    const makeSection = (id, mobile, workClass) => {
+      const section = document.createElement('div');
+      section.id = id;
+      section.className = 'pb-4';
+      section.innerHTML = `
+        <div class="sc-6b27d003-2">
+          <ul>
+            <div class="sc-782bf437-4">
+              <div class="sc-b745372b-0">
+                <div class="sc-b25ca01b-0"><a href="/en/users/100">${username}</a></div>
+                <div class="sc-4f0aae32-0"></div>
+              </div>
+            </div>
+          </ul>
+        </div>`;
+      const row = section.querySelector('.sc-4f0aae32-0');
+
+      for (let index = 1; index <= 3; index += 1) {
+        const artworkId = `${id === 'gtm-commission-portal-follow-view' ? 1 : 2}${index}`;
+        const group = document.createElement('div');
+        group.className = 'sc-4f0aae32-1';
+
+        const wrapper = document.createElement('div');
+        wrapper.className = mobile ? 'sc-1be6ac1c-0' : 'sc-a5d757d0-1';
+        if (!mobile) wrapper.setAttribute('type', 'illust');
+        wrapper.innerHTML = mobile
+          ? `<div class="sc-1be6ac1c-1"><a href="/en/artworks/${artworkId}" class="${workClass}"><img src="${image}"></a></div>`
+          : `<div class="relative z-0"><a href="/en/artworks/${artworkId}" class="${workClass}"><img src="${image}"></a></div>`;
+        wrapper[fiberKey] = {
+          memoizedProps: { thumbnail: makeThumbnail(artworkId) },
+          child: null,
+          return: null
+        };
+
+        if (mobile) {
+          group.append(wrapper);
+        } else {
+          const holder = document.createElement('div');
+          holder.className = 'sc-a5d757d0-4';
+          holder.append(wrapper);
+          group.append(holder);
+        }
+        row.append(group);
+      }
+
+      document.body.prepend(section);
+    };
+
+    makeSection('gtm-commission-portal-follow-view', false, 'gtm-commission-portal-follow-work');
+    makeSection('gtm-commission-portal-new-view', true, 'gtm-commission-portal-new-work');
+  });
+
+  await expect.poll(() => page.evaluate(() => (
+    [...document.querySelectorAll('#gtm-commission-portal-follow-view [data-pixiv_utils_processed], #gtm-commission-portal-new-view [data-pixiv_utils_processed]')]
+      .filter(element => element.matches('div[type="illust"], .sc-1be6ac1c-0'))
+      .length
+  ))).toBe(6);
+
+  const result = await page.evaluate(() => {
+    const wrapperSelectors = 'div[type="illust"], .sc-1be6ac1c-0';
+    const radius = element => {
+      const style = getComputedStyle(element);
+      return {
+        topLeft: style.borderTopLeftRadius,
+        topRight: style.borderTopRightRadius,
+        bottomLeft: style.borderBottomLeftRadius,
+        bottomRight: style.borderBottomRightRadius
+      };
+    };
+    const highlightRadius = wrapper => {
+      const target = wrapper.querySelector('a');
+      const style = getComputedStyle(target, '::after');
+      return {
+        topLeft: style.borderTopLeftRadius,
+        topRight: style.borderTopRightRadius,
+        bottomLeft: style.borderBottomLeftRadius,
+        bottomRight: style.borderBottomRightRadius
+      };
+    };
+
+    const inspect = id => {
+      const section = document.getElementById(id);
+      const root = section.querySelector('ul > div');
+      const wrappers = [...section.querySelectorAll(wrapperSelectors)];
+      return {
+        rootProcessed: root.dataset.pixiv_utils_processed || '',
+        rootHighlighted: root.dataset.pixiv_utils_highlight || '',
+        rootBlocked: root.dataset.pixiv_utils_blocked || '',
+        count: wrappers.length,
+        processed: wrappers.filter(wrapper => wrapper.dataset.pixiv_utils_processed).length,
+        highlighted: wrappers.filter(wrapper => wrapper.dataset.pixiv_utils_highlight).length,
+        blocked: wrappers.filter(wrapper => wrapper.dataset.pixiv_utils_blocked).length,
+        titles: wrappers.map(wrapper => wrapper.getAttribute('title')),
+        firstBlockedRadius: radius(wrappers[0]),
+        middleBlockedRadius: radius(wrappers[1]),
+        thirdBlockedRadius: radius(wrappers[2]),
+        firstHighlightRadius: highlightRadius(wrappers[0]),
+        middleHighlightRadius: highlightRadius(wrappers[1]),
+        thirdHighlightRadius: highlightRadius(wrappers[2])
+      };
+    };
+
+    return {
+      desktop: inspect('gtm-commission-portal-follow-view'),
+      mobile: inspect('gtm-commission-portal-new-view')
+    };
+  });
+
+  for (const view of [result.desktop, result.mobile]) {
+    expect(view.rootProcessed).toBe('');
+    expect(view.rootHighlighted).toBe('');
+    expect(view.rootBlocked).toBe('');
+    expect(view.count).toBe(3);
+    expect(view.processed).toBe(3);
+    expect(view.highlighted).toBe(3);
+    expect(view.blocked).toBe(3);
+    expect(view.titles.every(Boolean)).toBe(true);
+
+    expect(view.firstBlockedRadius.topLeft).toBe('0px');
+    expect(view.firstBlockedRadius.topRight).toBe('0px');
+    expect(view.firstBlockedRadius.bottomLeft).toBe('0px');
+    expect(view.firstBlockedRadius.bottomRight).toBe('0px');
+    expect(view.middleBlockedRadius.bottomLeft).toBe('0px');
+    expect(view.middleBlockedRadius.bottomRight).toBe('0px');
+    expect(view.thirdBlockedRadius.bottomLeft).toBe('0px');
+    expect(view.thirdBlockedRadius.bottomRight).toBe('0px');
+
+    expect(view.firstHighlightRadius.topLeft).toBe('0px');
+    expect(view.firstHighlightRadius.topRight).toBe('0px');
+    expect(view.firstHighlightRadius.bottomLeft).toBe('8px');
+    expect(view.firstHighlightRadius.bottomRight).toBe('0px');
+    expect(view.middleHighlightRadius.bottomLeft).toBe('0px');
+    expect(view.middleHighlightRadius.bottomRight).toBe('0px');
+    expect(view.thirdHighlightRadius.bottomLeft).toBe('0px');
+    expect(view.thirdHighlightRadius.bottomRight).toBe('8px');
+  }
+});
+
 test('renders the edit bookmark panel controls at their designed box sizes', async ({ page }) => {
   await openEditBookmarkPanel(page);
 
