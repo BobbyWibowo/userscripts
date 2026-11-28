@@ -289,6 +289,91 @@ test('keeps mobile blocked cards sized by preserving the thumbnail link', async 
   expect(result.linkHeight).toBeGreaterThan(0);
 });
 
+test('uses small image styling for React mobile standard grids', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(() => {
+    const root = document.createElement('div');
+    root.id = '__next';
+    const grid = document.createElement('div');
+    grid.className = 'm-0 p-0 gap-0 grid grid-cols-3 grid-flow-dense';
+    const card = document.createElement('div');
+    card.className = 'flex p-0 relative';
+    card.dataset.ga4Label = 'thumbnail';
+    card.dataset.pixiv_utils_blocked = 'true';
+    card.dataset.pixiv_utils_highlight = '';
+    card.innerHTML = '<a data-ga4-label="thumbnail_link" href="/en/artworks/1"><img src="https://example.com/probe.png"></a>';
+    grid.append(card);
+    root.append(grid);
+    document.body.append(root);
+
+    const anchor = card.querySelector('a[data-ga4-label="thumbnail_link"]');
+    const cardAfter = getComputedStyle(card, '::after');
+    const anchorAfter = getComputedStyle(anchor, '::after');
+    return {
+      cardMask: cardAfter.maskSize || cardAfter.webkitMaskSize,
+      anchorBoxShadow: anchorAfter.boxShadow,
+      anchorRadius: anchorAfter.borderRadius
+    };
+  });
+
+  expect(result.cardMask).toBe('40px 40px');
+  expect(result.anchorBoxShadow).toContain('2px');
+  expect(result.anchorRadius).toBe('0px');
+});
+
+test('keeps grouped highlight corners flat with rounded outer edges', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(() => {
+    const image = 'https://example.com/probe.png';
+    const cards = () => [1, 2, 3].map(id => `
+      <div data-pixiv_utils_highlight>
+        <a href="/en/artworks/${id}"><img src="${image}"></a>
+      </div>`).join('');
+    const radius = card => {
+      const style = getComputedStyle(card.querySelector('a'), '::after');
+      return {
+        base: style.borderRadius,
+        topLeft: style.borderTopLeftRadius,
+        topRight: style.borderTopRightRadius,
+        bottomLeft: style.borderBottomLeftRadius,
+        bottomRight: style.borderBottomRightRadius
+      };
+    };
+
+    const popup = document.createElement('div');
+    popup.setAttribute('open', '');
+    popup.innerHTML = `<a href="/users/1">user</a><div>${cards()}</div>`;
+    document.body.append(popup);
+
+    const following = document.createElement('div');
+    following.innerHTML = `<div style="transform: translateY(0)"><ul><li class="inline-block"><div><div>${cards()}</div></div></li></ul></div>`;
+    document.body.append(following);
+
+    const popupCards = popup.querySelectorAll('[data-pixiv_utils_highlight]');
+    const followingCards = following.querySelectorAll('[data-pixiv_utils_highlight]');
+    return {
+      popupFirst: radius(popupCards[0]),
+      popupThird: radius(popupCards[2]),
+      followingFirst: radius(followingCards[0]),
+      followingThird: radius(followingCards[2])
+    };
+  });
+
+  expect(result.popupFirst.topLeft).toBe('0px');
+  expect(result.popupFirst.topRight).toBe('0px');
+  expect(result.popupFirst.bottomLeft).toBe('8px');
+  expect(result.popupFirst.bottomRight).toBe('0px');
+  expect(result.popupThird.bottomRight).toBe('8px');
+  expect(result.popupThird.bottomLeft).toBe('0px');
+  expect(result.followingFirst.topLeft).toBe('8px');
+  expect(result.followingFirst.topRight).toBe('0px');
+  expect(result.followingFirst.bottomLeft).toBe('0px');
+  expect(result.followingThird.topRight).toBe('8px');
+  expect(result.followingThird.topLeft).toBe('0px');
+});
+
 test('renders the edit bookmark panel controls at their designed box sizes', async ({ page }) => {
   await openEditBookmarkPanel(page);
 
