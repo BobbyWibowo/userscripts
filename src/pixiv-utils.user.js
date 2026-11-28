@@ -9425,6 +9425,51 @@
     );
   };
 
+  // Bookmark pages can hide cards near the top of a toggle-bookmarked section,
+  // raising off-screen cards into view only after the filter settles. Process
+  // one page-sized batch immediately so those cards are filtered before that
+  // reflow, while the remaining cards keep the normal viewport deferral.
+  const TOGGLE_SECTION_IMAGE_BATCH_LIMIT = 60;
+  let toggleSectionImageBatchUrl = '';
+  let toggleSectionImageBatchRemaining = TOGGLE_SECTION_IMAGE_BATCH_LIMIT;
+  let toggleSectionImageBatchQueued = new WeakSet();
+
+  const resetToggleSectionImageBatch = (url = currentUrl.href) => {
+    if (!CONFIG.ENABLE_TOGGLE_BOOKMARKED) return;
+    if (toggleSectionImageBatchUrl === url) return;
+    toggleSectionImageBatchUrl = url;
+    toggleSectionImageBatchRemaining = TOGGLE_SECTION_IMAGE_BATCH_LIMIT;
+    toggleSectionImageBatchQueued = new WeakSet();
+  };
+
+  const shouldBatchToggleSectionImage = image => {
+    if (!CONFIG.ENABLE_TOGGLE_BOOKMARKED || toggleSectionImageBatchRemaining <= 0) return false;
+    if (!image.closest('[data-pixiv_utils_toggle_bookmarked_section]')) return false;
+    if (toggleSectionImageBatchQueued.has(image) || image.dataset.pixiv_utils_processed) return false;
+    toggleSectionImageBatchQueued.add(image);
+    toggleSectionImageBatchRemaining -= 1;
+    return true;
+  };
+
+  const processToggleSectionImageBatch = (processor = doImage) => {
+    if (!CONFIG.ENABLE_TOGGLE_BOOKMARKED || toggleSectionImageBatchRemaining <= 0) return;
+    let images;
+    try {
+      images = document.querySelectorAll(CONFIG.SELECTORS_IMAGE);
+    } catch {
+      return;
+    }
+    for (const image of images) {
+      if (toggleSectionImageBatchRemaining <= 0) break;
+      // Some selectors match both a card and its container; keep the innermost
+      // match so one artwork consumes one slot in the batch budget.
+      if (image.querySelector(CONFIG.SELECTORS_IMAGE)) continue;
+      if (!shouldBatchToggleSectionImage(image)) continue;
+      processNewElement(processor, image, { isHome, isOwnProfile, forceImmediate: true });
+      rememberObservedIdentity(image);
+    }
+  };
+
   /** SHARED MUTATION OBSERVER (insertion-based, no selector rules) **/
 
   // Sentinel turns each selector into a CSS rule and reacts to animation events,
@@ -9780,12 +9825,25 @@
       observeElements(gateSelector, element => {
         const image = element.closest(CONFIG.SELECTORS_IMAGE);
         if (!image) return;
+        // The frame-1 batch already handed this card to doImage. Skip the
+        // duplicate callback while that work is still in flight, and once it
+        // completed with full metadata; an incomplete run still falls through
+        // so hydrated data can replace it.
+        if (toggleSectionImageBatchQueued.has(image) &&
+          (!image.dataset.pixiv_utils_processed || image.dataset.pixiv_utils_processed.endsWith(':c'))) {
+          rememberObservedIdentity(image);
+          return;
+        }
         // Apply the section's bookmark mode here, before any visibility
         // deferral: a card inserted into an active toggle section must be
         // hidden/shown on frame-1 even while it is still off-screen.
         const toggleMode = getToggleBookmarkedMode(image);
         if (toggleMode !== null) applyToggleBookmarkedFilterToCard(image, toggleMode);
-        processNewElement(doImage, image, { isHome, isOwnProfile });
+        processNewElement(doImage, image, {
+          isHome,
+          isOwnProfile,
+          forceImmediate: shouldBatchToggleSectionImage(image)
+        });
         rememberObservedIdentity(image);
       }, { rescan: true, ancestors: 8 });
     }
@@ -9839,6 +9897,7 @@
   const handleToggleSection = (section, sectionConfig) => {
     doToggleBookmarkedSection(section, sectionConfig);
     if (section.dataset.pixiv_utils_toggle_bookmarked_section) {
+      processToggleSectionImageBatch();
       stopWatchingPendingToggleSection(section);
       return;
     }
@@ -9864,6 +9923,7 @@
       observeImages();
       observedActive = true;
     }
+    resetToggleSectionImageBatch();
     rescanObservedElements();
   };
 
@@ -9877,8 +9937,10 @@
     disconnect: () => observedObserver.disconnect(),
     // Reuse the production pipeline; force skips the WeakSet so a re-delivered
     // element is processed again (tests deliver the same node more than once).
-    deliver: record => processObservedMutation(record, true)
-
+    deliver: record => processObservedMutation(record, true),
+    // Unit tests use this to verify frame-1 budget selection without running
+    // metadata extraction for every card.
+    batchToggleSectionImages: processor => processToggleSectionImageBatch(processor)
   };
 
   let imagesIntersectionObserver = null;
@@ -9947,6 +10009,8 @@
     isHome = event.detail.newUrl.pathname === '/' || event.detail.newUrl.pathname === '/en/';
     isOwnProfile = !isHome && isOwnProfileByUrl(event.detail.newUrl);
 
+    resetToggleSectionImageBatch(event.detail.newUrl.href);
+
     // Re-init IntersectionObserver for images.
     initImagesIntersectionObserver();
   });
@@ -9958,7 +10022,7 @@
   });
 
   const processNewElement = (func, element, options = {}) => {
-    if (isElementPassedOrVisible(element)) {
+    if (options.forceImmediate || isElementPassedOrVisible(element)) {
       if (pendingImageIntersections.delete(element)) {
         imagesIntersectionObserver?.unobserve(element);
         delete element.pixiv_utils_intersection_observer;
