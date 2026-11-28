@@ -197,6 +197,8 @@
         .gtm-illust-recommend-thumbnail-link,
         .gtm-illust-toppage-recommend-user-profile,
         .gtm-dashboard-home-latest-works-edit-button,
+        .gtm-commission-portal-follow-work,
+        .gtm-commission-portal-new-work,
         a[href*="/contest/"]
       )),
 
@@ -218,6 +220,10 @@
       /* user profile popup */
       div[open] a[href*="users/"] ~ div > div:has(a[href*="artworks/"] img),
       div[open] div:has(a[href*="users/"]) + div > div:has(a[href*="artworks/"] img),
+
+      /* request page's creator recommendation cards */
+      div:has(> div > a.gtm-commission-portal-follow-work),
+      div:has(> div > a.gtm-commission-portal-new-work),
 
       /* rankings page */
       ol > li:has(
@@ -5482,7 +5488,8 @@
     'div[open]:has(a[href*="users/"])', // user profile popup
     'aside > section > nav', // expanded view's other works sidebar
     'body > div > div[style*="translateY"] ul li.inline-block > div > div', // recommended users after following
-    'div:has(> div > div > div > div > a.gtm-illust-toppage-recommend-user-work)' // recommended users on home's illustrations tab
+    'div:has(> div > div > div > div > a.gtm-illust-toppage-recommend-user-work)', // recommended users on home's illustrations tab
+    'ul > div:has(.gtm-commission-portal-follow-work, .gtm-commission-portal-new-work)' // request page's creator cards
   ].join(', ');
 
   const SELECTORS_IMAGE_SMALL = [
@@ -5929,7 +5936,9 @@
     'div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src])',
     'body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src])',
     'div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src])',
-    'div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src])'
+    'div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src])',
+    'div:has(> div > a.gtm-commission-portal-follow-work img[src])',
+    'div:has(> div > a.gtm-commission-portal-new-work img[src])'
   ].map(selector => `${selector}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED}`).join(',\n  ');
 
   const SELECTORS_DATE_ORIGINAL = `:is(${CONFIG.SELECTORS_DATE}):not([data-pixiv_utils_duplicate_date])`;
@@ -6146,6 +6155,17 @@
     }
   }
 
+  /* request page creator cards outer corners */
+  :is(#gtm-commission-portal-follow-view, #gtm-commission-portal-new-view)
+    div:has(> div:nth-child(3)) > div:nth-child(1) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+    border-bottom-left-radius: 8px;
+  }
+
+  :is(#gtm-commission-portal-follow-view, #gtm-commission-portal-new-view)
+    div:has(> div:nth-child(3)) > div:nth-child(3) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+    border-bottom-right-radius: 8px;
+  }
+
   /* Blocked-artwork placeholder drawn purely in CSS on the marked element. This
      replaces the old injected overlay node, so there is nothing for Pixiv's
      re-renders to drop. The icon is the same path Pixiv uses for its own mute,
@@ -6154,7 +6174,7 @@
     --pixiv-utils-mute-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%3E%3Cpath%20fill%3D'black'%20d%3D'M5.26763775%2C4%20L9.38623853%2C11.4134814%20L5%2C14.3684211%20L5%2C18%20L13.0454155%2C18%20L14.1565266%2C20%20L5%2C20%20C3.8954305%2C20%203%2C19.1045695%203%2C18%20L3%2C6%20C3%2C4.8954305%203.8954305%2C4%205%2C4%20L5.26763775%2C4%20Z%20M9.84347336%2C4%20L19%2C4%20C20.1045695%2C4%2021%2C4.8954305%2021%2C6%20L21%2C18%20C21%2C19.1045695%2020.1045695%2C20%2019%2C20%20L18.7323623%2C20%20L17.6212511%2C18%20L19%2C18%20L19%2C13%20L16%2C15%20L15.9278695%2C14.951913%20L9.84347336%2C4%20Z%20M16%2C7%20C14.8954305%2C7%2014%2C7.8954305%2014%2C9%20C14%2C10.1045695%2014.8954305%2C11%2016%2C11%20C17.1045695%2C11%2018%2C10.1045695%2018%2C9%20C18%2C7.8954305%2017.1045695%2C7%2016%2C7%20Z%20M7.38851434%2C1.64019979%20L18.3598002%2C21.3885143%20L16.6114857%2C22.3598002%20L5.64019979%2C2.61148566%20L7.38851434%2C1.64019979%20Z'%2F%3E%3C%2Fsvg%3E");
     position: relative;
     overflow: clip;
-    border-radius: 4px;
+    border-radius: 8px;
     color: rgb(92, 92, 92);
   }
 
@@ -6172,6 +6192,12 @@
     pointer-events: none;
     z-index: 1;
     border-radius: inherit;
+  }
+
+  div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work)[data-pixiv_utils_blocked],
+  div:has(> div > a.gtm-commission-portal-follow-work)[data-pixiv_utils_blocked],
+  div:has(> div > a.gtm-commission-portal-new-work)[data-pixiv_utils_blocked] {
+    border-radius: 0;
   }
 
   :is(${SELECTORS_IMAGE_SMALL}) [data-pixiv_utils_blocked]::after {
@@ -6273,7 +6299,6 @@
   [data-pixiv_utils_blocked] .relative.z-0:has(> a[href*="/artworks/"] :is(img, figure)) {
     position: relative;
     overflow: clip;
-    border-radius: 4px;
     color: rgb(92, 92, 92);
   }
 
@@ -6331,7 +6356,6 @@
   body > div:not(#wrapper) [data-pixiv_utils_blocked] div:has(> a[href*="/artworks/"] > :is(img, figure)):not(.group.relative) {
     position: relative;
     overflow: clip;
-    border-radius: 4px;
     color: rgb(92, 92, 92);
     background: rgb(0, 0, 0);
   }
@@ -6392,6 +6416,12 @@
 
   [data-pixiv_utils_expanded_view_blocked] :is([role="presentation"], .swipe-detector):hover :is(img, canvas) {
     filter: unset;
+  }
+
+  /** Pixiv general tweaks **/
+
+  div:has(> div > a.gtm-illust-toppage-recommend-user-work) {
+    border-radius: 0;
   }
 
   ${CONFIG.DATE_CONVERSION
