@@ -273,9 +273,7 @@
       /* illustrations page's popular projects section */
       div:has(> a[href*="/bookmark_detail"]),
       /* novels page's recommended works section */
-      .gtm-novel-toppage-recommended-work-series,
-      /* mobile's novel grid's right-side texts */
-      .detail > :is(.mb-4, .title, .display-tags, .line-clamp, .meta)
+      .gtm-novel-toppage-recommended-work-series
     `,
 
     SELECTORS_IMAGE_CONTROLS: /*css*/`
