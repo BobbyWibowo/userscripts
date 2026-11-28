@@ -5461,7 +5461,14 @@
 
   const SELECTORS_IMAGE_SMALL = [
     'li:has(a[href*="novel/"])', // novel
-    'aside:has(iframe[src*="premium_lp"]) > ul > li' // tags page's popular works
+    'aside:has(iframe[src*="premium_lp"]) > ul > li', // tags page's popular works
+    // Pixiv can serve a React page with the mobile tag/search grid. Its
+    // standard grid uses the concrete 3-column class; desktop React uses an
+    // 80px auto-fill grid. Key off the generated grid structure, not UA or
+    // viewport. Include the grid for the blocked marker and the direct card
+    // for the highlight marker, which sit on the card itself.
+    '#__next div.grid.grid-cols-3.grid-flow-dense',
+    '#__next div.grid.grid-cols-3.grid-flow-dense > div[data-ga4-label="thumbnail"]'
   ].join(', ');
 
   const SELECTORS_IMAGE_NO_CONTROLS = [
@@ -5797,6 +5804,17 @@
   const SELECTORS_IMAGE_HIGHLIGHTED =
     ':not(.page-count, [size="16"], [size="24"]):has(> img:not([src^="data"]))::after';
 
+  // Cards that sit flush against adjacent cards keep square base highlight
+  // corners; contextual rules below restore the outer corners of rounded groups.
+  const SELECTORS_IMAGE_HIGHLIGHT_FLAT = [
+    '.works-item',
+    '#__next div.grid.grid-cols-3.grid-flow-dense > div[data-ga4-label="thumbnail"]',
+    'div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src])',
+    'body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src])',
+    'div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src])',
+    'div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src])'
+  ].map(selector => `${selector}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED}`).join(',\n  ');
+
   const SELECTORS_DATE_ORIGINAL = `:is(${CONFIG.SELECTORS_DATE}):not([data-pixiv_utils_duplicate_date])`;
 
   const mainStyle = settingsStyle + /*css*/`
@@ -5980,17 +5998,13 @@
     border-radius: 4px;
   }
 
-  /* mobile images */
-  .works-item[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+  /* Adjacent cards, including React mobile grids, share square base corners. */
+  ${SELECTORS_IMAGE_HIGHLIGHT_FLAT} {
     border-radius: 0;
   }
 
-  /* user profile popup */
+  /* user profile popup outer corners */
   div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src]) {
-    &[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
-      border-radius: 0;
-    }
-
     &[data-pixiv_utils_highlight]:nth-child(1) ${SELECTORS_IMAGE_HIGHLIGHTED} {
       border-bottom-left-radius: 8px;
     }
@@ -6000,16 +6014,12 @@
     }
   }
 
-  /* recommended users after following */
+  /* recommended users outer corners */
   body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src]),
   /* recommended users on home's illustrations tab */
   div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src]),
   /* recommended users on home's novels tab */
   div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src]) {
-    &[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
-      border-radius: 0;
-    }
-
     &[data-pixiv_utils_highlight]:nth-child(1) ${SELECTORS_IMAGE_HIGHLIGHTED} {
       border-top-left-radius: 8px;
     }
