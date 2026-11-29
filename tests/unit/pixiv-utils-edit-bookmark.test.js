@@ -1062,6 +1062,9 @@ describe('pixiv-utils edit bookmark', () => {
     expect(checkboxRule).toContain('width: 18px');
     expect(checkboxRule).toContain('appearance: none');
     expect(css).toContain('.gc-p input[type="radio"]');
+    expect(css).toContain('.pixiv-utils-alert input[type="checkbox"]:not(:disabled):not(:checked)');
+    expect(css).toContain('.gc-p input[type="checkbox"]:not(:disabled):not(:checked)');
+    expect(css).toContain('.pixiv-utils-edit-bookmark-tag:has(input:disabled) .pixiv-utils-edit-bookmark-tag-count');
 
     // Selects get a custom chevron instead of the native arrow.
     expect(css).toContain('data:image/svg+xml');

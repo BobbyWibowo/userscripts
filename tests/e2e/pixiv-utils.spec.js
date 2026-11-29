@@ -743,6 +743,7 @@ test('mutes tag texts while their checkboxes are disabled', async ({ page }) => 
   await expect(checkbox).toBeDisabled();
   expect(await tagText.evaluate(el => getComputedStyle(el).color))
     .toBe(await count.evaluate(el => getComputedStyle(el).color));
+  expect(await count.evaluate(el => getComputedStyle(el).opacity)).toBe('0.6');
 
   releaseData();
 
@@ -751,6 +752,7 @@ test('mutes tag texts while their checkboxes are disabled', async ({ page }) => 
   await expect(checkbox).toBeEnabled();
   expect(await tagText.evaluate(el => getComputedStyle(el).color))
     .not.toBe(await count.evaluate(el => getComputedStyle(el).color));
+  expect(await count.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
 });
 
 test('follows the light/dark color scheme for panel surfaces', async ({ page }) => {
