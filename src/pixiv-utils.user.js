@@ -4378,6 +4378,9 @@
     font-size: 11px;
     line-height: 1.2;
   }
+  .pixiv-utils-edit-bookmark-tag:has(input:disabled) .pixiv-utils-edit-bookmark-tag-count {
+    opacity: 0.6;
+  }
   .pixiv-utils-alert .pixiv-utils-edit-bookmark-tag input[type='checkbox'] {
     margin-left: auto;
   }
@@ -5034,6 +5037,11 @@
   .gc-p input[type="checkbox"]:disabled {
     opacity: 0.65;
     cursor: not-allowed;
+  }
+  .pixiv-utils-alert input[type="checkbox"]:not(:disabled):not(:checked),
+  .gc-p input[type="checkbox"]:not(:disabled):not(:checked) {
+    background: color-mix(in srgb, var(--pixiv-utils-ui-surface, Canvas) 82%, white);
+    border-color: color-mix(in srgb, var(--pixiv-utils-ui-border, rgba(0, 0, 0, 0.2)) 70%, white);
   }
   .gc-p input[type="radio"] {
     appearance: none;
