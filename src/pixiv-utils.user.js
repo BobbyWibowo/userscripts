@@ -2440,9 +2440,15 @@
     const gates = new Set();
     for (const part of splitSelectorList(selector)) {
       for (const gate of buildImageGatePart(part)) {
-        if (isSelectorValid(gate)) gates.add(gate);
+        // A bare tag gate (e.g. `ul` or `a`) matches unrelated page chrome and
+        // makes the resolver walk ancestors for every match. The full selector
+        // still covers the card; such a gate adds cost without specificity.
+        if (isSelectorValid(gate) && !/^[a-z][\w-]*$/i.test(gate)) gates.add(gate);
       }
     }
+    // Keep a fallback for an unusual selector whose only usable gate was a
+    // bare tag; otherwise that selector would silently stop observing cards.
+    if (!gates.size && isSelectorValid(selector)) gates.add(selector);
     return chunkGateSelectors(gates);
   };
 
@@ -8537,11 +8543,22 @@
         !element.closest('.user-details-card ~ div .works-horizontal-list') &&
         (currentUrl.pathname.includes('/users/') === false || currentUrl.pathname.includes('/bookmarks/'));
       const artistTag = element.querySelector('a[href*="users/"]:not(.pixiv_utils_image_artist)');
-      let hasVisibleArtistTag = Boolean(artistTag);
-      if (eligible && hasVisibleArtistTag && element.offsetParent !== null) {
-        hasVisibleArtistTag = artistTag.offsetParent !== null;
+      const ownArtist = element.querySelector('.pixiv_utils_image_artist_container');
+      let needsArtist;
+      if (!eligible) {
+        needsArtist = false;
+      } else if (!artistTag && ownArtist) {
+        // The artwork already has our label. Let addImageArtist() validate or
+        // rebuild it without forcing a layout read just to ask whether Pixiv
+        // also exposed an artist link.
+        needsArtist = true;
+      } else {
+        let hasVisibleArtistTag = Boolean(artistTag);
+        if (hasVisibleArtistTag && element.offsetParent !== null) {
+          hasVisibleArtistTag = artistTag.offsetParent !== null;
+        }
+        needsArtist = !hasVisibleArtistTag;
       }
-      const needsArtist = eligible && !hasVisibleArtistTag;
       actions.push([element, pixivData, needsArtist]);
     }
     for (const [element, pixivData, needsArtist] of actions) {
@@ -9518,6 +9535,9 @@
   let observedRecords = [];
   let observedFlushScheduled = false;
   let observedActive = false;
+  let activeRescanCards = null;
+  let activeRescanImageQueue = null;
+
   // Script-generated UI roots (declared near the top of the IIFE) are skipped so
   // the observer never scans them with the full SELECTORS_IMAGE preset list.
   // Settings is class-based because gmConfig builds the dialog internally.
@@ -9751,25 +9771,36 @@
   // re-render whole containers (the artist bar), so current matches are re-scanned
   // after navigation handlers have run.
   const rescanObservedElements = () => {
-    for (const registration of observedRescans) {
-      if (!registration.insertions) continue;
-      let matches;
-      try {
-        matches = document.querySelectorAll(registration.selector);
-      } catch (error) {
-        console.error('[Pixiv Utils]: invalid observed selector', registration.selector, error);
-        continue;
+    const previousCards = activeRescanCards;
+    const previousImageQueue = activeRescanImageQueue;
+    activeRescanCards = new WeakSet();
+    activeRescanImageQueue = [];
+    try {
+      for (const registration of observedRescans) {
+        if (!registration.insertions) continue;
+        let matches;
+        try {
+          matches = document.querySelectorAll(registration.selector);
+        } catch (error) {
+          console.error('[Pixiv Utils]: invalid observed selector', registration.selector, error);
+          continue;
+        }
+        for (const element of matches) {
+          // A rescan exists to catch nodes the observer never finished (adopted by
+          // an SPA route change or lazily mounted, or dispatched while their data
+          // was still null). Anything already carrying a processed signature was
+          // completed, so re-running it here only costs layout (getBoundingClientRect
+          // / getComputedStyle) per card. The WeakSet is not enough: a card can be
+          // in it yet still have no signature, which is exactly what a rescan fixes.
+          if (element.dataset.pixiv_utils_processed) continue;
+          dispatchObservedMatch(registration, element);
+        }
       }
-      for (const element of matches) {
-        // A rescan exists to catch nodes the observer never finished (adopted by
-        // an SPA route change or lazily mounted, or dispatched while their data
-        // was still null). Anything already carrying a processed signature was
-        // completed, so re-running it here only costs layout (getBoundingClientRect
-        // / getComputedStyle) per card. The WeakSet is not enough: a card can be
-        // in it yet still have no signature, which is exactly what a rescan fixes.
-        if (element.dataset.pixiv_utils_processed) continue;
-        dispatchObservedMatch(registration, element);
-      }
+    } finally {
+      const queuedImages = activeRescanImageQueue;
+      activeRescanCards = previousCards;
+      activeRescanImageQueue = previousImageQueue;
+      if (queuedImages) flushRescanImageQueue(queuedImages);
     }
   };
 
@@ -9851,6 +9882,16 @@
       observeElements(gateSelector, element => {
         const image = element.closest(CONFIG.SELECTORS_IMAGE);
         if (!image) return;
+        // The same card can match more than one image gate. During a single
+        // route rescan, one resolved card is enough; mutation and recycled-card
+        // paths still dispatch normally outside this scope.
+        if (activeRescanCards) {
+          if (activeRescanCards.has(image)) {
+            rememberObservedIdentity(image);
+            return;
+          }
+          activeRescanCards.add(image);
+        }
         // The frame-1 batch already handed this card to doImage. Skip the
         // duplicate callback while that work is still in flight, and once it
         // completed with full metadata; an incomplete run still falls through
@@ -9865,11 +9906,19 @@
         // hidden/shown on frame-1 even while it is still off-screen.
         const toggleMode = getToggleBookmarkedMode(image);
         if (toggleMode !== null) applyToggleBookmarkedFilterToCard(image, toggleMode);
-        processNewElement(doImage, image, {
-          isHome,
-          isOwnProfile,
-          forceImmediate: shouldBatchToggleSectionImage(image)
-        });
+        const forceImmediate = shouldBatchToggleSectionImage(image);
+        if (activeRescanImageQueue) {
+          activeRescanImageQueue.push({
+            image,
+            options: { isHome, isOwnProfile, forceImmediate }
+          });
+        } else {
+          processNewElement(doImage, image, {
+            isHome,
+            isOwnProfile,
+            forceImmediate
+          });
+        }
         rememberObservedIdentity(image);
       }, { rescan: true, ancestors: 8 });
     }
@@ -10032,7 +10081,10 @@
   });
 
   const processNewElement = (func, element, options = {}) => {
-    if (options.forceImmediate || isElementPassedOrVisible(element)) {
+    const visible = options.visibility !== undefined
+      ? options.visibility
+      : isElementPassedOrVisible(element);
+    if (options.forceImmediate || visible) {
       if (pendingImageIntersections.delete(element)) {
         imagesIntersectionObserver?.unobserve(element);
         delete element.pixiv_utils_intersection_observer;
@@ -10047,6 +10099,21 @@
     imagesIntersectionObserver?.observe(element);
     if (pendingImageCleanupTimer === null) {
       pendingImageCleanupTimer = setInterval(cleanupPendingImageIntersections, 10000);
+    }
+  };
+
+  // Read visibility for all queued rescan cards before any doImage write. This
+  // avoids forcing a layout per card when a route rescan returns many cards.
+  const flushRescanImageQueue = queuedImages => {
+    if (!queuedImages.length) return;
+    const prepared = [];
+    for (const { image, options } of queuedImages) {
+      if (!image.isConnected) continue;
+      const visibility = options.forceImmediate ? true : isElementPassedOrVisible(image);
+      prepared.push({ image, options: { ...options, visibility } });
+    }
+    for (const { image, options } of prepared) {
+      processNewElement(doImage, image, options);
     }
   };
 
