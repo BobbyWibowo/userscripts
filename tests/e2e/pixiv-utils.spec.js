@@ -645,6 +645,18 @@ test('renders the edit bookmark panel controls at their designed box sizes', asy
   const accent = 'rgb(0, 150, 250)';
   expect(await publicSegment.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(accent);
 
+  const unselectableText = [
+    page.locator('.pixiv-utils-edit-bookmark-privacy'),
+    publicSegment,
+    page.locator('.pixiv-utils-edit-bookmark-tag').first(),
+    page.locator('.pixiv-utils-edit-bookmark-create-link'),
+    page.locator('.pixiv-utils-edit-bookmark-apply'),
+    page.locator('.pixiv-utils-reload-button')
+  ];
+  for (const locator of unselectableText) {
+    expect(await locator.evaluate(el => getComputedStyle(el).userSelect)).toBe('none');
+  }
+
   await privateSegment.click();
   expect(await privateSegment.locator('input').isChecked()).toBe(true);
   // Backgrounds transition for 120ms: poll for the settled values instead of
@@ -743,6 +755,14 @@ test('renders settings controls at the shared box heights', async ({ page }) => 
   // Nav pills and footer buttons share the 36px desktop box.
   expect((await page.locator('.gc-tb > button').first().boundingBox()).height).toBeCloseTo(36, 0);
   expect((await page.locator('.gc-f button').first().boundingBox()).height).toBeCloseTo(36, 0);
+
+  // Button labels should not join a surrounding text selection.
+  for (const locator of [
+    page.locator('.gc-tb > button').first(),
+    page.locator('.gc-f button').first()
+  ]) {
+    expect(await locator.evaluate(el => getComputedStyle(el).userSelect)).toBe('none');
+  }
 
   // The General tab carries the language select and the mode checkboxes.
   await page.locator('.gc-tb > button', { hasText: 'General' }).click();
