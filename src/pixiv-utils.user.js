@@ -4049,6 +4049,7 @@
         position.step = '1';
         position.inputMode = 'numeric';
         position.className = 'pixiv-utils-list-position';
+        position.addEventListener('focus', () => position.select());
         // Index typing is purely navigation; don't send intermediate digits
         // through gmConfig's own form/list input listeners.
         position.addEventListener('input', event => event.stopPropagation());
