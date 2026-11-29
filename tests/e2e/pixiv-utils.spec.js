@@ -804,6 +804,21 @@ test('raises settings controls to 44px in a mobile viewport', async ({ page }) =
   expect((await select.boundingBox()).height).toBeCloseTo(44, 0);
 });
 
+test('starts colored highlight groups expanded', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_HIGHLIGHTED_TAGS: [{ tags: ['test-tag'], color: '#32cd32' }]
+  });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Highlights' }).click();
+
+  const toggle = page.locator('.pixiv-utils-collapse-group').first();
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const group = page.locator('.gc-g').filter({ has: toggle }).first();
+  expect(await group.evaluate(element => element.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
+});
+
 test('stacks up to three toasts and promotes the queued one after expiry', async ({ page }) => {
   await openFixture(page);
 
