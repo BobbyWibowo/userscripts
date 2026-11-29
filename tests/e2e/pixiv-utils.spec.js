@@ -801,6 +801,22 @@ test('stacks up to three toasts and promotes the queued one after expiry', async
   await expect(stack).toBeVisible();
   expect(await stack.evaluate(element => getComputedStyle(element).position)).toBe('fixed');
   expect(await stack.evaluate(element => getComputedStyle(element).bottom)).toBe('16px');
+  const toastStyles = await page.evaluate(() => {
+    const stackElement = document.querySelector('.pixiv-utils-toast-stack');
+    const toast = document.querySelector('.pixiv-utils-toast');
+    return {
+      stackPointerEvents: getComputedStyle(stackElement).pointerEvents,
+      stackUserSelect: getComputedStyle(stackElement).userSelect,
+      toastPointerEvents: getComputedStyle(toast).pointerEvents,
+      toastUserSelect: getComputedStyle(toast).userSelect
+    };
+  });
+  expect(toastStyles).toEqual({
+    stackPointerEvents: 'none',
+    stackUserSelect: 'none',
+    toastPointerEvents: 'none',
+    toastUserSelect: 'none'
+  });
 
   // Natural expiry in a real browser: the visible toasts leave through their
   // exit transition and the queued fourth takes over a freed slot (count

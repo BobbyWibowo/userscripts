@@ -108,6 +108,10 @@ describe('pixiv-utils toast manager', () => {
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
     const css = pixiv.styles.join('\n');
 
+    // Toasts are display-only: text cannot be selected and clicks pass through.
+    expect(css).toMatch(/\.pixiv-utils-toast-stack \{[^}]*pointer-events: none;[^}]*user-select: none;/);
+    expect(css).toMatch(/\.pixiv-utils-toast \{[^}]*pointer-events: none;[^}]*user-select: none;/);
+
     // The former "primary" styling is now the base (default) toast look.
     expect(css).toMatch(/\.pixiv-utils-toast \{[^}]*background: var\(--pixiv-utils-ui-accent, #0096fa\);[^}]*color: #fff;[^}]*border: none;/);
     expect(css).not.toContain('.pixiv-utils-toast-primary');
