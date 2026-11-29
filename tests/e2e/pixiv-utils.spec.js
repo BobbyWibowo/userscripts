@@ -223,6 +223,7 @@ test('re-adds edit bookmark buttons to reused artist bar cards', async ({ page }
     delete clone.id;
 
     const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 1;';
     host.innerHTML = `
       <main>
         <section>
@@ -239,14 +240,26 @@ test('re-adds edit bookmark buttons to reused artist bar cards', async ({ page }
     document.body.append(host);
 
     await new Promise(resolve => setTimeout(resolve, 800));
+    const initialButton = Boolean(clone.querySelector('.pixiv_utils_edit_bookmark'));
+
+    // Simulate a route-complete rescan while the artist bar is off-screen.
+    host.style.top = '100vh';
+    clone.querySelector('.pixiv_utils_edit_bookmark')?.remove();
+    window.dispatchEvent(new CustomEvent('detectnavigatecomplete', {
+      detail: { currentUrl: new URL(location.href), newUrl: new URL(location.href) }
+    }));
+    await new Promise(resolve => setTimeout(resolve, 800));
+
     return {
       processed,
+      initialButton,
       button: Boolean(clone.querySelector('.pixiv_utils_edit_bookmark')),
       processedAfter: clone.dataset.pixiv_utils_processed
     };
   });
 
   expect(result.processed).toBeTruthy();
+  expect(result.initialButton).toBe(true);
   expect(result.button).toBe(true);
 });
 
