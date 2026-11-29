@@ -3765,6 +3765,39 @@
     }
   };
 
+  // Counted settings sections. Colored-group tag lists are nested lists, so
+  // they are matched separately by their `_tags` id and containing `.gc-li`.
+  const settingsCountedListIds = new Set([
+    'PIXIV_BLOCKED_TAGS',
+    'PIXIV_BLOCKED_USERS',
+    'PIXIV_HIGHLIGHTED_TAGS',
+    'UTAGS_BLOCKED_TAGS',
+    'SECTIONS_TOGGLE_BOOKMARKED'
+  ]);
+  const syncSettingsSectionCounts = (panel = settingsPanel) => {
+    const dialog = panel?._dlg;
+    if (!dialog) return;
+    for (const list of dialog.querySelectorAll('.gc-list')) {
+      const id = list.id;
+      const isGroupTags = Boolean(list.closest('.gc-li')) && id.endsWith('_tags');
+      if (!settingsCountedListIds.has(id) && !isGroupTags) continue;
+      const label = list.closest('.gc-g')?.querySelector(':scope > label');
+      if (!label) continue;
+      const count = list.querySelectorAll(':scope > .gc-list-items > .gc-li').length;
+      const base = label.dataset.pixivUtilsBaseLabel ??
+        label.textContent.replace(/\s*[（(]\d+[)）]\s*$/u, '');
+      label.dataset.pixivUtilsBaseLabel = base;
+      const suffix = settingsUiLocale.startsWith('en')
+        ? ` (${count})`
+        : `（${count}）`;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'pixiv-utils-settings-count';
+      countSpan.textContent = suffix;
+      label.textContent = base;
+      label.append(countSpan);
+    }
+  };
+
   // Shared notices and section dividers are rendered once per panel/reinit. The
   // underlying setting fields retain their original IDs and value adapters.
   const syncSettingsDecorations = () => {
@@ -4001,6 +4034,7 @@
           control.setAttribute('aria-label', control.title);
         }
       }
+      syncSettingsSectionCounts(panel);
     };
     const setupList = list => {
       const items = list.querySelector(':scope > .gc-list-items');
@@ -5388,6 +5422,7 @@
     syncColoredGroupToggles();
     syncSettingsDecorations();
     initListOrderControls(panel);
+    syncSettingsSectionCounts(panel);
     if (localize) localizePanelChrome(panel);
   };
 
