@@ -832,6 +832,89 @@ test('sets the resolved locale attribute when settings language is auto', async 
   expect(locale.form).toBe(locale.dialog);
 });
 
+test('appends live item counts to counted settings sections', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_BLOCKED_TAGS: ['alpha', 'bravo', 'charlie'],
+    PIXIV_BLOCKED_USERS: ['101', '202'],
+    PIXIV_HIGHLIGHTED_TAGS: [{ tags: ['x', 'y'], color: '#32cd32' }],
+    UTAGS_BLOCKED_TAGS: ['utag-a', 'utag-b'],
+    SECTIONS_TOGGLE_BOOKMARKED: [
+      { selectorParent: 'main', selectorHeader: 'h1', selectorImagesContainer: 'div' },
+      { selectorParent: 'main', selectorHeader: 'h2', selectorImagesContainer: 'div' }
+    ]
+  });
+  await openSettings(page);
+
+  const labelFor = id => page.evaluate(listId => {
+    const list = document.getElementById(listId);
+    return list?.closest('.gc-g')?.querySelector(':scope > label')?.textContent;
+  }, id);
+  const groupTagLabel = () => page.evaluate(() => {
+    const list = document.querySelector('.gc-li .gc-list[id$="_tags"]');
+    return list?.closest('.gc-g')?.querySelector(':scope > label')?.textContent;
+  });
+
+  expect(await labelFor('PIXIV_BLOCKED_TAGS')).toBe('Blocked tags (3)');
+  expect(await labelFor('PIXIV_BLOCKED_USERS')).toBe('Blocked user IDs (2)');
+  expect(await labelFor('PIXIV_HIGHLIGHTED_TAGS')).toBe('Highlighted tags (1)');
+  expect(await groupTagLabel()).toBe('Group tags (2)');
+  expect(await labelFor('UTAGS_BLOCKED_TAGS')).toBe('Blocked UTags (2)');
+  expect(await labelFor('SECTIONS_TOGGLE_BOOKMARKED')).toBe('Bookmark filter sections (2)');
+
+  const localeAndCountStyle = await page.evaluate(() => {
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const label = list?.closest('.gc-g')?.querySelector(':scope > label');
+    const count = label?.querySelector('.pixiv-utils-settings-count');
+    const form = document.querySelector('.gc-p > form');
+    return {
+      text: count?.textContent,
+      fontFamily: count ? getComputedStyle(count).fontFamily : '',
+      locale: document.querySelector('.gc-p')?.getAttribute('data-pixiv_utils_locale'),
+      formLocale: form?.getAttribute('data-pixiv_utils_locale')
+    };
+  });
+  expect(localeAndCountStyle.text).toBe(' (3)');
+  expect(localeAndCountStyle.fontFamily.toLowerCase()).toContain('monospace');
+  expect(localeAndCountStyle.locale).toBe('en');
+  expect(localeAndCountStyle.formLocale).toBe('en');
+
+  // Number inputs share the English-locale monospace treatment.
+  await page.locator('.gc-tb > button', { hasText: 'Advanced' }).click();
+  const numberFont = await page.locator('.gc-p input[type="number"]:visible').first()
+    .evaluate(element => getComputedStyle(element).fontFamily);
+  expect(numberFont.toLowerCase()).toContain('monospace');
+
+  // Counts update without requiring a reopen or language refresh.
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+  await page.locator('#PIXIV_BLOCKED_TAGS .gc-list-add').click();
+  await expect.poll(() => labelFor('PIXIV_BLOCKED_TAGS')).toBe('Blocked tags (4)');
+});
+
+test('formats section counts for non-English locales', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'ja',
+    PIXIV_BLOCKED_TAGS: ['alpha', 'bravo']
+  });
+  await openSettings(page);
+
+  const label = await page.evaluate(() => {
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const label = list?.closest('.gc-g')?.querySelector(':scope > label');
+    const count = label?.querySelector('.pixiv-utils-settings-count');
+    return {
+      text: label?.textContent,
+      countText: count?.textContent,
+      fontFamily: count ? getComputedStyle(count).fontFamily : '',
+      locale: document.querySelector('.gc-p')?.getAttribute('data-pixiv_utils_locale')
+    };
+  });
+  expect(label.text).toBe('ブロックするタグ（2）');
+  expect(label.countText).toBe('（2）');
+  expect(label.fontFamily.toLowerCase()).not.toContain('monospace');
+  expect(label.locale).toBe('ja');
+});
+
 test('stacks up to three toasts and promotes the queued one after expiry', async ({ page }) => {
   await openFixture(page);
 
