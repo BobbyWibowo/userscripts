@@ -4312,6 +4312,7 @@
     border-radius: 6px;
     cursor: pointer;
     color: var(--pixiv-utils-ui-text, CanvasText);
+    user-select: none;
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
   .pixiv-utils-edit-bookmark-tag:hover {
@@ -4348,6 +4349,7 @@
     color: var(--pixiv-utils-ui-accent, #0096fa);
     text-decoration: none;
     cursor: pointer;
+    user-select: none;
     transition: none;
   }
   .pixiv-utils-edit-bookmark-create-link:disabled,
@@ -4362,6 +4364,10 @@
   .pixiv-utils-edit-bookmark-panel button,
   .pixiv-utils-edit-bookmark-panel a {
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .pixiv-utils-edit-bookmark-panel button,
+  .gc-p button {
+    user-select: none;
   }
   .pixiv-utils-edit-bookmark-create textarea {
     flex: 1;
@@ -4404,6 +4410,7 @@
   .pixiv-utils-edit-bookmark-privacy {
     display: block;
     padding: 0 16px;
+    user-select: none;
   }
   .pixiv-utils-edit-bookmark-segment-group {
     box-sizing: border-box;
@@ -4425,6 +4432,7 @@
     font-size: 13px;
     color: var(--pixiv-utils-ui-text, CanvasText);
     cursor: pointer;
+    user-select: none;
     transition: background-color 120ms ease, color 120ms ease;
   }
   .pixiv-utils-edit-bookmark-segment + .pixiv-utils-edit-bookmark-segment {
