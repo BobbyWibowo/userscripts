@@ -819,6 +819,19 @@ test('starts colored highlight groups expanded', async ({ page }) => {
   expect(await group.evaluate(element => element.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
 });
 
+test('sets the resolved locale attribute when settings language is auto', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'auto' });
+  await openSettings(page);
+
+  const locale = await page.evaluate(() => ({
+    dialog: document.querySelector('.gc-p')?.getAttribute('data-pixiv_utils_locale'),
+    form: document.querySelector('.gc-p > form')?.getAttribute('data-pixiv_utils_locale')
+  }));
+  expect(locale.dialog).not.toBe('auto');
+  expect(locale.dialog).toMatch(/^(en|ja|zh|zh-HK|zh-TW)$/);
+  expect(locale.form).toBe(locale.dialog);
+});
+
 test('stacks up to three toasts and promotes the queued one after expiry', async ({ page }) => {
   await openFixture(page);
 
