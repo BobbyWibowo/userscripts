@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PREBUILT_KEY,
   cleanupPixivUtils,
@@ -454,6 +454,17 @@ describe('settings panel session view memory', () => {
     const controlFor = item => item.querySelector('.pixiv-utils-list-position');
     return { pixiv, instances, parts, itemsContainer, items, controlFor };
   };
+
+  it('selects the index text when the position input is focused', async () => {
+    const { instances, items, controlFor } = await setupOrderedList();
+    const input = controlFor(items[0]);
+    const select = vi.spyOn(input, 'select').mockImplementation(() => {});
+    input.dispatchEvent(new FocusEvent('focus'));
+
+    expect(select).toHaveBeenCalledOnce();
+    select.mockRestore();
+    instances.at(-1).close();
+  });
 
   it('follows a list item moved out of view and remembers the new scroll offset', async () => {
     const { pixiv, instances, parts, itemsContainer, items, controlFor } = await setupOrderedList();
