@@ -3739,8 +3739,7 @@
         button = document.createElement('button');
         button.type = 'button';
         button.className = 'pixiv-utils-collapse-group';
-        // Existing groups default to collapsed; new empty groups stay expanded.
-        container.classList.toggle('pixiv-utils-nested-collapsed', hasTags);
+        // Colored groups start expanded; the button below can still collapse them.
         button.addEventListener('click', () => {
           container.classList.toggle('pixiv-utils-nested-collapsed');
           syncColoredGroupToggles();
