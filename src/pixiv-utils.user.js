@@ -9260,7 +9260,7 @@
           continue;
         }
         if (record.type !== 'attributes' || !isBookmarkStateNode(record.target)) continue;
-        scheduleToggleCardFilter(record.target.closest(CONFIG.SELECTORS_IMAGE));
+        scheduleToggleCardFilter(getObservedImageCard(record.target));
       }
       if (childListChanged) scheduleToggleSectionRefresh(section, sectionConfig);
     });
@@ -9538,6 +9538,22 @@
   let activeRescanCards = null;
   let activeRescanImageQueue = null;
 
+  // The full image selector is broad and expensive. A processed card marker is
+  // a cheap way to resolve the same card from any nested gate or mutation
+  // target. Cache only positive matches; a missing card must keep using the
+  // full selector so late hydration and recycled cards are not skipped.
+  const observedImageCardCache = new WeakMap();
+  const getObservedImageCard = element => {
+    if (!element || element.nodeType !== 1) return null;
+    const processed = element.closest('[data-pixiv_utils_processed]');
+    if (processed) return processed;
+    const cached = observedImageCardCache.get(element);
+    if (cached && cached.isConnected && cached.contains(element)) return cached;
+    const card = element.closest(CONFIG.SELECTORS_IMAGE);
+    if (card) observedImageCardCache.set(element, card);
+    return card;
+  };
+
   // Script-generated UI roots (declared near the top of the IIFE) are skipped so
   // the observer never scans them with the full SELECTORS_IMAGE preset list.
   // Settings is class-based because gmConfig builds the dialog internally.
@@ -9634,7 +9650,7 @@
     // are filtered by doImage anyway. Gated by toggleSectionsActive.
     const identityChange = record.type === 'attributes' && record.attributeName === 'data-tx';
     if (toggleSectionsActive && !identityChange && isInToggleSection(record.target)) {
-      const card = record.target.closest(CONFIG.SELECTORS_IMAGE);
+      const card = getObservedImageCard(record.target);
       if (card) scheduleToggleCardFilter(card);
       else if (record.type === 'attributes') scheduleToggleSectionReapply();
     }
@@ -9880,7 +9896,7 @@
     }
     for (const gateSelector of imageGateGroups.image) {
       observeElements(gateSelector, element => {
-        const image = element.closest(CONFIG.SELECTORS_IMAGE);
+        const image = getObservedImageCard(element);
         if (!image) return;
         // The same card can match more than one image gate. During a single
         // route rescan, one resolved card is enough; mutation and recycled-card
