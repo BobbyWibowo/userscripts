@@ -4248,6 +4248,8 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
+    pointer-events: none;
+    user-select: none;
   }
   .pixiv-utils-toast {
     padding: 10px 14px;
@@ -4259,6 +4261,8 @@
     box-shadow: var(--pixiv-utils-ui-shadow, 0 12px 36px rgba(0, 0, 0, 0.24));
     font: inherit;
     font-size: 14px;
+    pointer-events: none;
+    user-select: none;
     transition: opacity ${ANIMATION_TRANSITION_MS}ms ease, translate ${ANIMATION_TRANSITION_MS}ms ease;
   }
   /* Enter state: stripped right after insertion so the toast fades in. */
