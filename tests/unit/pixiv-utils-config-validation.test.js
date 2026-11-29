@@ -198,6 +198,7 @@ describe('pixiv-utils configuration error isolation', () => {
     expect(cachedImageGate.artist.length).toBeGreaterThan(0);
     expect(cachedImageGate.image.join(', ')).toContain('div[data-ga4-label="thumbnail"]');
     expect(cachedImageGate.image.join(', ')).toContain('a[href*="artworks/"]');
+    expect(cachedImageGate.image.every(selector => !/^[a-z][\w-]*$/i.test(selector))).toBe(true);
     expect(cachedImageGate.artist.join(', ')).toContain('nav[style] a[href]');
 
     const second = await loadPixivUtils({ storage });
