@@ -890,6 +890,7 @@
       'message.openError': 'Failed to open settings: {error}',
       'message.validation': '{key}: {error}',
       'toast.settingsUnsaved': 'Your settings changes are still unsaved.',
+      'toast.selectorsRebuilt': 'CSS selectors were rebuilt and cached.',
       'toast.cachesCleared': 'Caches cleared ✓',
       'toast.blockedItemsShown': 'Blocked items are now visible ✓',
       'toast.blockedItemsHidden': 'Blocked items are now hidden ✓',
@@ -1145,6 +1146,7 @@
       'message.openError': '設定画面を開けませんでした：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '設定の変更はまだ保存されていません。',
+      'toast.selectorsRebuilt': 'CSSセレクターを再構築してキャッシュしました。',
       'toast.cachesCleared': 'キャッシュを消去しました ✓',
       'toast.blockedItemsShown': 'ブロックした作品を表示しました ✓',
       'toast.blockedItemsHidden': 'ブロックした作品を非表示にしました ✓',
@@ -1400,6 +1402,7 @@
       'message.openError': '无法打开设置界面：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '设置更改尚未保存。',
+      'toast.selectorsRebuilt': '已重新构建并缓存 CSS 选择器。',
       'toast.cachesCleared': '缓存已清除 ✓',
       'toast.blockedItemsShown': '已显示屏蔽的作品 ✓',
       'toast.blockedItemsHidden': '已隐藏屏蔽的作品 ✓',
@@ -1655,6 +1658,7 @@
       'message.openError': '無法開啟設定：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '設定變更尚未儲存。',
+      'toast.selectorsRebuilt': '已重新建立並快取 CSS 選擇器。',
       'toast.cachesCleared': '已清除快取 ✓',
       'toast.blockedItemsShown': '封鎖的作品現已顯示 ✓',
       'toast.blockedItemsHidden': '封鎖的作品現已隱藏 ✓',
@@ -1910,6 +1914,7 @@
       'message.openError': '無法開啟設定介面：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '設定變更尚未儲存。',
+      'toast.selectorsRebuilt': '已重新建構並快取 CSS 選擇器。',
       'toast.cachesCleared': '快取已清除 ✓',
       'toast.blockedItemsShown': '已顯示遭封鎖的作品 ✓',
       'toast.blockedItemsHidden': '已隱藏遭封鎖的作品 ✓',
@@ -2460,11 +2465,14 @@
 
   // Reuse pre-built selectors from GM storage when they satisfy the integrity check.
   const _PREBUILT_KEY = '_PREBUILT';
+  let selectorsCacheRebuiltNeedsToast = false;
 
   // Debug mode always bypasses and invalidates the pre-built selector cache.
   if (_debugMode) GM_setValue(_PREBUILT_KEY, null);
 
-  const _prebuilt = GM_getValue(_PREBUILT_KEY, null);
+  const _prebuiltStored = GM_getValue(_PREBUILT_KEY, undefined);
+  const _prebuilt = _prebuiltStored === undefined ? null : _prebuiltStored;
+  const _hadPrebuiltCacheKey = _prebuiltStored !== undefined;
   // Normalize a section's selector fields without validating them. Shared by
   // the pre-built cache read path (which only needs comparable strings) and
   // normalizeSection().
@@ -2688,6 +2696,7 @@
     _builtSelectors[IMAGE_GATE_CACHE_KEY] = imageGateGroups;
     GM_setValue(_PREBUILT_KEY, { version: GM_info.script.version, selectors: _builtSelectors });
     log('CSS selectors have been pre-built and cached for future runs.');
+    selectorsCacheRebuiltNeedsToast = _hadPrebuiltCacheKey;
   } else if (_prebuiltSelectors) {
     log('Reusing cached pre-built CSS selectors.');
   }
@@ -10655,6 +10664,11 @@
   /** SENTINEL **/
 
   waitPageLoaded().then(() => {
+    if (selectorsCacheRebuiltNeedsToast) {
+      selectorsCacheRebuiltNeedsToast = false;
+      showToast(tr('toast.selectorsRebuilt'));
+    }
+
     // A single reusable tooltip serves all elements through event delegation.
     if (CONFIG.ENABLE_FLOATING_TOOLTIPS) initFloatingTooltips();
 
