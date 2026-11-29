@@ -5134,6 +5134,10 @@
   .gc-p textarea[id="FLOATING_TOOLTIPS_OPTIONS"] {
     font: 12px/1.5 monospace; resize: vertical;
   }
+  .gc-p[data-pixiv_utils_locale="en"] .pixiv-utils-settings-count,
+  .gc-p[data-pixiv_utils_locale="en"] input[type="number"] {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
   .gc-p .pixiv-utils-backup-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -5252,9 +5256,18 @@
   }
   `;
 
+  const setSettingsLocaleAttribute = panel => {
+    const dialog = panel?._dlg;
+    if (!dialog) return;
+    const form = dialog.querySelector(':scope > form');
+    dialog.setAttribute('data-pixiv_utils_locale', settingsUiLocale);
+    form?.setAttribute('data-pixiv_utils_locale', settingsUiLocale);
+  };
+
   const localizePanelChrome = panel => {
     const dialog = panel._dlg;
     if (!dialog) return;
+    setSettingsLocaleAttribute(panel);
     const footer = dialog.querySelector('.gc-f');
     const buttons = footer?.querySelectorAll(':scope > button');
     if (buttons?.length >= 4) {
@@ -5371,6 +5384,7 @@
 
   const refreshSettingsEnhancements = (panel, localize = true) => {
     floatSettingsTabs(panel);
+    setSettingsLocaleAttribute(panel);
     syncColoredGroupToggles();
     syncSettingsDecorations();
     initListOrderControls(panel);
