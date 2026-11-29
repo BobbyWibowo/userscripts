@@ -7,6 +7,7 @@ import {
   STARTED_LOG,
   TOGGLE_SECTION_COUNT,
   cleanupPixivUtils,
+  flush,
   loadFixture,
   loadPixivUtils
 } from '../helpers/pixiv-utils-harness.js';
@@ -265,5 +266,25 @@ describe('pixiv-utils boot', () => {
     document.body.append(element);
 
     await expect(pixiv.fireListener(expandedViewListener, element)).resolves.toBeUndefined();
+  });
+
+  it('shows a toast when production selectors are rebuilt', async () => {
+    await loadPixivUtils({
+      settings: {
+        _PREBUILT: { version: '0.0.0', selectors: {} }
+      }
+    });
+    await flush(3);
+
+    const toast = document.querySelector('.pixiv-utils-toast');
+    expect(toast?.textContent).toBe('CSS selectors were rebuilt and cached.');
+  });
+
+  it('shows a toast after the prebuilt cache was cleared', async () => {
+    await loadPixivUtils({ settings: { _PREBUILT: null } });
+    await flush(3);
+
+    expect(document.querySelector('.pixiv-utils-toast')?.textContent)
+      .toBe('CSS selectors were rebuilt and cached.');
   });
 });

@@ -63,10 +63,11 @@ const installStubs = settings => {
   };
 };
 
-const openFixture = async (page, settings = {}, fixturePath = FIXTURE_PATH) => {
+const openFixture = async (page, settings = {}, fixturePath = FIXTURE_PATH, afterInit = null) => {
   await page.addInitScript(installStubs, settings);
   await page.addInitScript({ path: GMCONFIG_PATH });
   await page.addInitScript({ path: SCRIPT_PATH });
+  if (afterInit) await page.addInitScript(afterInit);
   await page.goto(fixturePath);
 };
 
@@ -135,6 +136,24 @@ test('boots with GM stubs, injects its styles, and converts artwork dates', asyn
   // The conversion adds an annotated copy and keeps the original byline.
   await expect(page.locator('#card-marker .times:not([data-pixiv_utils_duplicate_date])')).toHaveCount(1);
   await expect(page.locator('#card-marker .times[data-pixiv_utils_duplicate_date]')).toHaveCount(1);
+});
+
+test('shows a toast when production selectors are rebuilt', async ({ page }) => {
+  await openFixture(page, {
+    _PREBUILT: { version: '0.0.0', selectors: {} }
+  }, FIXTURE_PATH, () => {
+    window.__pixivToastTexts = [];
+    new MutationObserver(() => {
+      for (const toast of document.querySelectorAll('.pixiv-utils-toast')) {
+        if (!window.__pixivToastTexts.includes(toast.textContent)) {
+          window.__pixivToastTexts.push(toast.textContent);
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+
+  await expect.poll(() => page.evaluate(() => window.__pixivToastTexts))
+    .toContain('CSS selectors were rebuilt and cached.');
 });
 
 test('hides tag buttons whose tag is blocked', async ({ page }) => {
