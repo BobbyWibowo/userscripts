@@ -9889,7 +9889,8 @@
           isHome,
           isOwnProfile,
           skipArtistTag: true,
-          forced: Boolean(needsButtonRefresh)
+          forced: Boolean(needsButtonRefresh),
+          forceImmediate: Boolean(needsButtonRefresh)
         });
         rememberObservedIdentity(artistImage);
       }, { rescan: true, ancestors: 8 });
