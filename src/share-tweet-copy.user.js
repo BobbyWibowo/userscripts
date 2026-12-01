@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.0.3
+// @version            1.0.4
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,9 @@
 
   /**
    * Change Log
+   *
+   * Version 1.0.4 (2026-12-01)
+   *  - Update selectors for X's renamed @container/post layout on the timeline and tweet detail pages.
    *
    * Version 1.0.3 (2026-11-25)
    *  - Keep X's layout selectors in one place, making future UI changes easier to maintain.
