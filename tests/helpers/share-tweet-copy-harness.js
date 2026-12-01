@@ -95,7 +95,7 @@ export const cleanupShareTweetCopy = () => {
 
 /**
  * Compact fixture mirroring the two X layouts observed in the sample captures:
- * timeline (`@container/post-actions` row) and status page (`flex-col` variant).
+ * timeline (`@container/post` row) and status page (`flex-col` variant).
  * The tweet text is a direct child of the `base-ui-*` name column so the
  * script's `:nth-child(1 of div.text-primary)` selector matches, and the copy
  * button lands in the trailing actions container next to the timestamp link.
@@ -110,8 +110,8 @@ export const buildTweet = ({
   const article = document.createElement('article');
   article.className = 'flex flex-col gap-1';
   const containerClass = layout === 'status'
-    ? '@container/post-actions flex flex-col gap-2'
-    : '@container/post-actions flex items-start justify-between gap-2';
+    ? '@container/post flex flex-col gap-2'
+    : '@container/post flex items-start justify-between gap-2';
   const actionsClass = layout === 'status'
     ? '-me-0.5 flex shrink-0 items-center gap-1 whitespace-nowrap'
     : '-me-[5px] flex shrink-0 items-center gap-1 whitespace-nowrap';

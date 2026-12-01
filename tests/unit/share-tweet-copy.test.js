@@ -105,7 +105,7 @@ describe('Share Tweet Copy', () => {
   it('does not create a button when no name container is present', async () => {
     const api = await loadShareTweetCopy();
     const article = buildTweet();
-    article.querySelector('.\\@container\\/post-actions').remove();
+    article.querySelector('.\\@container\\/post').remove();
     api.fire(article);
     expect(article.querySelector('.copy-tweet-button')).toBeNull();
     expect(api.errors()).toEqual([]);
