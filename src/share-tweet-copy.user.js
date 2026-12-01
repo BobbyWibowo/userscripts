@@ -38,7 +38,7 @@
    *  - Make the tweet length and line limits configurable via ENV_MAX_TWEET_WEIGHT and ENV_MAX_TWEET_LINES; negative values disable a limit, and invalid values fall back to the defaults.
    *
    * Version 1.0.0 (2026-11-23) - changes in this fork:
-   *  - Migrate tweet DOM handling to X's new @container/post-actions layout (timeline and status-page variants); replace the MutationObserver with a pinned remote Sentinel.js dependency.
+   *  - Migrate tweet DOM handling to X's new @container/post layout (timeline and status-page variants); replace the MutationObserver with a pinned remote Sentinel.js dependency.
    *  - Harden extraction: canonical status links (?s=20, /photo/1, /history), null-safe username and link handling, anchor-text fallback when a shortened link has no title, DOM-based <br> to newline conversion, and trailing punctuation after links counted at its own weight.
    *  - Rework the copy tooltip: remove the arrow, show it above the button (below when near the viewport top), keep it inside the viewport, and wrap long messages on narrow screens.
    *  - Count keycap emoji sequences (1️⃣, #️⃣, *️⃣) with X's weight-2 rule when measuring the 440-character budget.
@@ -63,21 +63,21 @@
       div[data-navigation-stop] article
     `),
 
-    // Insertion points in X's two post-actions layouts (timeline and detail).
+    // Insertion points in X's two post layouts (timeline and detail).
     NAME_CONTAINER: normalizeSelector(/*css*/`
-      .\\@container\\/post-actions:not(.flex-col) > div:nth-child(2),
-      .\\@container\\/post-actions div[id^="base-ui-"] + div
+      .\\@container\\/post:not(.flex-col) > div:nth-child(2),
+      .\\@container\\/post div[id^="base-ui-"] + div
     `),
 
     // First match is the display name, second match is the @handle.
     USER_LINKS: normalizeSelector(/*css*/`
-      .\\@container\\/post-actions a[href^="/"]
+      .\\@container\\/post a[href^="/"]
     `),
 
-    // Tweet body text in both post-actions layouts.
+    // Tweet body text in both post layouts.
     TWEET_TEXT: normalizeSelector(/*css*/`
-      .\\@container\\/post-actions:not(.flex-col) ~ div.text-primary,
-      .\\@container\\/post-actions > div:first-child > :nth-child(1 of div.text-primary)
+      .\\@container\\/post:not(.flex-col) ~ div.text-primary,
+      .\\@container\\/post > div:first-child > :nth-child(1 of div.text-primary)
     `),
 
     // Photo, video and link-preview card media attached to the tweet.
