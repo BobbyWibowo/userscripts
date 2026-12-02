@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Blocked Users Exporter
 // @namespace    https://github.com/BobbyWibowo
-// @version      0.1.1
+// @version      0.1.2
 // @description  Export your Bilibili blocked-user list with follower counts, profile URLs, optional recent-video stats/tags, a JSON file, and a console table.
 // @author       Bobby Wibowo
 // @license      MIT
