@@ -168,6 +168,54 @@ export const buildTweet = ({
 };
 
 /**
+ * Builds the compact quoted-tweet card shape: no interaction row, author header
+ * with a status link, quote text, optional media. Wrap it in
+ * `div[data-slot="embedded-tweet-frame"]` when embedding it in another tweet.
+ */
+export const buildQuotedTweet = ({
+  userName = 'Quoted User',
+  userHandle = 'quoted',
+  textHtml = 'Quoted text',
+  statusHref = '/quoted/status/987654321',
+  media = false
+} = {}) => {
+  const article = document.createElement('article');
+  const profileHref = `/${userHandle}`;
+  const mediaMarkup = media
+    ? `<div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden rounded-md"><a class="x-link block h-full w-full cursor-zoom-in" data-engagement-action="media" href="${statusHref}/photo/1"><img alt="" class="w-full"></a></div></div>`
+    : '';
+  article.innerHTML = `
+    <div class="flex flex-col gap-1 p-3">
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <div class="flex min-w-0 items-center gap-1">
+          <div class="x-middot-group max-w-full text-body font-normal text-secondary min-w-0">
+            <div class="flex min-w-0 items-center gap-1">
+              <a class="x-link max-w-full rounded-none" href="${profileHref}">
+                <div class="x-avatar rounded-[10%] size-6"><img alt="@${userHandle}" class="size-full object-cover"></div>
+              </a>
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="max-w-full min-w-0 flex shrink-0 items-center gap-1">
+                  <a class="x-link max-w-full min-w-0" href="${profileHref}"><div class="max-w-full text-body font-bold text-primary block truncate min-w-0" dir="auto">${userName}</div></a>
+                </span>
+                <span class="flex max-w-full min-w-0 items-center gap-2 text-body text-secondary">
+                  <a class="x-link max-w-full min-w-0" href="${profileHref}">@${userHandle}</a>
+                </span>
+              </div>
+            </div>
+          </div>
+          <span class="inline-flex w-fit shrink-0 whitespace-nowrap">
+            <a class="x-link text-body text-secondary inline-flex w-fit" href="${statusHref}">5h</a>
+          </span>
+        </div>
+        <div class="max-w-full text-body font-normal text-primary line-clamp-5 whitespace-pre-wrap wrap-anywhere" dir="auto">${textHtml}</div>
+      </div>
+    </div>
+    ${mediaMarkup}
+  `;
+  return article;
+};
+
+/**
  * Wraps a focal article in the photo-overlay dialog shape: a gallery pane with
  * media outside any article plus a scrollable sidebar containing the article.
  * @param {Object} options

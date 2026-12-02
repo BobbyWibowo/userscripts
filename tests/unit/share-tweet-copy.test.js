@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildPhotoOverlay,
+  buildQuotedTweet,
   buildTweet,
   clickCopy,
   cleanupShareTweetCopy,
@@ -25,7 +26,9 @@ describe('Share Tweet Copy', () => {
 
   it('watches timeline articles with Sentinel and inserts one button per tweet', async () => {
     const api = await loadShareTweetCopy();
-    expect(api.selectors()).toEqual(['div[data-navigation-stop] article']);
+    expect(api.selectors()).toEqual([
+      'div[data-navigation-stop] article, div[data-slot="embedded-tweet-frame"] article'
+    ]);
 
     const article = buildTweet();
     api.fire(article);
@@ -33,6 +36,36 @@ describe('Share Tweet Copy', () => {
     expect(article.querySelectorAll('.copy-tweet-button')).toHaveLength(1);
     expect(article.querySelector('.copy-tweet-button').parentElement.firstElementChild)
       .toBe(article.querySelector('.copy-tweet-button'));
+  });
+
+  it('adds a right-aligned button to a quoted tweet and copies its own content', async () => {
+    const api = await loadShareTweetCopy();
+    const quote = buildQuotedTweet({ media: true });
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.appendChild(quote);
+    const main = buildTweet({ textHtml: 'Main text' });
+    main.querySelector('[class*="@container/post"]').appendChild(frame);
+    api.fire(quote);
+    api.fire(main);
+
+    const quoteButton = quote.querySelector('.copy-tweet-button');
+    const mainButton = main.querySelector('.copy-tweet-button');
+    expect(quoteButton).not.toBeNull();
+    expect(mainButton).not.toBeNull();
+    expect(quoteButton).not.toBe(mainButton);
+    expect(quoteButton.style.getPropertyValue('margin-inline-start')).toBe('auto');
+
+    await clickCopy(quoteButton);
+    expect(api.copiedText()).toContain('Quoted User (@quoted)');
+    expect(api.copiedText()).toContain('Quoted text');
+    expect(api.copiedText()).toContain('📷 1 media');
+    expect(api.copiedText()).toContain('https://x.com/quoted/status/987654321');
+
+    await clickCopy(mainButton);
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+    expect(api.copiedText()).toContain('Main text');
+    expect(api.copiedText()).not.toContain('Quoted User');
   });
 
   it('also inserts a button in the status-page flex-col layout', async () => {
