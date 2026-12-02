@@ -1054,7 +1054,15 @@
     });
   }
 
+  function scanExistingTweets () {
+    for (const tweetElement of document.querySelectorAll(SELECTORS.TWEET)) {
+      addCopyButtonToTweet({ tweetElement });
+    }
+  }
+
   sentinel.on(SELECTORS.TWEET, element => {
     addCopyButtonToTweet({ tweetElement: element });
   });
+  scanExistingTweets();
+  window.addEventListener('load', scanExistingTweets, { once: true });
 })();
