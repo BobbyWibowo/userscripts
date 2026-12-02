@@ -148,3 +148,4 @@ dist
 temp/
 playwright-report/
 test-results/
+*.code-workspace
