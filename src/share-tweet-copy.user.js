@@ -41,7 +41,7 @@
    *  - Make the tweet length and line limits configurable via ENV_MAX_TWEET_WEIGHT and ENV_MAX_TWEET_LINES; negative values disable a limit, and invalid values fall back to the defaults.
    *
    * Version 1.0.0 (2026-11-23) - changes in this fork:
-   *  - Migrate tweet DOM handling to X's new @container/post layout (timeline and status-page variants); replace the MutationObserver with a pinned remote Sentinel.js dependency.
+   *  - Migrate tweet DOM handling to X's new @container/post-actions layout (timeline and status-page variants); replace the MutationObserver with a pinned remote Sentinel.js dependency.
    *  - Harden extraction: canonical status links (?s=20, /photo/1, /history), null-safe username and link handling, anchor-text fallback when a shortened link has no title, DOM-based <br> to newline conversion, and trailing punctuation after links counted at its own weight.
    *  - Rework the copy tooltip: remove the arrow, show it above the button (below when near the viewport top), keep it inside the viewport, and wrap long messages on narrow screens.
    *  - Count keycap emoji sequences (1️⃣, #️⃣, *️⃣) with X's weight-2 rule when measuring the 440-character budget.
