@@ -85,11 +85,17 @@
       .\\@container\\/post > div:first-child > :nth-child(1 of div.text-primary)
     `),
 
-    // Photo, video and link-preview card media attached to the tweet.
-    MEDIA: normalizeSelector(/*css*/`
+    // Quoted/embedded tweets and link-preview cards.
+    EMBEDDED_FRAME: 'div[data-slot="embedded-tweet-frame"]',
+    MEDIA_IMAGE: normalizeSelector(/*css*/`
       [data-engagement-action="media"],
-      [data-press-control],
-      a.group\\/article-card
+      a[href*="/photo/"]
+    `),
+    LINK_CARD: normalizeSelector(/*css*/`
+      a.group\\/article-card,
+      [data-testid="card.wrapper"],
+      a[class*="border-normal"][class*="bg-secondary"][class*="overflow-hidden"],
+      button[class*="border-normal"][class*="bg-secondary"][class*="overflow-hidden"]
     `)
   };
 
@@ -315,7 +321,7 @@
     username: ({ tweetElement }) => findUserName({ tweetElement }),
     userId: ({ tweetElement }) => findUserID({ tweetElement }),
     tweetText: ({ tweetElement }) => findTweetText({ tweetElement }),
-    mediaCount: ({ tweetElement }) => findMediaCount({ tweetElement }),
+    mediaCount: ({ tweetElement }) => findMediaSummary({ tweetElement }),
     link: ({ tweetElement }) => findLink({ tweetElement })
   };
 
@@ -744,52 +750,162 @@
     return slideCount || null;
   }
 
+  const MEDIA_TYPES = [
+    { key: 'image', emoji: '\u{1F4F7}', singular: 'image', plural: 'images' },
+    { key: 'video', emoji: '\u{1F3AC}', singular: 'video', plural: 'videos' },
+    { key: 'gif', emoji: '\u{1F39E}\uFE0F', singular: 'GIF', plural: 'GIFs' },
+    { key: 'link', emoji: '\u{1F517}', singular: 'link', plural: 'links' }
+  ];
+
   /**
-   * Counts unique gallery media for the focal post in a photo overlay.
-   * @param {Element} tweetElement - The focal overlay article.
-   * @returns {number|null} Unique media count, or null outside the overlay.
+   * Extracts a media ID from an image or video URL.
+   * @param {Element} element - Image or video element.
+   * @returns {string|null} Media ID.
    */
-  function findGalleryMediaCount (tweetElement) {
-    const dialog = tweetElement.closest('[role="dialog"]');
-    if (!dialog || dialog.querySelector('article') !== tweetElement) return null;
-    const slideCount = findGallerySlideCount(dialog);
-    if (slideCount !== null) return slideCount;
-    const media = [...dialog.querySelectorAll('img, video')].filter(element => !element.closest('article'));
-    const mediaIds = new Set();
-    let unknownVideos = 0;
-    for (const element of media) {
-      const urls = [
-        element.currentSrc,
-        element.getAttribute('src'),
-        element.getAttribute('poster')
-      ].filter(Boolean);
-      const mediaId = urls.map(url => url.match(/\/media\/([^/?#]+)/)?.[1]).find(Boolean);
-      if (mediaId) {
-        mediaIds.add(mediaId);
-      } else if (element.tagName === 'VIDEO') {
-        unknownVideos += 1;
-      }
-    }
-    return mediaIds.size + unknownVideos;
+  function getMediaId (element) {
+    const urls = [
+      element.currentSrc,
+      element.getAttribute('src'),
+      element.getAttribute('poster')
+    ].filter(Boolean);
+    return urls.map(url => url.match(/\/media\/([^/?#]+)/)?.[1]).find(Boolean) ?? null;
   }
 
   /**
-   * Finds the media count from a tweet element.
+   * Counts media and link cards in the tweet's own frame.
+   * @param {Element} tweetElement - The tweet article.
+   * @returns {{image: number, video: number, gif: number, link: number}} Counts.
+   */
+  function findMediaCounts (tweetElement) {
+    const ownFrame = tweetElement.closest(SELECTORS.EMBEDDED_FRAME);
+    const inOwnFrame = element => element.closest(SELECTORS.EMBEDDED_FRAME) === ownFrame;
+    const allCards = [...new Set(tweetElement.querySelectorAll(SELECTORS.LINK_CARD))]
+      .filter(inOwnFrame);
+    const cards = allCards.filter(card =>
+      !allCards.some(other => other !== card && other.contains(card))
+    );
+    const cardSet = new Set(cards);
+    const inCard = element => [...cardSet].some(card => card.contains(element));
+    const counts = { image: 0, video: 0, gif: 0, link: cards.length };
+
+    for (const video of tweetElement.querySelectorAll('video')) {
+      if (!inOwnFrame(video) || inCard(video)) continue;
+      const poster = video.getAttribute('poster') || '';
+      if (/\/tweet_video_thumb\//.test(poster)) {
+        counts.gif += 1;
+      } else {
+        counts.video += 1;
+      }
+    }
+
+    const images = new Set();
+    const imageAnchors = [...new Set(tweetElement.querySelectorAll(SELECTORS.MEDIA_IMAGE))]
+      .filter(inOwnFrame)
+      .filter(anchor => !inCard(anchor) && !anchor.querySelector('video'));
+    for (const anchor of imageAnchors) {
+      let foundImage = false;
+      for (const image of anchor.querySelectorAll('img')) {
+        const mediaId = getMediaId(image);
+        if (mediaId) {
+          images.add(mediaId);
+          foundImage = true;
+        }
+      }
+      if (!foundImage) {
+        const href = (anchor.getAttribute('href') || '').replace(/[?#].*$/, '');
+        images.add(href || anchor);
+      }
+    }
+    counts.image = images.size;
+    return counts;
+  }
+
+  /**
+   * Formats typed media counts, one type per line.
+   * @param {Object} counts - Media counts by type.
+   * @returns {string} Formatted media summary.
+   */
+  function formatMediaCounts (counts) {
+    return MEDIA_TYPES
+      .filter(({ key }) => counts[key] > 0)
+      .map(({ key, emoji, singular, plural }) =>
+        `${emoji} ${counts[key]} ${counts[key] === 1 ? singular : plural}`
+      )
+      .join('\n');
+  }
+
+  /**
+   * Finds the background article for the overlay's focal tweet.
+   * @param {Element} tweetElement - Focal sidebar article.
+   * @returns {Element|null} Matching non-dialog article.
+   */
+  function findBackgroundTweet (tweetElement) {
+    const statusMatch = findLink({ tweetElement }).match(/\/status\/(\d+)/);
+    if (!statusMatch) return null;
+    return [...document.querySelectorAll('article')].find(article =>
+      !article.closest('[role="dialog"]') &&
+      !article.closest(SELECTORS.EMBEDDED_FRAME) &&
+      Boolean(article.querySelector(`a[href*="/status/${statusMatch[1]}"]`))
+    ) ?? null;
+  }
+
+  /**
+   * Classifies the gallery media that has actually rendered.
+   * @param {Element} dialog - Overlay dialog.
+   * @param {number|null} slideCount - Total carousel slides.
+   * @returns {Object} Typed counts.
+   */
+  function findGalleryRenderedCounts (dialog, slideCount) {
+    const counts = { image: 0, video: 0, gif: 0, link: 0 };
+    const media = [...dialog.querySelectorAll('img, video')].filter(element => !element.closest('article'));
+    const images = new Set();
+    for (const element of media) {
+      if (element.tagName === 'VIDEO') {
+        const poster = element.getAttribute('poster') || '';
+        if (/\/tweet_video_thumb\//.test(poster)) {
+          counts.gif += 1;
+        } else {
+          counts.video += 1;
+        }
+      } else {
+        const mediaId = getMediaId(element);
+        if (mediaId) images.add(mediaId);
+      }
+    }
+    counts.image = images.size;
+    if (slideCount !== null) {
+      const known = counts.image + counts.video + counts.gif;
+      if (known < slideCount) counts.image += slideCount - known;
+    }
+    return counts;
+  }
+
+  /**
+   * Finds typed media counts for the focal post in a photo overlay.
+   * @param {Element} tweetElement - The focal overlay article.
+   * @returns {Object|null} Typed counts, or null outside the overlay.
+   */
+  function findGalleryMediaSummary (tweetElement) {
+    const dialog = tweetElement.closest('[role="dialog"]');
+    if (!dialog || dialog.querySelector('article') !== tweetElement) return null;
+    const slideCount = findGallerySlideCount(dialog);
+    const background = findBackgroundTweet(tweetElement);
+    if (background) {
+      const counts = findMediaCounts(background);
+      const mediaTotal = counts.image + counts.video + counts.gif;
+      if (!slideCount || mediaTotal === slideCount) return counts;
+    }
+    return findGalleryRenderedCounts(dialog, slideCount);
+  }
+
+  /**
+   * Finds the typed media summary from a tweet element.
    * @param {Object} param - Object containing the tweet element.
    * @param {Element} param.tweetElement - The tweet element.
-   * @returns {string} media count.
+   * @returns {string} Typed media summary.
    */
-  function findMediaCount ({ tweetElement }) {
-    const cameraEmoji = '\u{1F4F7}';
-    const galleryMediaCount = findGalleryMediaCount(tweetElement);
-    const mediaCount = galleryMediaCount ?? [...tweetElement.querySelectorAll(SELECTORS.MEDIA)].filter(element => {
-      const frame = element.closest('div[data-slot="embedded-tweet-frame"]');
-      return !frame || !tweetElement.contains(frame);
-    }).length;
-    if (!mediaCount) {
-      return '';
-    }
-    return `${cameraEmoji} ${mediaCount} media`;
+  function findMediaSummary ({ tweetElement }) {
+    return formatMediaCounts(findGalleryMediaSummary(tweetElement) ?? findMediaCounts(tweetElement));
   }
 
   /**
