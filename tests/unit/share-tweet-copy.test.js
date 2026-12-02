@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buildPhotoOverlay,
   buildTweet,
   clickCopy,
   cleanupShareTweetCopy,
@@ -134,6 +135,78 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toBe(
       'Test User (@testuser)\n\nHello\n\n📷 1 media\n\nhttps://x.com/testuser/status/1234567890'
     );
+  });
+
+  it('counts unique gallery media for the focal post in the photo overlay', async () => {
+    const api = await loadShareTweetCopy();
+    buildTweet({ media: true, userHandle: 'background', statusHref: '/background/status/111' });
+    const reply = buildTweet({ media: true, userHandle: 'reply', statusHref: '/reply/status/333' });
+    const article = buildTweet({ userHandle: 'focal', statusHref: '/focal/status/222' });
+    buildPhotoOverlay({
+      article,
+      reply,
+      galleryHtml: `
+        <img src="https://pbs.twimg.com/media/AAA?format=jpg&amp;name=medium" alt="">
+        <img src="https://pbs.twimg.com/media/AAA?format=jpg&amp;name=large" alt="">
+        <img src="https://pbs.twimg.com/media/BBB?format=jpg&amp;name=medium" alt="">
+      `
+    });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('\n\n📷 2 media\n\n');
+  });
+
+  it('uses the language-agnostic carousel list total when only nearby slides are rendered', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ userHandle: 'focal', statusHref: '/focal/status/222' });
+    buildPhotoOverlay({
+      article,
+      galleryHtml: `
+        <div aria-roledescription="carousel" role="group">
+          <span class="sr-only">スライド 1/9</span>
+          <div role="list">
+            <div role="listitem"><img src="https://pbs.twimg.com/media/AAA?format=jpg" alt=""></div>
+            <div role="listitem"><img src="https://pbs.twimg.com/media/BBB?format=jpg" alt=""></div>
+            <div role="listitem"></div>
+            <div role="listitem"></div>
+            <div role="listitem"></div>
+            <div role="listitem"></div>
+            <div role="listitem"></div>
+            <div role="listitem"></div>
+            <div role="listitem"></div>
+          </div>
+        </div>
+      `
+    });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('\n\n📷 9 media\n\n');
+  });
+
+  it('counts a video in the photo overlay gallery', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ userHandle: 'focal', statusHref: '/focal/status/222' });
+    buildPhotoOverlay({
+      article,
+      galleryHtml: '<video poster="https://pbs.twimg.com/media/VIDEO?format=webp&amp;name=medium"></video>'
+    });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('📷 1 media');
+  });
+
+  it('uses article media for overlay replies instead of the gallery', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ userHandle: 'focal', statusHref: '/focal/status/222' });
+    const reply = buildTweet({ media: true, userHandle: 'reply', statusHref: '/reply/status/333' });
+    buildPhotoOverlay({
+      article,
+      reply,
+      galleryHtml: '<img src="https://pbs.twimg.com/media/AAA?format=jpg" alt="">'
+    });
+    api.fire(reply);
+    await clickCopy(reply.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('📷 1 media');
   });
 
   it('counts video media through data-press-control', async () => {

@@ -167,6 +167,33 @@ export const buildTweet = ({
   return article;
 };
 
+/**
+ * Wraps a focal article in the photo-overlay dialog shape: a gallery pane with
+ * media outside any article plus a scrollable sidebar containing the article.
+ * @param {Object} options
+ * @param {string} options.galleryHtml - Gallery media markup.
+ * @param {Element} options.article - Focal article.
+ * @param {Element} [options.reply] - Optional reply article in the sidebar.
+ * @returns {{dialog: Element, gallery: Element, sidebar: Element}}
+ */
+export const buildPhotoOverlay = ({ galleryHtml = '', article, reply = null }) => {
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  const content = document.createElement('div');
+  content.className = 'flex min-h-0 grow';
+  const gallery = document.createElement('div');
+  gallery.className = 'relative flex min-w-0 flex-1 flex-col overflow-hidden @container';
+  gallery.innerHTML = galleryHtml;
+  const sidebar = document.createElement('div');
+  sidebar.className = 'shrink-0 overflow-hidden w-[350px]';
+  sidebar.appendChild(article);
+  if (reply) sidebar.appendChild(reply);
+  content.append(gallery, sidebar);
+  dialog.appendChild(content);
+  document.body.appendChild(dialog);
+  return { dialog, gallery, sidebar };
+};
+
 export const clickCopy = async button => {
   button.click();
   await new Promise(resolve => setTimeout(resolve, 0));
