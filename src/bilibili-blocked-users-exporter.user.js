@@ -66,14 +66,14 @@
  *
  * Rate-limit behavior
  * - Requests are serialized; no parallel API requests are made.
- * - A minimum 2-second interval (plus small jitter) is maintained between request starts.
+ * - A minimum 1-second interval (plus small jitter) is maintained between request starts.
  * - While running, the script holds a Web Lock. Chromium exempts Web Lock holders from its
  *   intensive hidden-tab timer throttling; ordinary hidden-tab throttling can still make waits
  *   longer, but the timestamp-based pacing never lets requests start too close together.
  * - Video mode uses WBI-signed endpoints. WBI keys are read from the nav endpoint, cached for
  *   about 30 minutes, and refreshed automatically if Bilibili returns a `v_voucher` rejection.
  * - HTTP 412/429 and Bilibili rate-limit/risk-control codes (-352, -412, -509, -799) are retried
- *   indefinitely with exponential backoff, capped at 15 minutes per wait.
+ *   indefinitely with exponential backoff, capped at 10 minutes per wait.
  * - Retry-After is honored when present. The retry wait also includes a small positive jitter.
  * - Network timeouts/errors and temporary server errors are also retried with backoff.
  * - Authentication errors and other non-rate-limit errors are not retried forever.
@@ -102,11 +102,12 @@
   const PAGE_SIZE = 50;
   const MAX_RECENT_VIDEOS = 50;
   const RECENT_VIDEOS_SETTING = 'recentVideosPerUser';
-  const MIN_REQUEST_INTERVAL_MS = 2000;
-  const REQUEST_JITTER_MS = 350;
-  const INITIAL_RETRY_BACKOFF_MS = 30_000;
-  const MAX_RETRY_BACKOFF_MS = 15 * 60_000;
-  const REQUEST_TIMEOUT_MS = 45_000;
+  const MIN_REQUEST_INTERVAL_MS = 1000;
+  const REQUEST_JITTER_MS = 250;
+  const INITIAL_RETRY_BACKOFF_MS = 10_000;
+  const MAX_RETRY_BACKOFF_MS = 10 * 60_000;
+  const RETRY_JITTER_MS = 2_000;
+  const REQUEST_TIMEOUT_MS = 30_000;
   const WBI_KEYS_TTL_MS = 30 * 60_000;
   const RATE_LIMIT_CODES = new Set([-352, -412, -509, -799, 412, 429]);
 
@@ -355,7 +356,7 @@
       INITIAL_RETRY_BACKOFF_MS * (2 ** exponent),
       MAX_RETRY_BACKOFF_MS
     );
-    const delayMs = Math.max(exponentialDelay, retryAfterMs) + Math.floor(Math.random() * 5000);
+    const delayMs = Math.max(exponentialDelay, retryAfterMs) + Math.floor(Math.random() * RETRY_JITTER_MS);
     console.warn(
       `[Bilibili Export] ${reason}. Retrying the same request in ${formatDuration(delayMs)} ` +
       `(retry ${retryNumber + 1}; retrying indefinitely until it succeeds or you cancel).`
