@@ -59,7 +59,7 @@ describe('Share Tweet Copy', () => {
     await clickCopy(quoteButton);
     expect(api.copiedText()).toContain('Quoted User (@quoted)');
     expect(api.copiedText()).toContain('Quoted text');
-    expect(api.copiedText()).toContain('📷 1 media');
+    expect(api.copiedText()).toContain('📷 1 image');
     expect(api.copiedText()).toContain('https://x.com/quoted/status/987654321');
 
     await clickCopy(mainButton);
@@ -166,7 +166,7 @@ describe('Share Tweet Copy', () => {
 
     await clickCopy(button);
     expect(api.copiedText()).toBe(
-      'Test User (@testuser)\n\nHello\n\n📷 1 media\n\nhttps://x.com/testuser/status/1234567890'
+      'Test User (@testuser)\n\nHello\n\n📷 1 image\n\nhttps://x.com/testuser/status/1234567890'
     );
   });
 
@@ -186,7 +186,7 @@ describe('Share Tweet Copy', () => {
     });
     api.fire(article);
     await clickCopy(article.querySelector('.copy-tweet-button'));
-    expect(api.copiedText()).toContain('\n\n📷 2 media\n\n');
+    expect(api.copiedText()).toContain('\n\n📷 2 images\n\n');
   });
 
   it('uses the language-agnostic carousel list total when only nearby slides are rendered', async () => {
@@ -213,7 +213,25 @@ describe('Share Tweet Copy', () => {
     });
     api.fire(article);
     await clickCopy(article.querySelector('.copy-tweet-button'));
-    expect(api.copiedText()).toContain('\n\n📷 9 media\n\n');
+    expect(api.copiedText()).toContain('\n\n📷 9 images\n\n');
+  });
+
+  it('uses the background source article for overlay media types', async () => {
+    const api = await loadShareTweetCopy();
+    buildTweet({ media: 'mixed', userHandle: 'focal', statusHref: '/focal/status/222' });
+    const article = buildTweet({ userHandle: 'focal', statusHref: '/focal/status/222' });
+    buildPhotoOverlay({
+      article,
+      galleryHtml: `
+        <div role="list">
+          <div role="listitem"><img src="https://pbs.twimg.com/media/AAA?format=jpg" alt=""></div>
+          <div role="listitem"></div>
+        </div>
+      `
+    });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('\n\n📷 1 image\n🎬 1 video\n\n');
   });
 
   it('counts a video in the photo overlay gallery', async () => {
@@ -225,7 +243,7 @@ describe('Share Tweet Copy', () => {
     });
     api.fire(article);
     await clickCopy(article.querySelector('.copy-tweet-button'));
-    expect(api.copiedText()).toContain('📷 1 media');
+    expect(api.copiedText()).toContain('🎬 1 video');
   });
 
   it('uses article media for overlay replies instead of the gallery', async () => {
@@ -239,20 +257,67 @@ describe('Share Tweet Copy', () => {
     });
     api.fire(reply);
     await clickCopy(reply.querySelector('.copy-tweet-button'));
-    expect(api.copiedText()).toContain('📷 1 media');
+    expect(api.copiedText()).toContain('📷 1 image');
+  });
+
+  it('formats each media type with pluralization on its own line', async () => {
+    const api = await loadShareTweetCopy();
+    const cases = [
+      [{ media: 'mixed', imageCount: 3, videoCount: 2 }, '📷 3 images\n🎬 2 videos'],
+      [{ media: 'gif', gifCount: 2 }, '🎞️ 2 GIFs'],
+      [{ media: 'link', linkCount: 2 }, '🔗 2 links']
+    ];
+    for (const [options, expected] of cases) {
+      await clickCopy(await openTweet(api, options));
+      expect(api.copiedText()).toContain(expected);
+    }
+  });
+
+  it('counts Tailwind-style external card blocks without counting their thumbnails', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ textHtml: 'Link block' });
+    article.querySelector('[class*="@container/post"]').insertAdjacentHTML('beforeend', `
+      <a class="x-link border-normal bg-secondary relative block overflow-hidden rounded-md" href="https://t.co/card">
+        <img src="https://pbs.twimg.com/card_img/CARD?format=jpg" alt="">
+        <div>twitch.tv</div>
+      </a>
+      <button class="border-normal bg-secondary flex w-full overflow-hidden rounded-md border" type="button">
+        <img src="https://pbs.twimg.com/card_img/CARD2?format=jpg" alt="">
+        <div>youtube.com</div>
+      </button>
+    `);
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('🔗 2 links');
+    expect(api.copiedText()).not.toContain('📷');
+  });
+
+  it('counts article-card blocks without counting their thumbnails', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ textHtml: 'Article block' });
+    article.querySelector('[class*="@container/post"]').insertAdjacentHTML('beforeend', `
+      <a class="x-link group/article-card isolate block overflow-hidden border-normal rounded-md border" href="/thedankoe/status/123">
+        <img src="https://pbs.twimg.com/card_img/ARTICLE?format=jpg" alt="">
+        <div>Article headline</div>
+      </a>
+    `);
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('🔗 1 link');
+    expect(api.copiedText()).not.toContain('📷');
   });
 
   it('counts video media through data-press-control', async () => {
     const api = await loadShareTweetCopy();
     await clickCopy(await openTweet(api, { media: 'video' }));
-    expect(api.copiedText()).toContain('📷 1 media');
+    expect(api.copiedText()).toContain('🎬 1 video');
   });
 
   it('excludes media inside embedded tweets but counts the main tweet media', async () => {
     const api = await loadShareTweetCopy();
     await clickCopy(await openTweet(api, { media: true, embeddedMedia: true }));
-    expect(api.copiedText()).toContain('📷 1 media');
-    expect(api.copiedText()).not.toContain('2 medias');
+    expect(api.copiedText()).toContain('📷 1 image');
+    expect(api.copiedText()).not.toContain('2 images');
   });
 
   it('counts its own media when the tweet itself is inside an embedded frame', async () => {
@@ -264,7 +329,7 @@ describe('Share Tweet Copy', () => {
     frame.appendChild(article);
     api.fire(article);
     await clickCopy(article.querySelector('.copy-tweet-button'));
-    expect(api.copiedText()).toContain('📷 1 media');
+    expect(api.copiedText()).toContain('📷 1 image');
   });
 
   it('falls back to the default template when USER_TEMPLATE is not a string', async () => {

@@ -114,7 +114,11 @@ export const buildTweet = ({
   nameHtml = null,
   avatarWrapper = true,
   includeHandle = true,
-  repostBanner = false
+  repostBanner = false,
+  imageCount = 1,
+  videoCount = 1,
+  gifCount = 1,
+  linkCount = 1
 } = {}) => {
   const article = document.createElement('article');
   article.className = 'flex flex-col gap-1';
@@ -129,11 +133,25 @@ export const buildTweet = ({
   const avatarMarkup = avatarWrapper
     ? `<div class="x-avatar rounded-full size-10"><img alt="@${userHandle}" class="size-full object-cover"></div>`
     : `<img alt="@${userHandle}" class="size-full object-cover">`;
-  const mediaMarkup = media === 'video' && !embeddedMedia
-    ? '<div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:border after:border-normal rounded-md"><div class="w-full" data-press-control="" style="aspect-ratio: 0.75 / 1;"><div class="relative isolate z-0 flex aspect-video h-full w-full overflow-hidden bg-black tabular-nums"><video height="100%" width="100%" poster="https://pbs.twimg.com/media/EXAMPLE?format=webp&amp;name=medium" playsinline="" class="h-full w-full object-cover"></video></div></div></div></div>'
-    : media || embeddedMedia
-      ? `<div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden rounded-md"><a class="x-link block h-full w-full cursor-zoom-in" aria-label="Image" data-engagement-action="media" href="${statusPath}/photo/1"><img alt="" class="w-full"></a></div></div>`
-      : '';
+  const videoMarkup = Array.from({ length: videoCount }, (_, index) => `
+    <div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:border after:border-normal rounded-md"><div class="w-full" data-press-control="" style="aspect-ratio: 0.75 / 1;"><div class="relative isolate z-0 flex aspect-video h-full w-full overflow-hidden bg-black tabular-nums"><video height="100%" width="100%" poster="https://pbs.twimg.com/media/VIDEO${index + 1}?format=webp&amp;name=medium" playsinline="" class="h-full w-full object-cover"></video></div></div></div></div>`).join('');
+  const gifMarkup = Array.from({ length: gifCount }, (_, index) => `
+    <div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden rounded-md"><video muted playsinline loop poster="https://pbs.twimg.com/tweet_video_thumb/GIF${index + 1}?format=jpg&amp;name=medium"></video></div></div>`).join('');
+  const imageMarkup = `<div class="flex flex-col gap-3 empty:hidden">${Array.from({ length: imageCount }, (_, index) => `
+    <div class="relative overflow-hidden rounded-md"><a class="x-link block h-full w-full cursor-zoom-in" aria-label="Image" data-engagement-action="media" href="${statusPath}/photo/${index + 1}"><img src="https://pbs.twimg.com/media/IMAGE${index + 1}?format=jpg" alt="" class="w-full"></a></div>`).join('')}</div>`;
+  const linkCardMarkup = Array.from({ length: linkCount }, (_, index) => `
+    <div class="flex flex-col gap-3 empty:hidden"><div data-testid="card.wrapper"><a href="https://example.com/link${index + 1}"><img src="https://pbs.twimg.com/card_img/EXAMPLE${index + 1}?format=jpg" alt=""><span>Example link</span></a></div></div>`).join('');
+  const mediaMarkup = media === 'link'
+    ? linkCardMarkup
+    : media === 'gif'
+      ? gifMarkup
+      : media === 'mixed'
+        ? `${videoMarkup}${imageMarkup}`
+        : media === 'video' && !embeddedMedia
+          ? videoMarkup
+          : media || embeddedMedia
+            ? imageMarkup
+            : '';
   article.innerHTML = `
     ${statusHref ? `<a aria-hidden="true" class="absolute inset-0 pointer-events-none" href="${statusHref}" tabindex="-1"></a>` : ''}
     <div class="flex flex-col">
