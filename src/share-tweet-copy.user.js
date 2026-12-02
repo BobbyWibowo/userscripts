@@ -684,10 +684,12 @@
    * @returns {number|null} Total slide count, or null when unavailable.
    */
   function findGallerySlideCount (dialog) {
-    const carousel = [...dialog.querySelectorAll('[aria-roledescription="carousel"]')]
-      .find(element => !element.closest('article'));
-    if (!carousel) return null;
-    const slideCount = carousel.querySelectorAll('[role="listitem"]').length;
+    const list = [...dialog.querySelectorAll('[role="list"]')].find(element => {
+      if (element.closest('article')) return false;
+      return [...element.children].some(child => child.getAttribute('role') === 'listitem');
+    });
+    if (!list) return null;
+    const slideCount = [...list.children].filter(child => child.getAttribute('role') === 'listitem').length;
     return slideCount || null;
   }
 
