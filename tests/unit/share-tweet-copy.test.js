@@ -162,7 +162,7 @@ describe('Share Tweet Copy', () => {
     buildPhotoOverlay({
       article,
       galleryHtml: `
-        <div aria-roledescription="carousel" role="group">
+        <div aria-roledescription="カルーセル" role="group">
           <span class="sr-only">スライド 1/9</span>
           <div role="list">
             <div role="listitem"><img src="https://pbs.twimg.com/media/AAA?format=jpg" alt=""></div>
