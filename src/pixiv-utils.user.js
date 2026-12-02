@@ -9035,6 +9035,11 @@
     }
   };
 
+  // Snapshot the persisted mode once per page session. SPA navigation reuses
+  // the same script instance, so new or re-created sections must keep the
+  // in-memory selection instead of observing changes made by other tabs.
+  let toggleBookmarkedSessionMode = GM_getValue('PREF_TOGGLE_BOOKMARKED_MODE', _TB_MIN);
+
   let toggling = false;
   const toggleBookmarked = (section, button, imagesContainer, sectionConfig, options = {}) => {
     if (toggling) return false;
@@ -9056,6 +9061,7 @@
     applyToggleBookmarkedFilter(imagesContainer, mode);
 
     // The most recently selected mode is still the default for new sections.
+    toggleBookmarkedSessionMode = mode;
     GM_setValue('PREF_TOGGLE_BOOKMARKED_MODE', mode);
     toggling = false;
     return true;
@@ -9087,11 +9093,11 @@
     }
 
     // Keep the section's temporary mode when its image container is replaced.
-    // New sections initialize from the last saved preference, coerced to the
+    // New sections initialize from the page-session snapshot, coerced to the
     // preset's allowed modes when necessary.
     const modes = toggleModesForSection(sectionConfig);
     const savedMode = element.dataset.pixiv_utils_toggle_bookmarked_mode === undefined
-      ? GM_getValue('PREF_TOGGLE_BOOKMARKED_MODE', _TB_MIN)
+      ? toggleBookmarkedSessionMode
       : Number(element.dataset.pixiv_utils_toggle_bookmarked_mode);
     const mode = coerceToggleMode(savedMode, modes);
 
