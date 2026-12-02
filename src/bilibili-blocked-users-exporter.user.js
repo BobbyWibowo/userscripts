@@ -34,6 +34,9 @@
  * - Prints a console.table with username, MID, follower count, and video count.
  * - Prints direct profile URLs as clickable console links where the browser console supports them.
  * - Downloads a UTF-8 JSON file with all of the above.
+ * - Manually stopping from the userscript menu generates a partial console report and JSON from
+ *   the data collected so far (`"partial": true`). Reloading/navigating away cancels without
+ *   generating a file.
  *
  * Views-to-likes ratio
  * - Each video's `stats.viewsToLikesRatio` is `likes / views * 100`, rounded to at most
@@ -57,12 +60,16 @@
  *    a minimum interval. Video mode adds one video-list request plus one detail request per video
  *    for every blocked user. It's recommended to have your Browser Console opened, and Info
  *    messages enabled, to monitor its progress.
- * 6. To cancel, reload/navigate away from the page or use the manager's
- *    "Stop blocked-list export" command.
+ * 6. To cancel, reload/navigate away from the page (no file is generated), or use the manager's
+ *    "Stop blocked-list export" command to generate a partial console report and JSON from the
+ *    data collected so far.
  *
  * Rate-limit behavior
  * - Requests are serialized; no parallel API requests are made.
  * - A minimum 2-second interval (plus small jitter) is maintained between request starts.
+ * - While running, the script holds a Web Lock. Chromium exempts Web Lock holders from its
+ *   intensive hidden-tab timer throttling; ordinary hidden-tab throttling can still make waits
+ *   longer, but the timestamp-based pacing never lets requests start too close together.
  * - Video mode uses WBI-signed endpoints. WBI keys are read from the nav endpoint, cached for
  *   about 30 minutes, and refreshed automatically if Bilibili returns a `v_voucher` rejection.
  * - HTTP 412/429 and Bilibili rate-limit/risk-control codes (-352, -412, -509, -799) are retried
@@ -80,7 +87,11 @@
  * - If one video's details cannot be retrieved, that video is omitted from `recentVideos` and the
  *   script continues with the remaining videos. The console reports the failure count.
  * - The JSON is written as UTF-8 without a BOM. `recentVideos` and `summary` are only included
- *   when the video count is greater than 0.
+ *   when the video count is greater than 0. The top-level `partial` flag is false for a completed
+ *   export and true for a manually stopped one.
+ * - Partial exports include every blocked user discovered so far. Users whose follower/video
+ *   requests had not completed yet keep null/empty values; videos already fetched for the user in
+ *   progress are retained.
  * - The script does not modify your blocklist or any account data.
  */
 
@@ -130,6 +141,8 @@
     pendingTimers: new Set(),
     wbiKeys: null,
     wbiKeysFetchedAt: 0,
+    partialExportRunId: 0,
+    backgroundLocks: new Map(),
   };
 
   class CancelledError extends Error {
@@ -180,12 +193,14 @@
     });
   }
 
-  function stopExport ({ quiet = false } = {}) {
+  function stopExport ({ quiet = false, exportPartial = false } = {}) {
     if (!state.running) {
       if (!quiet) console.info('[Bilibili Export] No export is currently running.');
       return;
     }
 
+    const activeRunId = state.runId;
+    state.partialExportRunId = exportPartial ? activeRunId : 0;
     state.running = false;
     state.runId += 1;
 
@@ -201,7 +216,61 @@
       try { request.abort(); } catch (_) { /* The request may already have completed. */ }
     }
 
-    if (!quiet) console.warn('[Bilibili Export] Cancellation requested.');
+    if (!quiet) {
+      console.warn(
+        exportPartial
+          ? '[Bilibili Export] Cancellation requested. The export will finish with a partial JSON report.'
+          : '[Bilibili Export] Cancellation requested.'
+      );
+    }
+  }
+
+  /**
+   * Chromium heavily throttles timers in hidden tabs (eventually to about once
+   * per minute), which can make a long export look stalled. Holding a Web Lock
+   * is one of Chromium's documented intensive-throttling exemptions. The normal
+   * hidden-tab timer throttle still applies, so the existing timestamp-based
+   * pacing remains the authority for the minimum request interval.
+   */
+  function acquireBackgroundLock (runId) {
+    if (!navigator.locks || typeof navigator.locks.request !== 'function') return;
+
+    const lockName = `bilibili-blocked-users-exporter-${runId}-${Math.random().toString(36).slice(2)}`;
+    try {
+      navigator.locks.request(lockName, { ifAvailable: true }, lock => {
+        if (!lock) {
+          console.info('[Bilibili Export] Background timer lock unavailable; continuing without the hidden-tab exemption.');
+          return undefined;
+        }
+        if (!isActive(runId)) return undefined;
+
+        console.info('[Bilibili Export] Background timer lock acquired.');
+        return new Promise(resolve => {
+          state.backgroundLocks.set(runId, { release: resolve });
+        });
+      }).catch(error => {
+        console.warn(`[Bilibili Export] Background timer lock failed: ${error.message || error}`);
+      });
+    } catch (error) {
+      console.warn(`[Bilibili Export] Background timer lock failed: ${error.message || error}`);
+    }
+  }
+
+  function releaseBackgroundLock (runId) {
+    const lock = state.backgroundLocks.get(runId);
+    if (!lock) return;
+
+    state.backgroundLocks.delete(runId);
+    try { lock.release(); } catch (_) { /* The lock may already have been released. */ }
+  }
+
+  function logVisibilityState () {
+    if (!state.running) return;
+    if (document.visibilityState === 'hidden') {
+      console.info('[Bilibili Export] Tab is hidden. Pacing remains safe; the background lock reduces intensive timer throttling.');
+    } else {
+      console.info('[Bilibili Export] Tab is visible again.');
+    }
   }
 
   function waitForRequestSlot (runId) {
@@ -484,9 +553,8 @@
     throw new FatalError(`${context} failed with API code ${code}: ${message}`, code);
   }
 
-  async function fetchBlockedUsers (runId) {
-    const collected = [];
-    const seenMids = new Set();
+  async function fetchBlockedUsers (runId, collected = []) {
+    const seenMids = new Set(collected.map(user => user.mid));
     let expectedTotal = null;
     let page = 1;
 
@@ -719,9 +787,9 @@
     }
   }
 
-  async function fetchRecentVideos (mid, limit, runId) {
+  async function fetchRecentVideos (mid, limit, runId, videos = []) {
+    const target = Array.isArray(videos) ? videos : [];
     const items = await fetchVideoListItems(mid, limit, runId);
-    const videos = [];
     let failures = 0;
 
     for (const item of items) {
@@ -733,11 +801,11 @@
       }
 
       const video = await fetchVideoDetail(bvid, item.title, runId);
-      if (video) videos.push(video);
+      if (video) target.push(video);
       else failures += 1;
     }
 
-    return { videos, failures };
+    return { videos: target, failures };
   }
 
   function timestampForFilename (date = new Date()) {
@@ -758,9 +826,10 @@
     setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
 
-  function buildExportPayload (rows, recentVideoCount) {
+  function buildExportPayload (rows, recentVideoCount, { partial = false } = {}) {
     return {
       generatedAt: new Date().toISOString(),
+      partial,
       videoCountPerUser: recentVideoCount,
       users: rows.map(row => {
         const user = {
@@ -781,7 +850,7 @@
     };
   }
 
-  function logResultsTable (rows, recentVideoCount) {
+  function logResultsTable (rows, recentVideoCount, { partial = false } = {}) {
     const tableRows = rows.map(row => ({
       username: row.username,
       mid: row.mid,
@@ -792,7 +861,7 @@
     }));
 
     console.group('[Bilibili Export] Results');
-    console.info(`Completed: ${rows.length} blocked users.`);
+    console.info(`${partial ? 'Partial export' : 'Completed'}: ${rows.length} blocked users.`);
     console.table(tableRows);
     console.groupCollapsed('Direct profile links');
     for (const row of rows) {
@@ -806,10 +875,13 @@
     console.group('[Bilibili Export] Blocked-list export');
     console.info('Started manually from the userscript manager. Requests will be sent sequentially and slowly.');
     console.info(`[Bilibili Export] Recent videos per user: ${recentVideoCount > 0 ? recentVideoCount : 'disabled'}.`);
-    console.info('Reload the page or use the userscript manager Stop command to cancel.');
+    console.info('Use the userscript manager Stop command to cancel and export the data collected so far. Reloading/navigating away cancels without generating a file.');
+    acquireBackgroundLock(runId);
+
+    const partialRows = [];
 
     try {
-      const rows = await fetchBlockedUsers(runId);
+      const rows = await fetchBlockedUsers(runId, partialRows);
       assertActive(runId);
 
       if (recentVideoCount > 0) {
@@ -840,9 +912,9 @@
           if (row.followerCount === null) followerFailures += 1;
 
           if (recentVideoCount > 0) {
-            const result = await fetchRecentVideos(row.mid, recentVideoCount, runId);
-            row.recentVideos = result.videos;
-            row.summary = buildVideoSummary(result.videos);
+            row.recentVideos = [];
+            const result = await fetchRecentVideos(row.mid, recentVideoCount, runId, row.recentVideos);
+            row.summary = buildVideoSummary(row.recentVideos);
             videoFailures += result.failures;
           }
         } catch (error) {
@@ -872,11 +944,21 @@
       );
     } catch (error) {
       if (error instanceof CancelledError) {
-        console.info('[Bilibili Export] Cancelled. No JSON was generated.');
+        if (state.partialExportRunId === runId) {
+          console.info('[Bilibili Export] Manual cancellation. Building a partial export from the data collected so far.');
+          const payload = buildExportPayload(partialRows, recentVideoCount, { partial: true });
+          logResultsTable(partialRows, recentVideoCount, { partial: true });
+          downloadJson(payload);
+          console.info(`[Bilibili Export] Partial JSON download started with ${partialRows.length} blocked users.`);
+        } else {
+          console.info('[Bilibili Export] Cancelled. No JSON was generated.');
+        }
       } else {
         console.error(`[Bilibili Export] Stopped: ${error.message || error}`);
       }
     } finally {
+      releaseBackgroundLock(runId);
+      if (state.partialExportRunId === runId) state.partialExportRunId = 0;
       console.groupEnd();
       if (state.runId === runId) state.running = false;
     }
@@ -928,7 +1010,17 @@
 
   GM_registerMenuCommand('Start blocked-list export (JSON + console)', startExport);
   GM_registerMenuCommand('Set recent videos per user (0 = off)', configureRecentVideos);
-  GM_registerMenuCommand('Stop blocked-list export', () => stopExport());
+  GM_registerMenuCommand('Stop blocked-list export', () => stopExport({ exportPartial: true }));
+
+  document.addEventListener('visibilitychange', logVisibilityState);
+  document.addEventListener('freeze', () => {
+    if (!state.running) return;
+    console.warn('[Bilibili Export] Page frozen by the browser. The export will continue when the page resumes.');
+  });
+  document.addEventListener('resume', () => {
+    if (!state.running) return;
+    console.info('[Bilibili Export] Page resumed.');
+  });
 
   window.addEventListener('pagehide', () => stopExport({ quiet: true }), { once: true });
 })();
