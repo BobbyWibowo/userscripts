@@ -299,6 +299,9 @@
   const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter()
     : null;
+  const sentenceSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'sentence' })
+    : null;
 
   if (ENV.MODE !== 'PROD') {
     console.log(`share-tweet-copy: ${ENV.MODE}`);
@@ -588,7 +591,8 @@
     }
 
     // A URL is one token, so a cut never lands inside it; trailing punctuation is counted separately.
-    const trailingPunctuation = /[.,;:!?\])}>"'。！？，、；：）】》…]+$/u;
+    // Include common non-Latin punctuation so URLs do not absorb it.
+    const trailingPunctuation = /[.,;:!?\])}>"'。！？，、；：）】》」』〕〉”’»›…\u0589\u05C3\u060C\u061B\u061F\u06D4\u0964\u0965\u0E2F\u0F0D-\u0F11\u104A\u104B\u1362\u1367\u17D4\u17D5\uFF01\uFF1F\uFF61]+$/u;
     const textTokens = value => (segmenter
       ? [...segmenter.segment(value)].map(({ segment }) => segment)
       : Array.from(value)
@@ -609,10 +613,19 @@
       if (weight > MAX_TWEET_WEIGHT) {
         // Within the last third of the budget, end at a line or sentence end, or at least not inside a word.
         let end = -1;
-        for (const match of text.slice(0, index + 1).matchAll(/\n|[。！？]|[.!?](?=\s)/g)) {
-          if (match.index >= tailStart && match.index < index) {
-            end = match.index + 1;
+        const considerEnd = position => {
+          if (position >= tailStart && position <= index) {
+            end = Math.max(end, position);
           }
+        };
+        if (sentenceSegmenter) {
+          for (const { index: start, segment } of sentenceSegmenter.segment(text.slice(0, index + 1))) {
+            considerEnd(start + segment.length);
+          }
+        }
+        const sentenceBoundary = /\n|[。！？｡\u0589\u05C3\u061F\u06D4\u0964\u0965\u0E2F\u0F0D-\u0F11\u104B\u1362\u1367\u17D4\u17D5\uFF01\uFF1F\uFF61]|[.!?](?=\s)/g;
+        for (const match of text.slice(0, index + 1).matchAll(sentenceBoundary)) {
+          considerEnd(match.index + 1);
         }
         if (end < 0 && isWordChar(tokens[i - 1]) && isWordChar(token)) {
           const space = text.lastIndexOf(' ', index - 1);
