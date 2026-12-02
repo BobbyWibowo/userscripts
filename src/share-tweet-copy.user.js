@@ -678,6 +678,49 @@
   }
 
   /**
+   * Reads the carousel total from its structural list.
+   * The gallery lazily renders only nearby media, so DOM media can undercount.
+   * @param {Element} dialog - Overlay dialog.
+   * @returns {number|null} Total slide count, or null when unavailable.
+   */
+  function findGallerySlideCount (dialog) {
+    const carousel = [...dialog.querySelectorAll('[aria-roledescription="carousel"]')]
+      .find(element => !element.closest('article'));
+    if (!carousel) return null;
+    const slideCount = carousel.querySelectorAll('[role="listitem"]').length;
+    return slideCount || null;
+  }
+
+  /**
+   * Counts unique gallery media for the focal post in a photo overlay.
+   * @param {Element} tweetElement - The focal overlay article.
+   * @returns {number|null} Unique media count, or null outside the overlay.
+   */
+  function findGalleryMediaCount (tweetElement) {
+    const dialog = tweetElement.closest('[role="dialog"]');
+    if (!dialog || dialog.querySelector('article') !== tweetElement) return null;
+    const slideCount = findGallerySlideCount(dialog);
+    if (slideCount !== null) return slideCount;
+    const media = [...dialog.querySelectorAll('img, video')].filter(element => !element.closest('article'));
+    const mediaIds = new Set();
+    let unknownVideos = 0;
+    for (const element of media) {
+      const urls = [
+        element.currentSrc,
+        element.getAttribute('src'),
+        element.getAttribute('poster')
+      ].filter(Boolean);
+      const mediaId = urls.map(url => url.match(/\/media\/([^/?#]+)/)?.[1]).find(Boolean);
+      if (mediaId) {
+        mediaIds.add(mediaId);
+      } else if (element.tagName === 'VIDEO') {
+        unknownVideos += 1;
+      }
+    }
+    return mediaIds.size + unknownVideos;
+  }
+
+  /**
    * Finds the media count from a tweet element.
    * @param {Object} param - Object containing the tweet element.
    * @param {Element} param.tweetElement - The tweet element.
@@ -685,18 +728,15 @@
    */
   function findMediaCount ({ tweetElement }) {
     const cameraEmoji = '\u{1F4F7}';
-    const mediaCount = [...tweetElement.querySelectorAll(SELECTORS.MEDIA)].filter(element => {
+    const galleryMediaCount = findGalleryMediaCount(tweetElement);
+    const mediaCount = galleryMediaCount ?? [...tweetElement.querySelectorAll(SELECTORS.MEDIA)].filter(element => {
       const frame = element.closest('div[data-slot="embedded-tweet-frame"]');
       return !frame || !tweetElement.contains(frame);
     }).length;
-    let mediaWord = 'media';
     if (!mediaCount) {
       return '';
     }
-    if (mediaCount > 1) {
-      mediaWord += 's';
-    }
-    return `${cameraEmoji} ${mediaCount} ${mediaWord}`;
+    return `${cameraEmoji} ${mediaCount} media`;
   }
 
   /**
