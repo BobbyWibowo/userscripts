@@ -242,6 +242,16 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
   });
 
+  it('adds buttons to tweets already present when the script starts', async () => {
+    let article = null;
+    await loadShareTweetCopy({
+      beforeImport: () => {
+        article = buildTweet();
+      }
+    });
+    expect(article.querySelector('.copy-tweet-button')).not.toBeNull();
+  });
+
   it('copies the default template with username, media count and canonical link', async () => {
     const api = await loadShareTweetCopy();
     const button = await openTweet(api, {

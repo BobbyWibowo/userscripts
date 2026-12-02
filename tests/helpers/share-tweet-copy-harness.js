@@ -30,7 +30,7 @@ const captureListeners = () => {
   };
 };
 
-export const loadShareTweetCopy = async ({ settings = {}, failClipboard = false } = {}) => {
+export const loadShareTweetCopy = async ({ settings = {}, failClipboard = false, beforeImport = null } = {}) => {
   const base = document.createElement('base');
   base.href = 'https://x.com/';
   document.head.appendChild(base);
@@ -59,6 +59,7 @@ export const loadShareTweetCopy = async ({ settings = {}, failClipboard = false 
   ];
 
   const restoreListeners = captureListeners();
+  if (beforeImport) beforeImport();
   vi.resetModules();
   try {
     await import(SCRIPT_SPECIFIER);
