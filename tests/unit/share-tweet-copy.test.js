@@ -45,6 +45,84 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toContain('Test User (@testuser)');
   });
 
+  it('selects the author by text shape and skips the avatar anchor', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api));
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+  });
+
+  it('keeps emoji-only display names', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, {
+      userName: '🎧👾',
+      userHandle: 'uiqigz',
+      statusHref: '/uiqigz/status/1234567890'
+    }));
+    expect(api.copiedText()).toContain('🎧👾 (@uiqigz)');
+  });
+
+  it('expands image-only display names without treating them as the avatar', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, {
+      nameHtml: '<img alt="🎧"><img alt="👾">',
+      userHandle: 'uiqigz',
+      statusHref: '/uiqigz/status/1234567890'
+    }));
+    expect(api.copiedText()).toContain('🎧👾 (@uiqigz)');
+  });
+
+  it('keeps display names that start with @ and derives the handle from the href', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, {
+      userName: '@Admin',
+      userHandle: 'realuser',
+      statusHref: '/realuser/status/1234567890'
+    }));
+    expect(api.copiedText()).toContain('@Admin (@realuser)');
+  });
+
+  it('ignores tweet-body mentions when choosing identity', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, {
+      includeHandle: false,
+      textHtml: 'Hi <a href="/someone">@someone</a>'
+    }));
+    expect(api.copiedText().split('\n')[0]).toBe('Test User (@testuser)');
+  });
+
+  it('skips the avatar even without the x-avatar wrapper', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, { avatarWrapper: false }));
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+  });
+
+  it('ignores a repost banner inside the post container', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, { repostBanner: true }));
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+    expect(api.copiedText()).not.toContain('You reposted');
+  });
+
+  it('derives the handle from the profile href when the handle anchor is missing', async () => {
+    const api = await loadShareTweetCopy();
+    await clickCopy(await openTweet(api, { includeHandle: false }));
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+  });
+
+  it('ignores identity anchors inside an embedded quoted tweet', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ userName: 'Outer User', userHandle: 'outer' });
+    const quoted = buildTweet({ userName: 'Quoted User', userHandle: 'quoted' });
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.appendChild(quoted);
+    article.prepend(frame);
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('Outer User (@outer)');
+    expect(api.copiedText()).not.toContain('Quoted User');
+  });
+
   it('copies the default template with username, media count and canonical link', async () => {
     const api = await loadShareTweetCopy();
     const button = await openTweet(api, {

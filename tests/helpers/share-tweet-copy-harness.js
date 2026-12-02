@@ -94,18 +94,27 @@ export const cleanupShareTweetCopy = () => {
 };
 
 /**
- * Compact fixture mirroring the two X layouts observed in the sample captures:
- * timeline (`@container/post` row) and status page (`flex-col` variant).
- * The tweet text is a direct child of the `base-ui-*` name column so the
- * script's `:nth-child(1 of div.text-primary)` selector matches, and the copy
- * button lands in the trailing actions container next to the timestamp link.
+ * Compact fixture mirroring the current live layouts: timeline
+ * (`@container/post` row) and status page (`flex-col` variant).
+ * The avatar, display name, handle, and timestamp share one header row; the
+ * avatar anchor is inside the post container and is not wrapped in
+ * `[data-post-avatar]`. The tweet text is a direct child of the
+ * `base-ui-*` name column so the `:nth-child(1 of div.text-primary)` selector
+ * matches, and the copy button lands in the trailing actions container next to
+ * the timestamp link.
  */
 export const buildTweet = ({
   textHtml = 'Hello',
   statusHref = '/testuser/status/1234567890',
   media = false,
   embeddedMedia = false,
-  layout = 'timeline'
+  layout = 'timeline',
+  userName = 'Test User',
+  userHandle = 'testuser',
+  nameHtml = null,
+  avatarWrapper = true,
+  includeHandle = true,
+  repostBanner = false
 } = {}) => {
   const article = document.createElement('article');
   article.className = 'flex flex-col gap-1';
@@ -116,6 +125,10 @@ export const buildTweet = ({
     ? '-me-0.5 flex shrink-0 items-center gap-1 whitespace-nowrap'
     : '-me-[5px] flex shrink-0 items-center gap-1 whitespace-nowrap';
   const statusPath = statusHref || '/testuser/status/1234567890';
+  const profileHref = `/${userHandle}`;
+  const avatarMarkup = avatarWrapper
+    ? `<div class="x-avatar rounded-full size-10"><img alt="@${userHandle}" class="size-full object-cover"></div>`
+    : `<img alt="@${userHandle}" class="size-full object-cover">`;
   const mediaMarkup = media === 'video' && !embeddedMedia
     ? '<div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:border after:border-normal rounded-md"><div class="w-full" data-press-control="" style="aspect-ratio: 0.75 / 1;"><div class="relative isolate z-0 flex aspect-video h-full w-full overflow-hidden bg-black tabular-nums"><video height="100%" width="100%" poster="https://pbs.twimg.com/media/EXAMPLE?format=webp&amp;name=medium" playsinline="" class="h-full w-full object-cover"></video></div></div></div></div>'
     : media || embeddedMedia
@@ -123,28 +136,27 @@ export const buildTweet = ({
       : '';
   article.innerHTML = `
     ${statusHref ? `<a aria-hidden="true" class="absolute inset-0 pointer-events-none" href="${statusHref}" tabindex="-1"></a>` : ''}
-    <div class="flex gap-2">
-      <div class="relative flex w-10 shrink-0 flex-col items-center self-stretch">
-        <div data-post-avatar="true" class="relative z-10">
-          <a class="x-link max-w-full rounded-none" id="base-ui-avatar" href="/testuser">
-            <div class="x-avatar rounded-full size-10"><img alt="@testuser" class="size-full object-cover"></div>
-          </a>
-        </div>
-      </div>
-      <div class="flex min-w-0 flex-1 flex-col">
-        <div class="${containerClass}">
-          <div class="flex flex-col items-start min-w-0" id="base-ui-name">
+    <div class="flex flex-col">
+      <div class="${containerClass}">
+        <div class="flex flex-col items-start min-w-0" id="base-ui-name">
+          ${repostBanner ? '<a class="x-link text-body text-secondary" href="/reposter">You reposted</a>' : ''}
+          <div class="flex items-center gap-1 min-w-0">
+            <div class="relative z-10 shrink-0">
+              <a class="x-link max-w-full rounded-none" href="${profileHref}">${avatarMarkup}</a>
+            </div>
             <span class="max-w-full min-w-0 flex shrink-0 items-center gap-1">
-              <a class="x-link max-w-full" href="/testuser"><div class="max-w-full text-body font-bold text-primary block truncate min-w-0" dir="auto">Test User</div></a>
+              <a class="x-link max-w-full" href="${profileHref}"><div class="max-w-full text-body font-bold text-primary block truncate min-w-0" dir="auto">${nameHtml ?? userName}</div></a>
             </span>
-            <span class="flex max-w-full min-w-0 items-center gap-1 text-body text-secondary">
-              <a class="x-link max-w-full" href="/testuser">@testuser</a>
-            </span>
-            <div class="max-w-full text-body font-normal text-primary whitespace-pre-wrap wrap-anywhere" dir="auto"><span class="max-w-full text-[length:inherit] font-[weight:inherit] text-[color:inherit]">${textHtml}</span></div>
+            ${includeHandle
+              ? `<span class="flex max-w-full min-w-0 items-center gap-2 text-body text-secondary">
+                  <a class="x-link max-w-full" href="${profileHref}">@${userHandle}</a>
+                </span>`
+              : ''}
           </div>
-          <div class="${actionsClass}">
-            ${statusHref ? `<span class="inline-flex w-fit shrink-0 whitespace-nowrap"><a class="x-link text-body text-secondary" href="${statusHref}">Nov 22</a></span>` : ''}
-          </div>
+          <div class="max-w-full text-body font-normal text-primary whitespace-pre-wrap wrap-anywhere" dir="auto"><span class="max-w-full text-[length:inherit] font-[weight:inherit] text-[color:inherit]">${textHtml}</span></div>
+        </div>
+        <div class="${actionsClass}">
+          ${statusHref ? `<span class="inline-flex w-fit shrink-0 whitespace-nowrap"><a class="x-link text-body text-secondary" href="${statusHref}">Nov 22</a></span>` : ''}
         </div>
       </div>
     </div>
