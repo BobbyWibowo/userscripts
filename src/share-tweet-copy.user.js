@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.0.4
+// @version            1.0.5
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,15 @@
 
   /**
    * Change Log
+   *
+   * Version 1.0.5 (2026-12-03)
+   *  - Resolve author identity from the status-link author and profile href, preserving emoji-only and @-prefixed display names; ignore avatars, tweet-body mentions, and quoted authors.
+   *  - Add right-aligned copy buttons to quoted posts, with independent main and quoted buttons.
+   *  - Report media by type (📷 images, 🎬 videos, 🎞️ GIFs, 🔗 links) with correct pluralization and one type per line; detect link cards and lazily rendered photo-overlay galleries.
+   *  - Keep layout detection language-agnostic: standard carousel list roles, GIF poster paths, Intl.Segmenter sentence boundaries, and non-Latin URL/sentence punctuation.
+   *  - Add quote and reply context blocks adapted from upstream behavior for the current X UI: immediate parent above the reply, an ↩️ marker, a quoted block below, and only the focused tweet's link.
+   *  - Fix focused status-link selection when a quote card appears before the focused permalink.
+   *  - Add copy buttons to already-rendered tweets on logged-out server-rendered status pages.
    *
    * Version 1.0.4 (2026-12-01)
    *  - Update selectors for X's renamed @container/post layout on the timeline and tweet detail pages.
