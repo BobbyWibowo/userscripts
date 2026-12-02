@@ -72,7 +72,8 @@
       .\\@container\\/post div[id^="base-ui-"] + div
     `),
 
-    // First match is the display name, second match is the @handle.
+    // Author links; DOM order is drift-prone, so identity is selected by text
+    // shape (raw @handle vs display name) and matching profile href.
     USER_LINKS: normalizeSelector(/*css*/`
       .\\@container\\/post a[href^="/"]
     `),
@@ -434,19 +435,106 @@
 
   const userDetails = new WeakMap();
 
+  /**
+   * Builds the visible text of an anchor, expanding emoji image `alt` text.
+   * @param {Element} anchor - Author link.
+   * @returns {string} Visible text.
+   */
+  function getAnchorText (anchor) {
+    const clone = anchor.cloneNode(true);
+    clone.querySelectorAll('img').forEach(img => {
+      img.parentNode.replaceChild(document.createTextNode(img.alt || ''), img);
+    });
+    return clone.textContent.trim();
+  }
+
+  /**
+   * Strips query strings and fragments from a profile link.
+   * @param {Element} anchor - Author link.
+   * @returns {string} Normalized href.
+   */
+  function getProfileHref (anchor) {
+    return (anchor.getAttribute('href') || '').replace(/[?#].*$/, '');
+  }
+
+  /**
+   * Checks whether an href points at a profile rather than a status or tag.
+   * @param {string} href - Normalized href.
+   * @returns {boolean} Whether the href is a single-segment profile path.
+   */
+  function isProfileHref (href) {
+    return /^\/[^/]+$/.test(href);
+  }
+
+  /**
+   * Detects the avatar link, which shares the author's profile href but carries
+   * no visible text of its own.
+   * @param {Element} anchor - Author link.
+   * @returns {boolean} Whether the anchor is the avatar link.
+   */
+  function isAvatarAnchor (anchor) {
+    if (anchor.querySelector('div.x-avatar')) return true;
+    if (anchor.textContent.trim()) return false;
+    return [...anchor.querySelectorAll('img')].some(img => (img.alt || '').startsWith('@'));
+  }
+
+  /**
+   * Collects author profile paths from status links, ignoring quoted tweets.
+   * @param {Element} tweetElement - The tweet element.
+   * @param {Element|null} ownFrame - The embedded frame containing the tweet.
+   * @returns {Set<string>} Normalized profile paths.
+   */
+  function getStatusAuthors (tweetElement, ownFrame) {
+    const authors = new Set();
+    for (const link of tweetElement.querySelectorAll('a[href*="/status/"]')) {
+      if (link.closest('div[data-slot="embedded-tweet-frame"]') !== ownFrame) continue;
+      const match = (link.getAttribute('href') || '').match(/^\/([^/?#]+)\/status\/\d+/);
+      if (match) authors.add(`/${match[1]}`);
+    }
+    return authors;
+  }
+
   function findUserDetails (tweetElement) {
     const cached = userDetails.get(tweetElement);
     if (cached) return cached;
-    const links = tweetElement.querySelectorAll(SELECTORS.USER_LINKS);
-    const nameElement = links[0]?.firstChild?.cloneNode(true);
-    if (nameElement?.nodeType === 1) {
-      nameElement.querySelectorAll('img').forEach(img => {
-        img.parentNode.replaceChild(document.createTextNode(img.alt || ''), img);
-      });
+
+    const ownFrame = tweetElement.closest('div[data-slot="embedded-tweet-frame"]');
+    const tweetText = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
+    const statusAuthors = getStatusAuthors(tweetElement, ownFrame);
+    const candidates = [...tweetElement.querySelectorAll(SELECTORS.USER_LINKS)]
+      .filter(anchor => anchor.closest('div[data-slot="embedded-tweet-frame"]') === ownFrame)
+      .filter(anchor => !tweetText?.contains(anchor))
+      .filter(anchor => !isAvatarAnchor(anchor))
+      .map(anchor => ({
+        href: getProfileHref(anchor),
+        rawText: anchor.textContent.trim(),
+        text: getAnchorText(anchor)
+      }))
+      .filter(candidate => isProfileHref(candidate.href) && candidate.text !== '');
+
+    const authorHref = candidates.find(candidate => statusAuthors.has(candidate.href))?.href ?? '';
+    let handleCandidate;
+    let nameCandidate;
+    if (authorHref) {
+      const authorCandidates = candidates.filter(candidate => candidate.href === authorHref);
+      handleCandidate = authorCandidates
+        .filter(candidate => candidate.rawText === `@${authorHref.slice(1)}`)
+        .at(-1);
+      nameCandidate = authorCandidates.find(candidate => candidate !== handleCandidate) ?? authorCandidates[0];
+    } else {
+      handleCandidate = candidates
+        .filter(candidate => candidate.rawText === `@${candidate.href.slice(1)}`)
+        .at(-1);
+      const handleHref = handleCandidate?.href;
+      nameCandidate = candidates.find(candidate =>
+        candidate !== handleCandidate &&
+        (!handleHref || candidate.href === handleHref)
+      ) ?? candidates.find(candidate => candidate !== handleCandidate);
     }
+    const authorHrefForId = authorHref || handleCandidate?.href || nameCandidate?.href || '';
     const details = {
-      username: nameElement?.textContent ?? '',
-      userId: links[1]?.textContent ?? ''
+      username: nameCandidate?.text ?? '',
+      userId: authorHrefForId ? `@${authorHrefForId.slice(1)}` : ''
     };
     userDetails.set(tweetElement, details);
     return details;
