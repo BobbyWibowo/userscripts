@@ -91,12 +91,172 @@ The export is read-only: it does not block, unblock or modify anything. Requests
 
 ## Share Tweet Copy
 
-[`src/share-tweet-copy.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/share-tweet-copy.user.js) copies tweets from X/Twitter in a clean, quote-ready format: display name, @handle, tweet text, media count and a canonical status link. It is a fork of [the original Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js/blob/8c688fe724b159042051356b80182f8b1813ceae/share-tweet-copy/script.user.js), with these improvements for users:
+Copy tweets from X/Twitter in a clean, quote-ready format. One click copies the author, tweet text, a typed media and link summary, and the canonical status link. Replies and quote tweets can include their immediate context as well.
 
-- **Works with X's new UI**: copy buttons appear on both the main timeline and the tweet detail overlay, using the newer post-actions layout. Dynamic tweets are tracked with Sentinel.js instead of a broad MutationObserver.
-- **Reliable copied links**: status URLs with query strings (`?s=20`), photo paths or `/history` are reduced to one canonical link, and missing usernames or links no longer produce broken output.
-- **X-accurate length limits**: text is measured with X's twitter-text v3 weights (URLs count as 23 characters, emoji sequences count as 2, including keycaps, and trailing link punctuation counts at its own weight) against a 440-weight, 15-non-empty-line budget. Set `ENV_MAX_TWEET_WEIGHT` or `ENV_MAX_TWEET_LINES` in your userscript manager to change them; a negative value removes a limit, and invalid values fall back to the defaults.
-- **Better copy feedback**: the tooltip appears above the button (below it near the top of the screen), stays inside the viewport, and wraps on narrow screens.
+This fork targets X's current web layout and also works on quoted posts, status-page replies, and photo-overlay posts. It is a fork of [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js), updated and extended for the current X UI.
+
+### What gets copied
+
+A normal tweet:
+
+```text
+Display Name (@handle)
+
+Tweet text
+
+📷 2 images
+🎬 1 video
+
+https://x.com/handle/status/123
+```
+
+A reply:
+
+```text
+Parent Name (@parent)
+
+Parent tweet text
+
+↩️ Display Name (@handle)
+
+Focused reply text
+
+📷 1 image
+
+https://x.com/handle/status/123
+```
+
+A quote tweet:
+
+```text
+Display Name (@handle)
+
+Quoting tweet text
+
+https://x.com/handle/status/123
+
+🔁 Quoting Quoted Name (@quoted):
+Quoted tweet text
+```
+
+The empty sections are omitted automatically.
+
+### Current X UI support
+
+- Copy buttons appear on timeline posts, focused status pages including reply rows, quoted posts, and photo-overlay posts.
+- Timeline, detail, quote-card, reply, and photo-overlay layouts are handled with current-UI structural selectors.
+- Dynamic tweets are tracked with Sentinel.js instead of a broad MutationObserver.
+- Copy buttons remain available on all tweets, including tweets inside a focused thread.
+
+### Media and link summary
+
+Media is reported by type, one type per line, in this order:
+
+- `📷 N image` / `📷 N images`
+- `🎬 N video` / `🎬 N videos`
+- `🎞️ N GIF` / `🎞️ N GIFs`
+- `🔗 N link` / `🔗 N links`
+
+Details:
+
+- Images, videos, and GIFs are counted from the tweet's own media only. Media inside quoted tweets is not added to the quoting tweet.
+- GIFs are detected structurally from their video poster path, not from translated aria-labels or UI text.
+- `🔗` counts link-preview cards, including Twitch, YouTube, YouTube Shorts, and external article cards. Inline URLs inside the tweet text are not counted as link cards.
+- Link-card thumbnails are not counted as images.
+- Quoted and reply context blocks have their own copy buttons, so their media can be copied from the context post directly.
+- Photo-overlay galleries are handled even though X lazily renders only nearby slides. The script uses the carousel's structural item list for the total and the background source article for the actual media types.
+- The media section is omitted when there are no images, videos, GIFs, or link cards.
+
+### Reply and quote context
+
+- Replies include the immediate parent tweet above the focused reply, followed by an `↩️` marker on the focused author line.
+- Quote tweets append a `🔁 Quoting Name (@handle)` block below the focused tweet's own link.
+- Only the focused tweet's permalink is copied. Parent and quoted blocks intentionally omit their own links and media.
+- Only the immediate parent is included. Older ancestors in a deeper reply chain are not copied.
+- If the parent is a quote tweet, only the parent's main text is copied; the parent's quoted content is not traversed.
+- For timeline replies where the parent article is not mounted, the copy contains only the focused tweet.
+- Context extraction is structural and does not depend on localized “Replying to” text.
+
+### Author and link accuracy
+
+- The author name and @handle are resolved from the status-link author and profile href, not from DOM position.
+- Avatar links, tweet-body mentions, and quoted-tweet authors are ignored.
+- Emoji-only display names and display names beginning with `@` are preserved.
+- Status links are reduced to the canonical focused-tweet URL. Query strings such as `?s=20`, `/photo/N`, and `/history` suffixes are removed.
+- Links inside quote cards cannot replace the focused tweet's own link.
+
+### Text length and formatting
+
+- Tweet text is measured with X's twitter-text v3 rules: a URL counts as 23 characters, emoji graphemes count as 2, keycap emoji sequences are handled, and trailing punctuation after a URL is weighted separately.
+- The default budget is 440 weight units and 15 non-empty lines.
+- Cuts prefer line breaks, sentence endings, and word boundaries. Sentence detection uses `Intl.Segmenter` when available and includes non-Latin terminal punctuation. A code-point fallback keeps the script working when `Intl.Segmenter` is unavailable.
+- The ellipsis is added only when text was actually cut or folded by X.
+- Line breaks in tweet text and link titles are preserved, and shortened link labels fall back to their visible text.
+- CJK text written immediately after a URL is counted correctly.
+
+### Copy feedback and appearance
+
+- The copy button shows a tooltip above it, or below it near the top of the viewport.
+- The tooltip stays inside the viewport and wraps on narrow screens.
+- Success and failure states are shown on the button.
+- Dark mode follows X's `data-theme` setting.
+- Quoted-post buttons are placed on the right side of the quoted card's author row.
+
+### Configuration
+
+The script has no settings panel. Settings are userscript-manager values read with `GM_getValue`:
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `ENV_MAX_TWEET_WEIGHT` | `440` | Maximum weighted tweet length. Negative disables the limit. Invalid values use the default. |
+| `ENV_MAX_TWEET_LINES` | `15` | Maximum non-empty lines. Negative disables the limit. Invalid values use the default. |
+| `ENV_USER_TEMPLATE` | built-in template | Custom output template using the placeholders below. |
+
+Available placeholders:
+
+- `{{username}}`
+- `{{userId}}`
+- `{{tweetText}}`
+- `{{reply}}`
+- `{{replyTo}}`
+- `{{quote}}`
+- `{{mediaCount}}`
+- `{{link}}`
+
+`{{mediaCount}}` expands to the typed multi-line media summary. `{{reply}}` and `{{quote}}` expand to their context blocks, and `{{replyTo}}` expands to the `↩️` marker when a parent is present.
+
+### Installation and usage
+
+1. Install a userscript manager such as Tampermonkey or Violentmonkey.
+2. Install `share-tweet-copy.user.js`.
+3. Open X/Twitter and click the copy button shown on a tweet.
+4. Paste the copied text wherever needed.
+
+No API key or account configuration is required beyond being able to use X normally.
+
+### Upstream attribution
+
+This script is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js), from upstream commit [`243af847d5dfc5dc03a9af48861b493043d0c9f2`](https://github.com/GinWU05/tampermonkey-user.js/commit/243af847d5dfc5dc03a9af48861b493043d0c9f2).
+
+Recent upstream work was used as behavior reference and manually adapted for X's current UI, not copied as-is:
+
+- Quote and reply context blocks, immediate-parent behavior, and focused-link-only output follow upstream's 0.5.x direction. The parent lookup, quoted-article extraction, and new-UI link scoping are implemented here separately.
+- Typed media reporting (`images`, `videos`, `GIFs`, `links`) was inspired by upstream's 0.5.1 media-by-type change. The new-UI detection, link-card handling, overlay carousel counts, and per-line pluralization are this fork's implementation.
+- Upstream's older X-UI selectors and logged-out button workaround are not used.
+
+Fork-specific work includes the current-UI migration, Sentinel.js integration, quote-post buttons, photo-overlay handling, link-card detection, language-agnostic identity and punctuation handling, typed media summaries, reply/quote context adaptation, configurable limits, canonical links, and the tooltip rework.
+
+Maintained in [BobbyWibowo/userscripts](https://github.com/BobbyWibowo/userscripts). Licensed under the MIT license; original script by GinWU.
+
+### Known limitations
+
+- X changes its DOM frequently. Selector updates may be required when X changes layouts.
+- The script targets the current X web UI, not the legacy layout.
+- `🔗` counts link-preview cards only; bare URLs typed in tweet text are not counted as links.
+- Reply context stops at the immediate parent.
+- Quoted media and quoted links are not included in the quote context block.
+- Tooltips, media labels, and console messages are currently English.
+- No settings UI is provided; configuration uses userscript-manager storage values.
 
 ## TweetXer
 
