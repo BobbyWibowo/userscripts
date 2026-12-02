@@ -312,7 +312,7 @@ describe('pixiv-utils toggle bookmarked', () => {
     expect(reused.hasAttribute(HIDE_ATTRIBUTE)).toBe(true);
   });
 
-  it('filters a section re-created after SPA navigation', async () => {
+  it('keeps the page-session mode when a section is re-created after SPA navigation', async () => {
     // jsdom only provides requestAnimationFrame with pretendToBeVisual; the
     // navigation rescan schedules through it.
     if (typeof globalThis.requestAnimationFrame !== 'function') {
@@ -324,8 +324,12 @@ describe('pixiv-utils toggle bookmarked', () => {
     press(button()); // mode 1: hide bookmarked; persisted as the preference
     expect(hiddenStates()).toEqual([true, false]);
 
+    // Another tab changes the persisted preference. This tab must keep using
+    // the mode selected in its own page session.
+    pixiv.storage.set('PREF_TOGGLE_BOOKMARKED_MODE', 2);
+
     // Simulate Pixiv re-creating the section element on return: a fresh subtree
-    // with no markers and no hide attributes, so only storage knows the mode.
+    // with no markers and no hide attributes, so only session memory knows the mode.
     const fresh = section().cloneNode(true);
     fresh.querySelectorAll('.pixiv_utils_toggle_bookmarked_container').forEach(el => el.remove());
     for (const el of [fresh, ...fresh.querySelectorAll('*')]) {
@@ -342,7 +346,7 @@ describe('pixiv-utils toggle bookmarked', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     await flush();
 
-    // The re-created section adopts the saved mode and filters immediately.
+    // The re-created section adopts the session mode and filters immediately.
     expect(section().dataset[MODE_KEY]).toBe('1');
     expect(hiddenStates()).toEqual([true, false]);
   });
