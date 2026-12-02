@@ -321,6 +321,9 @@
     username: ({ tweetElement }) => findUserName({ tweetElement }),
     userId: ({ tweetElement }) => findUserID({ tweetElement }),
     tweetText: ({ tweetElement }) => findTweetText({ tweetElement }),
+    reply: ({ tweetElement }) => findReply({ tweetElement }),
+    replyTo: ({ tweetElement }) => findReplyTo({ tweetElement }),
+    quote: ({ tweetElement }) => findQuote({ tweetElement }),
     mediaCount: ({ tweetElement }) => findMediaSummary({ tweetElement }),
     link: ({ tweetElement }) => findLink({ tweetElement })
   };
@@ -329,13 +332,17 @@
    * User-defined template for formatting tweet data.
    */
   const defaultTemplate = [
-    '{{username}} ({{userId}})',
+    '{{reply}}',
+    '',
+    '{{replyTo}}{{username}} ({{userId}})',
     '',
     '{{tweetText}}',
     '',
     '{{mediaCount}}',
     '',
-    '{{link}}'
+    '{{link}}',
+    '',
+    '{{quote}}'
   ].join('\n');
   const UserTemplate = typeof ENV.USER_TEMPLATE === 'string' && ENV.USER_TEMPLATE
     ? ENV.USER_TEMPLATE
@@ -915,12 +922,102 @@
    * @returns {string} tweet link.
    */
   const findLink = ({ tweetElement }) => {
+    const ownFrame = tweetElement.closest(SELECTORS.EMBEDDED_FRAME);
     for (const link of tweetElement.querySelectorAll('a[href*="/status/"]')) {
+      if (link.closest(SELECTORS.EMBEDDED_FRAME) !== ownFrame) continue;
       const match = link.href.match(/^(.*\/status\/\d+)/);
       if (match) return match[1];
     }
     return '';
   };
+
+  /**
+   * Finds the quoted article inside a tweet, if present.
+   * @param {Element} tweetElement - The tweet article.
+   * @returns {Element|null} Quoted article.
+   */
+  function findQuoteArticle (tweetElement) {
+    const frame = tweetElement.querySelector(SELECTORS.EMBEDDED_FRAME);
+    const article = frame?.querySelector('article');
+    return article && article !== tweetElement ? article : null;
+  }
+
+  /**
+   * Formats an article's author as `Name (@handle)`.
+   * @param {Element} article - Tweet article.
+   * @returns {string} Author label.
+   */
+  function formatContextAuthor (article) {
+    const { username, userId } = findUserDetails(article);
+    return username && userId
+      ? `${username} (${userId})`
+      : username || userId;
+  }
+
+  /**
+   * Formats the quoted-tweet context block.
+   * @param {Object} param - Object containing the tweet element.
+   * @param {Element} param.tweetElement - The quoting tweet article.
+   * @returns {string} Quote block, or empty when not a quote tweet.
+   */
+  function findQuote ({ tweetElement }) {
+    const quoteArticle = findQuoteArticle(tweetElement);
+    if (!quoteArticle) return '';
+    const author = formatContextAuthor(quoteArticle);
+    const text = findTweetText({ tweetElement: quoteArticle });
+    if (!author && !text) return '';
+    const lines = [];
+    if (author) lines.push(`🔁 Quoting ${author}:`);
+    if (text) lines.push(text);
+    return lines.join('\n');
+  }
+
+  /**
+   * Finds the immediate parent article on a focused status page.
+   * @param {Element} tweetElement - Focused reply article.
+   * @returns {Element|null} Parent article, or null.
+   */
+  function findReplyArticle (tweetElement) {
+    const statusId = location.pathname.match(/\/status\/(\d+)/)?.[1];
+    if (!statusId) return null;
+    const ownLink = findLink({ tweetElement });
+    if (!ownLink || !ownLink.includes(`/status/${statusId}`)) return null;
+    const list = tweetElement.closest('ul, ol');
+    const root = list ?? document;
+    const articles = [...root.querySelectorAll('article, [role="article"]')]
+      .filter(article => !article.closest(SELECTORS.EMBEDDED_FRAME))
+      .filter(article => !article.closest('[role="dialog"]'));
+    const index = articles.indexOf(tweetElement);
+    return index > 0 ? articles[index - 1] : null;
+  }
+
+  /**
+   * Formats the immediate parent context block for a reply.
+   * @param {Object} param - Object containing the tweet element.
+   * @param {Element} param.tweetElement - Focused reply article.
+   * @returns {string} Parent block, or empty when not a reply.
+   */
+  function findReply ({ tweetElement }) {
+    const parent = findReplyArticle(tweetElement);
+    if (!parent) return '';
+    const author = formatContextAuthor(parent);
+    const text = findTweetText({ tweetElement: parent });
+    if (!author && !text) return '';
+    const lines = [];
+    if (author) lines.push(author, '');
+    if (text) lines.push(text);
+    return lines.join('\n');
+  }
+
+  /**
+   * Marks the focused author line when a parent article is present.
+   * @param {Object} param - Object containing the tweet element.
+   * @param {Element} param.tweetElement - Focused reply article.
+   * @returns {string} Reply marker or empty string.
+   */
+  function findReplyTo ({ tweetElement }) {
+    return findReplyArticle(tweetElement) ? '\u21A9\uFE0F ' : '';
+  }
 
   /**
    * Formats the tweet data according to the user-defined template.
@@ -936,7 +1033,7 @@
       }
       return match;
     });
-    formatted = formatted.replace(/\n{3,}/g, '\n\n');
+    formatted = formatted.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
     return formatted;
   }
 
