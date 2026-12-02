@@ -63,7 +63,8 @@
   const SELECTORS = {
     // Tweet articles watched by Sentinel; only these receive a copy button.
     TWEET: normalizeSelector(/*css*/`
-      div[data-navigation-stop] article
+      div[data-navigation-stop] article,
+      div[data-slot="embedded-tweet-frame"] article
     `),
 
     // Insertion points in X's two post layouts (timeline and detail).
@@ -348,16 +349,43 @@
   }
 
   /**
+   * Finds the right-aligned header row in a quoted tweet card.
+   * Quoted cards have no interaction row, so the author header row is used.
+   * @param {Element} tweetElement - The quoted tweet article.
+   * @returns {Element|null} Header row, or null outside a quoted tweet.
+   */
+  function findQuoteNameContainer (tweetElement) {
+    if (!tweetElement.closest('div[data-slot="embedded-tweet-frame"]')) {
+      return null;
+    }
+    const hasIdentityLinks = element =>
+      Boolean(element?.querySelector('a[href^="/"]')) &&
+      Boolean(element.querySelector('a[href*="/status/"]'));
+    const structural = tweetElement.firstElementChild?.firstElementChild?.firstElementChild;
+    if (hasIdentityLinks(structural)) {
+      return structural;
+    }
+    const classFallback = tweetElement.querySelector('div.flex.min-w-0.items-center.gap-1');
+    if (hasIdentityLinks(classFallback)) {
+      return classFallback;
+    }
+    return [...tweetElement.querySelectorAll('div')].find(hasIdentityLinks) ?? null;
+  }
+
+  /**
    * Adds a copy button to a tweet element.
    * @param {Object} param - Object containing the tweet element.
    * @param {Element} param.tweetElement - The tweet element.
    */
   function addCopyButtonToTweet ({ tweetElement }) {
-    if (tweetElement.querySelector('.copy-tweet-button')) {
+    const hasOwnCopyButton = [...tweetElement.querySelectorAll('.copy-tweet-button')]
+      .some(button => button.closest('article') === tweetElement);
+    if (hasOwnCopyButton) {
       return;
     }
 
-    const nameElement = tweetElement.querySelector(SELECTORS.NAME_CONTAINER);
+    const quoteContainer = findQuoteNameContainer(tweetElement);
+    const nameElement = quoteContainer ?? tweetElement.querySelector(SELECTORS.NAME_CONTAINER);
     if (!nameElement) {
       return;
     }
@@ -396,7 +424,12 @@
       </span>
     `;
 
-    nameElement.prepend(copyButton);
+    if (quoteContainer) {
+      nameElement.append(copyButton);
+      copyButton.style.marginInlineStart = 'auto';
+    } else {
+      nameElement.prepend(copyButton);
+    }
 
     copyButton.addEventListener('click', e => handleTweetCopyClick({ e, tweetElement }));
     copyButton.addEventListener('mouseenter', () => positionTooltip(copyButton));
@@ -504,7 +537,9 @@
     const ownFrame = tweetElement.closest('div[data-slot="embedded-tweet-frame"]');
     const tweetText = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
     const statusAuthors = getStatusAuthors(tweetElement, ownFrame);
-    const candidates = [...tweetElement.querySelectorAll(SELECTORS.USER_LINKS)]
+    const scopedLinks = tweetElement.querySelectorAll(SELECTORS.USER_LINKS);
+    const authorLinks = scopedLinks.length ? scopedLinks : tweetElement.querySelectorAll('a[href^="/"]');
+    const candidates = [...authorLinks]
       .filter(anchor => anchor.closest('div[data-slot="embedded-tweet-frame"]') === ownFrame)
       .filter(anchor => !tweetText?.contains(anchor))
       .filter(anchor => !isAvatarAnchor(anchor))
@@ -658,7 +693,10 @@
    * @returns {string} TweetText
    */
   function findTweetText ({ tweetElement }) {
-    const tweetTextDOM = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
+    let tweetTextDOM = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
+    if (!tweetTextDOM && tweetElement.closest('div[data-slot="embedded-tweet-frame"]')) {
+      tweetTextDOM = tweetElement.querySelector('div.whitespace-pre-wrap');
+    }
     if (!tweetTextDOM) {
       return '';
     }
