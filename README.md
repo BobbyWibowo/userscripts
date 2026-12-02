@@ -147,6 +147,7 @@ The empty sections are omitted automatically.
 - Timeline, detail, quote-card, reply, and photo-overlay layouts are handled with current-UI structural selectors.
 - Dynamic tweets are tracked with Sentinel.js instead of a broad MutationObserver.
 - Copy buttons remain available on all tweets, including tweets inside a focused thread.
+- Server-rendered logged-out status pages are supported by scanning tweets already present when the script starts.
 
 ### Media and link summary
 
