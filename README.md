@@ -91,9 +91,9 @@ The export is read-only: it does not block, unblock or modify anything. Requests
 
 ## Share Tweet Copy
 
-Copy tweets from X/Twitter in a clean, quote-ready format. One click copies the author, tweet text, a typed media and link summary, and the canonical status link. Replies and quote tweets can include their immediate context as well.
+Copy tweets from X/Twitter in a clean, quote-ready format: author, tweet text, typed media and link summary, and the canonical status link. Replies and quote tweets can include their immediate context.
 
-This fork targets X's current web layout and also works on quoted posts, status-page replies, and photo-overlay posts. It is a fork of [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js), updated and extended for the current X UI.
+This fork targets X's current web layout and works on timelines, status pages, replies, quoted posts, and photo overlays. It is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js).
 
 ### What gets copied
 
@@ -143,11 +143,8 @@ The empty sections are omitted automatically.
 
 ### Current X UI support
 
-- Copy buttons appear on timeline posts, focused status pages including reply rows, quoted posts, and photo-overlay posts.
-- Timeline, detail, quote-card, reply, and photo-overlay layouts are handled with current-UI structural selectors.
-- Dynamic tweets are tracked with Sentinel.js instead of a broad MutationObserver.
-- Copy buttons remain available on all tweets, including tweets inside a focused thread.
-- Server-rendered logged-out status pages are supported by scanning tweets already present when the script starts.
+- Buttons appear on all tweets in timelines, status pages and replies, quoted posts, and photo overlays.
+- Dynamic tweets are tracked with Sentinel.js; an initial scan also covers server-rendered logged-out pages and tweets already present at startup.
 
 ### Media and link summary
 
@@ -160,48 +157,37 @@ Media is reported by type, one type per line, in this order:
 
 Details:
 
-- Images, videos, and GIFs are counted from the tweet's own media only. Media inside quoted tweets is not added to the quoting tweet.
-- GIFs are detected structurally from their video poster path, not from translated aria-labels or UI text.
-- `🔗` counts link-preview cards, including Twitch, YouTube, YouTube Shorts, and external article cards. Inline URLs inside the tweet text are not counted as link cards.
-- Link-card thumbnails are not counted as images.
-- Quoted and reply context blocks have their own copy buttons, so their media can be copied from the context post directly.
-- Photo-overlay galleries are handled even though X lazily renders only nearby slides. The script uses the carousel's structural item list for the total and the background source article for the actual media types.
-- The media section is omitted when there are no images, videos, GIFs, or link cards.
+- Images, videos, and GIFs come from the tweet's own media only; quoted-tweet media is not added to the quoting tweet.
+- GIFs are detected from their video poster path, not translated UI text.
+- `🔗` counts link-preview cards such as Twitch, YouTube, YouTube Shorts, and external articles. Inline URLs and card thumbnails are not counted.
+- Photo overlays work despite X lazily rendering only nearby slides; totals come from the carousel structure and media types from the background source article.
+- The media section is omitted when no supported media or link cards are present.
 
 ### Reply and quote context
 
-- Replies include the immediate parent tweet above the focused reply, followed by an `↩️` marker on the focused author line.
-- Quote tweets append a `🔁 Quoting Name (@handle)` block below the focused tweet's own link.
-- Only the focused tweet's permalink is copied. Parent and quoted blocks intentionally omit their own links and media.
-- Only the immediate parent is included. Older ancestors in a deeper reply chain are not copied.
-- If the parent is a quote tweet, only the parent's main text is copied; the parent's quoted content is not traversed.
-- For timeline replies where the parent article is not mounted, the copy contains only the focused tweet.
-- Context extraction is structural and does not depend on localized “Replying to” text.
+- Replies include the immediate parent above the focused reply, with an `↩️` marker on the focused author line.
+- Quote tweets append a `🔁 Quoting Name (@handle)` block below the focused tweet.
+- Only the focused tweet's permalink is copied. Parent and quoted blocks omit their own links and media.
+- Context stops at the immediate parent, and a parent quote's content is not traversed. Mounted context is detected structurally, without localized “Replying to” text.
+- Timeline replies without a mounted parent copy only the focused tweet.
 
 ### Author and link accuracy
 
-- The author name and @handle are resolved from the status-link author and profile href, not from DOM position.
-- Avatar links, tweet-body mentions, and quoted-tweet authors are ignored.
-- Emoji-only display names and display names beginning with `@` are preserved.
-- Status links are reduced to the canonical focused-tweet URL. Query strings such as `?s=20`, `/photo/N`, and `/history` suffixes are removed.
-- Links inside quote cards cannot replace the focused tweet's own link.
+- Author name and @handle come from the status-link author and profile href, not DOM position. Avatars, body mentions, and quoted authors are ignored.
+- Emoji-only names and names beginning with `@` are preserved.
+- Status links are reduced to the canonical focused-tweet URL, stripping `?s=20`, `/photo/N`, and `/history`. Links inside quote cards cannot replace it.
 
 ### Text length and formatting
 
-- Tweet text is measured with X's twitter-text v3 rules: a URL counts as 23 characters, emoji graphemes count as 2, keycap emoji sequences are handled, and trailing punctuation after a URL is weighted separately.
-- The default budget is 440 weight units and 15 non-empty lines.
-- Cuts prefer line breaks, sentence endings, and word boundaries. Sentence detection uses `Intl.Segmenter` when available and includes non-Latin terminal punctuation. A code-point fallback keeps the script working when `Intl.Segmenter` is unavailable.
-- The ellipsis is added only when text was actually cut or folded by X.
-- Line breaks in tweet text and link titles are preserved, and shortened link labels fall back to their visible text.
-- CJK text written immediately after a URL is counted correctly.
+- Tweet text follows X's twitter-text v3 weights: URLs count as 23, emoji graphemes as 2, keycaps are handled, and trailing URL punctuation is weighted separately. The default budget is 440 weight units and 15 non-empty lines.
+- Cuts prefer line, sentence, and word boundaries. Sentence detection uses `Intl.Segmenter` when available, supports non-Latin terminal punctuation, and falls back to code points.
+- The ellipsis appears only when text was cut or folded. Line breaks and shortened link labels are preserved, and CJK text after URLs is counted correctly.
 
 ### Copy feedback and appearance
 
-- The copy button shows a tooltip above it, or below it near the top of the viewport.
-- The tooltip stays inside the viewport and wraps on narrow screens.
-- Success and failure states are shown on the button.
-- Dark mode follows X's `data-theme` setting.
-- Quoted-post buttons are placed on the right side of the quoted card's author row.
+- Tooltips appear above the button, or below near the viewport top, remain on-screen, and wrap on narrow screens.
+- Success and failure states are shown on the button; dark mode follows X's `data-theme`.
+- Quoted-post buttons sit on the right side of the quoted card's author row.
 
 ### Configuration
 
@@ -251,13 +237,9 @@ Maintained in [BobbyWibowo/userscripts](https://github.com/BobbyWibowo/userscrip
 
 ### Known limitations
 
-- X changes its DOM frequently. Selector updates may be required when X changes layouts.
-- The script targets the current X web UI, not the legacy layout.
-- `🔗` counts link-preview cards only; bare URLs typed in tweet text are not counted as links.
-- Reply context stops at the immediate parent.
-- Quoted media and quoted links are not included in the quote context block.
-- Tooltips, media labels, and console messages are currently English.
-- No settings UI is provided; configuration uses userscript-manager storage values.
+- X changes its DOM frequently; selector updates may be required. The script targets the current web UI, not the legacy layout.
+- `🔗` counts link-preview cards only; bare URLs are not counted. Reply context stops at the immediate parent, and quoted media and links are omitted.
+- Tooltips and labels are currently English. Configuration uses userscript-manager storage values, with no settings panel.
 
 ## TweetXer
 
