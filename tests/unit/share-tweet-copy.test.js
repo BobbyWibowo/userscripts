@@ -441,6 +441,25 @@ describe('Share Tweet Copy', () => {
 
     await clickCopy(await openTweet(api, { textHtml: `${'a'.repeat(415)} ${url}。` }));
     expect(api.copiedText()).toContain('…');
+
+    await clickCopy(await openTweet(api, { textHtml: `${'a'.repeat(416)} ${url}؟` }));
+    expect(api.copiedText()).toContain('…');
+
+    await clickCopy(await openTweet(api, { textHtml: `${'a'.repeat(416)} ${url}।` }));
+    expect(api.copiedText()).toContain('…');
+  });
+
+  it('cuts at non-Latin sentence endings', async () => {
+    const api = await loadShareTweetCopy({
+      settings: { ENV_MAX_TWEET_WEIGHT: 15, ENV_MAX_TWEET_LINES: 10 }
+    });
+    for (const [textHtml, expected] of [
+      ['aaaa bbbb؟cccc dddd', 'aaaa bbbb؟…'],
+      ['aaaa bbbb।cccc dddd', 'aaaa bbbb।…']
+    ]) {
+      await clickCopy(await openTweet(api, { textHtml }));
+      expect(api.copiedText()).toContain(expected);
+    }
   });
 
   it('floors fractional configured limits', async () => {
