@@ -86,6 +86,7 @@ export const cleanupShareTweetCopy = () => {
   consoleSpies = [];
   document.body.innerHTML = '';
   document.querySelectorAll('base').forEach(element => element.remove());
+  window.history.replaceState({}, '', `${window.location.origin}/`);
   Object.defineProperty(window, 'scrollX', { value: 0, configurable: true });
   Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
   delete globalThis.GM_addStyle;
@@ -231,6 +232,41 @@ export const buildQuotedTweet = ({
     ${mediaMarkup}
   `;
   return article;
+};
+
+/**
+ * Builds a reply conversation list with a parent article followed by the focused
+ * reply. The caller can prepend older ancestors to the returned list.
+ * @param {Object} options
+ * @param {Object} options.parentOptions - buildTweet options for the parent.
+ * @param {Object} options.focusedOptions - buildTweet options for the focused reply.
+ * @returns {{parent: Element, focused: Element, list: Element}}
+ */
+export const buildReplyThread = ({ parentOptions = {}, focusedOptions = {} } = {}) => {
+  const wrapper = document.querySelector('[data-navigation-stop]');
+  const list = document.createElement('ul');
+  const append = article => {
+    const item = document.createElement('li');
+    item.appendChild(article);
+    list.appendChild(item);
+    return article;
+  };
+  const parent = append(buildTweet({
+    userName: 'Parent User',
+    userHandle: 'parent',
+    textHtml: 'Parent text',
+    statusHref: '/parent/status/111',
+    ...parentOptions
+  }));
+  const focused = append(buildTweet({
+    userName: 'Focused User',
+    userHandle: 'focused',
+    textHtml: 'Focused text',
+    statusHref: '/focused/status/222',
+    ...focusedOptions
+  }));
+  wrapper.appendChild(list);
+  return { parent, focused, list };
 };
 
 /**

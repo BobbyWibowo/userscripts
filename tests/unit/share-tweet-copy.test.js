@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildPhotoOverlay,
   buildQuotedTweet,
+  buildReplyThread,
   buildTweet,
   clickCopy,
   cleanupShareTweetCopy,
@@ -65,7 +66,91 @@ describe('Share Tweet Copy', () => {
     await clickCopy(mainButton);
     expect(api.copiedText()).toContain('Test User (@testuser)');
     expect(api.copiedText()).toContain('Main text');
-    expect(api.copiedText()).not.toContain('Quoted User');
+    expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
+    expect(api.copiedText()).toContain('Quoted text');
+    expect(api.copiedText()).not.toContain('https://x.com/quoted/status/987654321');
+  });
+
+  it('keeps the focused status link when the quote card appears first in the DOM', async () => {
+    const api = await loadShareTweetCopy();
+    const quote = buildQuotedTweet();
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.appendChild(quote);
+    const main = buildTweet({ textHtml: 'Quoting text' });
+    main.prepend(frame);
+    api.fire(main);
+    await clickCopy(main.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('https://x.com/testuser/status/1234567890');
+    expect(api.copiedText()).not.toContain('https://x.com/quoted/status/987654321');
+  });
+
+  it('formats the immediate reply parent and marks the focused author', async () => {
+    const api = await loadShareTweetCopy();
+    const { focused } = buildReplyThread();
+    window.history.replaceState({}, '', `${window.location.origin}/focused/status/222`);
+    api.fire(focused);
+    await clickCopy(focused.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain(
+      'Parent User (@parent)\n\nParent text\n\n↩️ Focused User (@focused)'
+    );
+    expect(api.copiedText()).toContain('Focused text');
+    expect(api.copiedText()).not.toContain('/parent/status/111');
+    expect(api.copiedText()).toContain('https://x.com/focused/status/222');
+  });
+
+  it('only includes the immediate parent in a deeper reply chain', async () => {
+    const api = await loadShareTweetCopy();
+    const { focused, list } = buildReplyThread({
+      parentOptions: {
+        userName: 'Middle User',
+        userHandle: 'middle',
+        textHtml: 'Middle text',
+        statusHref: '/middle/status/222'
+      },
+      focusedOptions: {
+        userName: 'Focused User',
+        userHandle: 'focused',
+        textHtml: 'Focused text',
+        statusHref: '/focused/status/333'
+      }
+    });
+    const root = buildTweet({
+      userName: 'Root User',
+      userHandle: 'root',
+      textHtml: 'Root text',
+      statusHref: '/root/status/111'
+    });
+    const rootItem = document.createElement('li');
+    rootItem.appendChild(root);
+    list.insertBefore(rootItem, list.firstElementChild);
+    window.history.replaceState({}, '', `${window.location.origin}/focused/status/333`);
+    api.fire(focused);
+    await clickCopy(focused.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('Middle User (@middle)\n\nMiddle text');
+    expect(api.copiedText()).not.toContain('Root User');
+    expect(api.copiedText()).not.toContain('/middle/status/222');
+  });
+
+  it('ignores a quote on the reply parent', async () => {
+    const api = await loadShareTweetCopy();
+    const { parent, focused } = buildReplyThread();
+    const quotedParent = buildQuotedTweet({
+      userName: 'Parent Quote User',
+      userHandle: 'parentquote',
+      textHtml: 'Parent quoted text',
+      statusHref: '/parentquote/status/999'
+    });
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.appendChild(quotedParent);
+    parent.querySelector('[class*="@container/post"]').appendChild(frame);
+    window.history.replaceState({}, '', `${window.location.origin}/focused/status/222`);
+    api.fire(focused);
+    await clickCopy(focused.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('Parent User (@parent)\n\nParent text');
+    expect(api.copiedText()).not.toContain('Parent quoted text');
+    expect(api.copiedText()).not.toContain('Parent Quote User');
   });
 
   it('also inserts a button in the status-page flex-col layout', async () => {
@@ -154,7 +239,7 @@ describe('Share Tweet Copy', () => {
     api.fire(article);
     await clickCopy(article.querySelector('.copy-tweet-button'));
     expect(api.copiedText()).toContain('Outer User (@outer)');
-    expect(api.copiedText()).not.toContain('Quoted User');
+    expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
   });
 
   it('copies the default template with username, media count and canonical link', async () => {
