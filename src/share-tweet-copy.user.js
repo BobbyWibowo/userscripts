@@ -562,6 +562,10 @@
       Boolean(element?.querySelector(SELECTORS.PROFILE_LINK)) &&
       Boolean(element.querySelector(SELECTORS.STATUS_LINK));
     const structural = tweetElement.firstElementChild?.firstElementChild?.firstElementChild;
+    const headerRow = structural?.closest('div.flex.min-w-0.items-center.gap-1');
+    if (hasIdentityLinks(headerRow)) {
+      return headerRow;
+    }
     if (hasIdentityLinks(structural)) {
       return structural;
     }
