@@ -33,7 +33,7 @@ let objectURLWrapped = false;
 let mathRandomSpy = null;
 
 const installManagerGlobals = (manager) => {
-  globalThis.GM_info = { script: { version: '0.11.0' } };
+  globalThis.GM_info = { script: { version: '0.12.0' } };
   if (!manager) return;
 
   globalThis.GM_registerMenuCommand = (label, onClick) => {
