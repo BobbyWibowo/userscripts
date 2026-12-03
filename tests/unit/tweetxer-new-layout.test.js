@@ -45,6 +45,24 @@ describe('TweetXer new-layout support', () => {
     tx.stop();
   });
 
+  it('starts quickly on the new layout without a header element', async () => {
+    installNewProfile();
+    setSessionCookie();
+    mockFetch();
+    const tx = await loadTweetXer();
+
+    expect(document.querySelector('header')).toBeNull();
+    tx.start();
+    // The removed 10s header wait and old fixed 1s count wait would blow this
+    // fake-time budget.
+    await pump(() => {
+      const input = document.getElementById('exportUpload_file');
+      return Boolean(input) && !input.disabled;
+    }, 300);
+
+    expect(document.getElementById('exportUpload')).not.toBeNull();
+  });
+
   it('switches back to the Posts tab from the Replies tab', async () => {
     installNewProfile();
     setSessionCookie();

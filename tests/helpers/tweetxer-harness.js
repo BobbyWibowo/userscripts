@@ -200,7 +200,6 @@ export const installFollowing = ({ accounts = [] } = {}) => {
 export const installNewProfile = ({ username = 'testuser', tweetCount = '1,234 posts', tabs = true } = {}) => {
   window.history.replaceState({}, '', `/${username}`);
   document.body.innerHTML = `
-    <header>header</header>
     <main>
       <div class="sticky">
         <div>
