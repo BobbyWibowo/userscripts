@@ -168,6 +168,32 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toContain('Test User (@testuser)');
   });
 
+  it('does not duplicate a button when the current layout has a role=link wrapper', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ textHtml: 'Role-link wrapper' });
+    api.fire(article);
+    const button = article.querySelector('.copy-tweet-button');
+    button.parentElement.setAttribute('role', 'link');
+    api.fire(article);
+    expect(article.querySelectorAll('.copy-tweet-button')).toHaveLength(1);
+  });
+
+  it('does not insert through a nested article from a repost wrapper', async () => {
+    const api = await loadShareTweetCopy();
+    const inner = buildTweet({ textHtml: 'Nested tweet' });
+    const wrapper = document.createElement('article');
+    wrapper.className = 'flex flex-col gap-1';
+    const root = document.querySelector('[data-navigation-stop]');
+    wrapper.appendChild(inner);
+    root.appendChild(wrapper);
+
+    api.fire(wrapper);
+    expect(inner.querySelectorAll('.copy-tweet-button')).toHaveLength(0);
+
+    api.fire(inner);
+    expect(inner.querySelectorAll('.copy-tweet-button')).toHaveLength(1);
+  });
+
   it('inserts the button into the legacy action row and copies legacy text', async () => {
     const api = await loadShareTweetCopy();
     const article = buildLegacyTweet({
