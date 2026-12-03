@@ -341,7 +341,7 @@ export const installNewTimeline = ({
  * New-layout following list: `ul > li` rows with the unfollow control as a
  * `button[aria-haspopup="dialog"]` that opens a confirmation dialog.
  */
-export const installNewFollowing = ({ accounts = [] } = {}) => {
+export const installNewFollowing = ({ accounts = [], mountDelayMs = 0 } = {}) => {
   window.history.replaceState({}, '', '/testuser/following');
 
   const followingLink = document.createElement('a');
@@ -351,6 +351,7 @@ export const installNewFollowing = ({ accounts = [] } = {}) => {
 
   const dialog = document.createElement('div');
   dialog.setAttribute('role', 'dialog');
+  dialog.dataset.opens = '0';
   const heading = document.createElement('h2');
   const cancel = document.createElement('button');
   cancel.setAttribute('data-slot', 'xds-button');
@@ -368,27 +369,34 @@ export const installNewFollowing = ({ accounts = [] } = {}) => {
     currentRow = null;
   });
 
-  for (const account of accounts) {
-    const row = document.createElement('li');
-    const profileLink = document.createElement('a');
-    profileLink.href = `/${account.handle || 'someone'}`;
-    profileLink.textContent = `@${account.handle || 'someone'}`;
-    row.append(profileLink);
+  const mountRows = () => {
+    for (const account of accounts) {
+      const row = document.createElement('li');
+      const profileLink = document.createElement('a');
+      profileLink.href = `/${account.handle || 'someone'}`;
+      profileLink.textContent = `@${account.handle || 'someone'}`;
+      row.append(profileLink);
 
-    if (account.follows !== false) {
-      const button = document.createElement('button');
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-label', `Unfollow @${account.handle || 'someone'}`);
-      button.textContent = 'Following';
-      button.addEventListener('click', () => {
-        currentRow = row;
-        heading.textContent = `Unfollow @${account.handle || 'someone'}?`;
-        if (!dialog.isConnected) document.body.append(dialog);
-      });
-      row.append(button);
+      if (account.follows !== false) {
+        const button = document.createElement('button');
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-label', `Unfollow @${account.handle || 'someone'}`);
+        button.textContent = 'Following';
+        button.addEventListener('click', () => {
+          currentRow = row;
+          heading.textContent = `Unfollow @${account.handle || 'someone'}?`;
+          dialog.dataset.opens = String(Number(dialog.dataset.opens) + 1);
+          if (!dialog.isConnected) document.body.append(dialog);
+        });
+        row.append(button);
+      }
+      list.append(row);
     }
-    list.append(row);
-  }
+    list.dataset.mounted = '1';
+  };
+
+  if (mountDelayMs > 0) setTimeout(mountRows, mountDelayMs);
+  else mountRows();
 
   return { list, dialog };
 };

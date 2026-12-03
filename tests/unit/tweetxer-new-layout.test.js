@@ -142,4 +142,38 @@ describe('TweetXer new-layout support', () => {
     expect(list.querySelector('a').textContent).toBe('@own');
     expect(document.getElementById('slowDelete').disabled).toBe(false);
   });
+
+  it('waits for a slow Following list before unfollowing', async () => {
+    installNewProfile();
+    setSessionCookie();
+    mockFetch();
+    const tx = await loadTweetXer();
+    await startReady(tx);
+
+    const { list, dialog } = installNewFollowing({ accounts: [{ handle: 'alpha' }], mountDelayMs: 3000 });
+
+    document.getElementById('unfollowEveryone').click();
+    await pump(
+      () => list.dataset.mounted === '1' && list.children.length === 0 && !document.getElementById('slowDelete').disabled,
+      20000
+    );
+
+    expect(dialog.dataset.opens).toBe('1');
+  });
+
+  it('reports when the Following page never opens', async () => {
+    installNewProfile();
+    setSessionCookie();
+    mockFetch();
+    const tx = await loadTweetXer();
+    await startReady(tx);
+
+    const { list } = installNewFollowing({ accounts: [{ handle: 'alpha' }] });
+    window.history.replaceState({}, '', '/testuser'); // simulate navigation never happening
+
+    document.getElementById('unfollowEveryone').click();
+    await pump(() => infoText().includes('Could not open the Following list'), 20000);
+
+    expect(list.querySelectorAll('button[aria-haspopup="dialog"]')).toHaveLength(1);
+  });
 });
