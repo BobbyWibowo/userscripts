@@ -75,6 +75,33 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).not.toContain('https://x.com/quoted/status/987654321');
   });
 
+  it('anchors a history-layout quote button to the full header row', async () => {
+    const api = await loadShareTweetCopy();
+    const quote = buildQuotedTweet({ media: true });
+    const content = quote.firstElementChild;
+    const wrapper = content.firstElementChild;
+    const header = wrapper.firstElementChild;
+    const identityGroup = header.querySelector('.x-middot-group');
+    const timestamp = header.querySelector('span.inline-flex');
+    identityGroup.appendChild(timestamp);
+
+    while (wrapper.firstChild) content.appendChild(wrapper.firstChild);
+    wrapper.remove();
+
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.appendChild(quote);
+    const main = buildTweet({ textHtml: 'History quote' });
+    main.querySelector('[class*="@container/post"]').appendChild(frame);
+    api.fire(quote);
+
+    const button = quote.querySelector('.copy-tweet-button');
+    expect(button).not.toBeNull();
+    expect(button.parentElement).toBe(header);
+    expect(button.parentElement).not.toBe(identityGroup);
+    expect(button.style.getPropertyValue('margin-inline-start')).toBe('auto');
+  });
+
   it('keeps the focused status link when the quote card appears first in the DOM', async () => {
     const api = await loadShareTweetCopy();
     const quote = buildQuotedTweet();
