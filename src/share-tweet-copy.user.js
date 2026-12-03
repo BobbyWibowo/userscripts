@@ -488,12 +488,7 @@
       }
       const buttonCount = parent.querySelectorAll('button').length;
       if (buttonCount >= 2) {
-        const rect = parent.getBoundingClientRect();
-        const compact = buttonCount <= 3 &&
-          (rect.width === 0 && rect.height === 0
-            ? true
-            : rect.width <= 220 && rect.height <= 80);
-        if (compact) return { host: parent, before: null };
+        if (buttonCount <= 3) return { host: parent, before: null };
         break;
       }
       wrapper = parent;
