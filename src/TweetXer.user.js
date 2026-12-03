@@ -118,6 +118,8 @@
           --tx-danger-text: #b42318;
           --tx-danger-border: #f5c2c0;
           --tx-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+          /* Left nav + main timeline + right sidebar (measured live at 1280px) */
+          --tx-content-max: 1280px;
         }
         @media (prefers-color-scheme: dark) {
           #${this.dId}, #${this.dId}_progress, #${this.promptId} {
@@ -189,7 +191,7 @@
           display: flex;
           flex-direction: column;
           gap: 10px;
-          max-width: 600px;
+          max-width: var(--tx-content-max);
           margin: 0 auto;
           padding: 12px 16px 14px;
         }
@@ -396,7 +398,7 @@
           top: 0;
           z-index: 99999;
           box-sizing: border-box;
-          padding: 6px max(16px, calc((100% - 600px) / 2)) 8px;
+          padding: 6px max(16px, calc((100% - var(--tx-content-max)) / 2)) 8px;
           background: var(--tx-surface);
           color: var(--tx-text);
           border-bottom: 1px solid var(--tx-border);
