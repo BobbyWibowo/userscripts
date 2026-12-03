@@ -93,7 +93,7 @@ The export is read-only: it does not block, unblock or modify anything. Requests
 
 Copy tweets from X/Twitter in a clean, quote-ready format: author, tweet text, typed media and link summary, and the canonical status link. Replies and quote tweets can include their immediate context.
 
-This fork targets X's current web layout and works on timelines, status pages, replies, quoted posts, and photo overlays. It is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js).
+This fork supports both X's current web layout and the legacy React Native Web layout still served to some accounts. It works on timelines, status pages, replies, quoted posts, and photo overlays. It is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js).
 
 ### What gets copied
 
@@ -141,10 +141,12 @@ Quoted tweet text
 
 The empty sections are omitted automatically.
 
-### Current X UI support
+### X layout support
 
-- Buttons appear on all tweets in timelines, status pages and replies, quoted posts, and photo overlays.
+- Buttons appear on all tweets in timelines, status pages and replies, quoted posts, and photo overlays in both the current and legacy layouts.
 - Dynamic tweets are tracked with Sentinel.js; an initial scan also covers server-rendered logged-out pages and tweets already present at startup.
+- Legacy-layout buttons are inserted when the caret action group renders, and quoted cards get their own buttons.
+- Legacy reply overlays use the immediately preceding dialog article as the parent and read the focal post's media from its background article.
 
 ### Media and link summary
 
@@ -160,7 +162,7 @@ Details:
 - Images, videos, and GIFs come from the tweet's own media only; quoted-tweet media is not added to the quoting tweet.
 - GIFs are detected from their video poster path, not translated UI text.
 - `🔗` counts link-preview cards such as Twitch, YouTube, YouTube Shorts, and external articles. Inline URLs and card thumbnails are not counted.
-- Photo overlays work despite X lazily rendering only nearby slides; totals come from the carousel structure and media types from the background source article.
+- Photo overlays work despite X lazily rendering only nearby slides; totals come from the carousel structure and media types from the background source article. This also applies to legacy reply overlays.
 - The media section is omitted when no supported media or link cards are present.
 
 ### Reply and quote context
@@ -181,7 +183,7 @@ Details:
 
 - Tweet text follows X's twitter-text v3 weights: URLs count as 23, emoji graphemes as 2, keycaps are handled, and trailing URL punctuation is weighted separately. The default budget is 440 weight units and 15 non-empty lines.
 - Cuts prefer line, sentence, and word boundaries. Sentence detection uses `Intl.Segmenter` when available, supports non-Latin terminal punctuation, and falls back to code points.
-- The ellipsis appears only when text was cut or folded. Line breaks and shortened link labels are preserved, and CJK text after URLs is counted correctly.
+- The ellipsis appears only when text was cut or folded. Line breaks and shortened link labels are preserved, and CJK text after URLs is counted correctly. The legacy layout's Show more control is detected even though it sits outside the tweet text element.
 
 ### Copy feedback and appearance
 
@@ -229,7 +231,7 @@ Recent upstream work was used as behavior reference and manually adapted for X's
 
 - Quote and reply context blocks, immediate-parent behavior, and focused-link-only output follow upstream's 0.5.x direction. The parent lookup, quoted-article extraction, and new-UI link scoping are implemented here separately.
 - Typed media reporting (`images`, `videos`, `GIFs`, `links`) was inspired by upstream's 0.5.1 media-by-type change. The new-UI detection, link-card handling, overlay carousel counts, and per-line pluralization are this fork's implementation.
-- Upstream's older X-UI selectors and logged-out button workaround are not used.
+- Legacy-layout support was reimplemented against the old React Native Web DOM. Upstream's older selectors, localized heuristics, and logged-out button workaround are not copied as-is; upstream behavior remains the reference.
 
 Fork-specific work includes the current-UI migration, Sentinel.js integration, quote-post buttons, photo-overlay handling, link-card detection, language-agnostic identity and punctuation handling, typed media summaries, reply/quote context adaptation, configurable limits, canonical links, and the tooltip rework.
 
@@ -237,7 +239,7 @@ Maintained in [BobbyWibowo/userscripts](https://github.com/BobbyWibowo/userscrip
 
 ### Known limitations
 
-- X changes its DOM frequently; selector updates may be required. The script targets the current web UI, not the legacy layout.
+- X changes its DOM frequently and is still rolling out its redesign; selector updates may be required for either layout. Legacy support depends on the old layout's current structural markers, so it may need updates if X changes that UI again.
 - `🔗` counts link-preview cards only; bare URLs are not counted. Reply context stops at the immediate parent, and quoted media and links are omitted.
 - Tooltips and labels are currently English. Configuration uses userscript-manager storage values, with no settings panel.
 
