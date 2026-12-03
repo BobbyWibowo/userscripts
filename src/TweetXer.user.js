@@ -825,13 +825,19 @@
       const onMainTab = () => [undefined, 'all'].includes(currentTab());
       if (wantReplies ? onReplies() : onMainTab()) return true;
 
-      // Old layout: scroll-snap tab links
-      const legacyTabs = Array.from(document.querySelectorAll('[data-testid="ScrollSnap-List"] a'));
+      // Old layout: scroll-snap tab links. Photo carousels also use the
+      // ScrollSnap-List testid, so only accept this profile's own tab hrefs.
+      const profileHref = `/${this.username}`.toLowerCase();
+      const hrefOf = (a) => (a.getAttribute('href') || '').toLowerCase();
+      const legacyTabs = Array.from(document.querySelectorAll('[data-testid="ScrollSnap-List"] a'))
+        .filter((a) => {
+          const href = hrefOf(a);
+          return (href === profileHref || href.startsWith(`${profileHref}/`)) && !href.includes('/status/');
+        });
       if (legacyTabs.length > 0) {
-        const hrefOf = (a) => (a.getAttribute('href') || '').toLowerCase();
         const tab = wantReplies
-          ? (legacyTabs.find((a) => hrefOf(a).endsWith('/with_replies')) || legacyTabs[1])
-          : (legacyTabs.find((a) => hrefOf(a) === `/${this.username}`.toLowerCase()) || legacyTabs[0]);
+          ? legacyTabs.find((a) => hrefOf(a).endsWith('/with_replies'))
+          : legacyTabs.find((a) => hrefOf(a) === profileHref);
         if (!tab) return false;
 
         tab.click();
