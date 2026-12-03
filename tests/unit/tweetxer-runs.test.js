@@ -224,6 +224,34 @@ describe('TweetXer slow delete', () => {
     expect(window.location.pathname).toBe('/testuser');
   });
 
+  it('ignores photo-carousel links that reuse the ScrollSnap-List testid', async () => {
+    installProfile();
+    setSessionCookie();
+    mockFetch();
+    const tx = await loadTweetXer();
+    await startReady(tx);
+
+    window.history.replaceState({}, '', '/testuser/with_replies');
+    document.getElementById('slowDeleteReplies').checked = false;
+
+    const carousel = document.createElement('div');
+    carousel.setAttribute('data-testid', 'ScrollSnap-List');
+    carousel.innerHTML = '<a id="photoTab" href="/testuser/status/9/photo/1"></a>';
+    document.body.prepend(carousel);
+    let photoClicked = false;
+    document.getElementById('photoTab').addEventListener('click', event => {
+      event.preventDefault();
+      photoClicked = true;
+    });
+    // Remove the real Posts tab so the old index fallback would hit the photo link
+    document.querySelector('[data-testid="ScrollSnap-List"] a[href="/testuser"]').remove();
+
+    document.getElementById('slowDelete').click();
+    await pump(() => infoText().includes('Could not find the profile tabs'), 20000);
+
+    expect(photoClicked).toBe(false);
+  });
+
   it('reports missing profile tabs without crashing', async () => {
     installProfile({ tabs: false });
     setSessionCookie();
