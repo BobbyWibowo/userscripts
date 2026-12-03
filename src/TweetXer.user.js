@@ -113,7 +113,6 @@
           --tx-secondary: #536471;
           --tx-border: #cfd9de;
           --tx-accent: #1d9bf0;
-          --tx-on-accent: #ffffff;
           --tx-track: #e1e8ed;
           --tx-danger-bg: #fdecec;
           --tx-danger-text: #b42318;
@@ -176,7 +175,7 @@
           font-family: var(--tx-font);
           font-size: 14px;
           line-height: 1.4;
-          text-align: left;
+          text-align: start;
         }
         #${this.dId} * { box-sizing: border-box; }
         #${this.dId} h2, #${this.dId} h3, #${this.dId} p, #${this.dId} ul, #${this.dId} li,
@@ -249,7 +248,7 @@
           color: var(--tx-secondary);
         }
         #${this.dId} .tx-list {
-          padding-left: 18px;
+          padding-inline-start: 18px;
           list-style: disc outside;
         }
         #${this.dId} .tx-list li { margin: 2px 0; }
@@ -300,7 +299,7 @@
           font-size: 14px;
           font-weight: 700;
           line-height: inherit;
-          text-align: left;
+          text-align: start;
           cursor: pointer;
         }
         #${this.dId} .tx-link:hover { text-decoration: underline; }
@@ -397,7 +396,7 @@
           top: 0;
           z-index: 99999;
           box-sizing: border-box;
-          padding: 6px 16px 8px;
+          padding: 6px max(16px, calc((100% - 600px) / 2)) 8px;
           background: var(--tx-surface);
           color: var(--tx-text);
           border-bottom: 1px solid var(--tx-border);
@@ -445,7 +444,7 @@
           font-family: var(--tx-font);
           font-size: 13px;
           line-height: 1.45;
-          text-align: left;
+          text-align: start;
         }
         #${this.promptId} button {
           position: absolute;
@@ -472,7 +471,7 @@
         #${this.promptId} button:hover { background: var(--tx-hover); color: var(--tx-text); }
         #${this.promptId} button:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 2px; }
       `;
-      document.head.appendChild(style);
+      (document.head || document.documentElement).appendChild(style);
     },
 
     // Shows (or updates) the small info box. It doesn't remember being dismissed.
@@ -1152,6 +1151,8 @@
       progressbar.id = 'progressbar';
       progressbar.value = this.dCount;
       progressbar.max = this.total;
+      // The adjacent status text carries the progress for assistive tech
+      progressbar.setAttribute('aria-hidden', 'true');
 
       // Status text mirrored from the banner, so it stays visible while pinned
       const info = document.createElement('span');
