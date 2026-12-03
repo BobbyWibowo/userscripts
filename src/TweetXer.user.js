@@ -1733,6 +1733,19 @@
 
       // Reads the count from whichever layout is served
       const readTweetCount = () => {
+        // Old layout: prefer the exact "N posts" leaf inside the profile header.
+        // The container also holds the display name ("Bobby2" + "375 posts" reads
+        // as "Bobby2375 posts"), so a name ending in digits must not be glued on.
+        const legacyHeader = document.querySelector('[data-testid="primaryColumn"]>div>div>div');
+        const legacyLeaf = legacyHeader
+          ? Array.from(legacyHeader.querySelectorAll('div'))
+            .find((element) => element.children.length === 0 &&
+              !element.closest('a') &&
+              /^\s*[\d.,]+\s*[KMB]?\s+\S+\s*$/i.test(element.textContent || ''))
+          : null;
+        const legacyLeafCount = legacyLeaf ? parseTweetCount(legacyLeaf.textContent) : null;
+        if (legacyLeafCount) return { count: legacyLeafCount, source: 'primaryColumn' };
+
         const primary = extractTweetCount('[data-testid="primaryColumn"]>div>div>div');
         if (primary) return { count: primary, source: 'primaryColumn' };
 
@@ -1746,8 +1759,8 @@
           .find((element) => element.children.length === 0 &&
             !element.closest('a') &&
             /^\s*[\d.,]+\s*[KMB]?\s+\S+\s*$/i.test(element.textContent || ''));
-        const header = leaf ? parseTweetCount(leaf.textContent) : null;
-        return header ? { count: header, source: 'profileHeader' } : null;
+        const headerCount = leaf ? parseTweetCount(leaf.textContent) : null;
+        return headerCount ? { count: headerCount, source: 'profileHeader' } : null;
       };
 
       // Read the count as soon as it renders instead of always sleeping a fixed
