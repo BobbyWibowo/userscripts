@@ -178,6 +178,20 @@ describe('Share Tweet Copy', () => {
     expect(article.querySelectorAll('.copy-tweet-button')).toHaveLength(1);
   });
 
+  it('reinserts after a button is removed or the status changes', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({ statusHref: '/testuser/status/111' });
+    api.fire(article);
+    const firstButton = article.querySelector('.copy-tweet-button');
+    firstButton.remove();
+    api.fire(article);
+    expect(article.querySelectorAll('.copy-tweet-button')).toHaveLength(1);
+
+    article.querySelector('a[href*="/status/"]').setAttribute('href', '/testuser/status/222');
+    api.fire(article);
+    expect(article.querySelectorAll('.copy-tweet-button')).toHaveLength(1);
+  });
+
   it('does not insert through a nested article from a repost wrapper', async () => {
     const api = await loadShareTweetCopy();
     const inner = buildTweet({ textHtml: 'Nested tweet' });
