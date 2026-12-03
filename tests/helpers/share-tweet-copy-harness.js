@@ -236,6 +236,118 @@ export const buildQuotedTweet = ({
 };
 
 /**
+ * Builds the legacy React Native Web quote card. It is a role=link container
+ * rather than an article, and carries its own User-Name and tweetText.
+ * @param {Object} options
+ * @returns {Element}
+ */
+export const buildLegacyQuotedCard = ({
+  userName = 'Quoted User',
+  userHandle = 'quoted',
+  textHtml = 'Quoted text',
+  statusHref = '/quoted/status/987654321',
+  media = false
+} = {}) => {
+  const container = document.createElement('div');
+  container.setAttribute('role', 'link');
+  const profileHref = `/${userHandle}`;
+  const mediaMarkup = media === 'image'
+    ? `<div data-testid="tweetPhoto"><a href="${statusHref}/photo/1"><img src="https://pbs.twimg.com/media/QUOTED1?format=jpg" alt=""></a></div>`
+    : media === 'video'
+      ? '<div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/amplify_video_thumb/QUOTED_VIDEO?format=jpg" alt=""><button data-testid="playButton">Play</button></div>'
+      : '';
+  container.innerHTML = `
+    <div class="r-1udh08x">
+      <div class="r-1iusvr4">
+        <a href="${statusHref}"><div class="r-1p0dtai"><img src="https://pbs.twimg.com/profile_images/quoted.jpg" alt=""></div></a>
+        <div data-testid="User-Name">
+          <a href="${profileHref}"><span>${userName}</span></a>
+          <a href="${profileHref}">@${userHandle}</a>
+        </div>
+        <div data-testid="tweetText"><span>${textHtml}</span></div>
+        ${mediaMarkup}
+      </div>
+    </div>
+  `;
+  return container;
+};
+
+/**
+ * Builds a legacy React Native Web tweet article and appends it to the fixture
+ * root, or into the provided container.
+ * @param {Object} options
+ * @returns {Element}
+ */
+export const buildLegacyTweet = ({
+  textHtml = 'Legacy text',
+  statusHref = '/legacy/status/555',
+  userName = 'Legacy User',
+  userHandle = 'legacy',
+  media = false,
+  mediaCount = 1,
+  quote = null,
+  grok = true,
+  showMore = false,
+  container = null
+} = {}) => {
+  const article = document.createElement('article');
+  article.setAttribute('data-testid', 'tweet');
+  article.setAttribute('role', 'article');
+  const profileHref = `/${userHandle}`;
+  const mediaItem = index => media === 'image'
+    ? `<div data-testid="tweetPhoto"><a href="${statusHref}/photo/${index + 1}"><img src="https://pbs.twimg.com/media/LEGACY${index + 1}?format=jpg" alt=""></a></div>`
+    : media === 'video'
+      ? `<div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/amplify_video_thumb/LEGACY_VIDEO${index + 1}?format=jpg" alt=""><button data-testid="playButton">Play</button></div>`
+      : media === 'gif'
+        ? `<div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/tweet_video_thumb/LEGACY_GIF${index + 1}?format=jpg" alt=""></div>`
+        : '';
+  const mediaMarkup = media === 'link'
+    ? '<div data-testid="card.wrapper"><a href="https://example.com/legacy-link"><img src="https://pbs.twimg.com/card_img/LEGACY_CARD?format=jpg" alt=""><span>Legacy link</span></a></div>'
+    : Array.from({ length: media ? mediaCount : 0 }, (_, index) => mediaItem(index)).join('');
+  article.innerHTML = `
+    <div class="r-1iusvr4">
+      <a href="${profileHref}"><div class="r-1p0dtai"><img src="https://pbs.twimg.com/profile_images/legacy.jpg" alt=""></div></a>
+      <div class="r-1wbh5a2">
+        <div data-testid="User-Name">
+          <a href="${profileHref}"><span>${userName}</span></a>
+          <a href="${profileHref}">@${userHandle}</a>
+        </div>
+        <a href="${statusHref}"><time datetime="2026-01-01T00:00:00Z">1h</time></a>
+      </div>
+    </div>
+    <div data-testid="tweetText"><span>${textHtml}</span></div>
+    ${showMore ? '<button type="button" data-testid="tweet-text-show-more-link">Show more</button>' : ''}
+    ${mediaMarkup}
+    ${quote ?? ''}
+    <div class="r-1kkk96v">
+      ${grok ? '<button aria-label="Grok actions">Grok</button>' : ''}
+      <button data-testid="caret">More</button>
+    </div>
+  `;
+  (container ?? document.querySelector('[data-navigation-stop]')).appendChild(article);
+  return article;
+};
+
+/**
+ * Builds a legacy reply thread. No ul/ol is required on the legacy status page.
+ * @param {Object} options
+ * @returns {{parent: Element, focused: Element}}
+ */
+export const buildLegacyReplyThread = ({ parentText = 'Legacy parent', focusedText = 'Legacy reply' } = {}) => {
+  const parent = buildLegacyTweet({
+    textHtml: parentText,
+    statusHref: '/legacy-parent/status/100',
+    userHandle: 'legacy-parent'
+  });
+  const focused = buildLegacyTweet({
+    textHtml: focusedText,
+    statusHref: '/legacy-focused/status/200',
+    userHandle: 'legacy-focused'
+  });
+  return { parent, focused };
+};
+
+/**
  * Builds a reply conversation list with a parent article followed by the focused
  * reply. The caller can prepend older ancestors to the returned list.
  * @param {Object} options
@@ -276,10 +388,11 @@ export const buildReplyThread = ({ parentOptions = {}, focusedOptions = {} } = {
  * @param {Object} options
  * @param {string} options.galleryHtml - Gallery media markup.
  * @param {Element} options.article - Focal article.
+ * @param {Element} [options.parent] - Optional parent article before the focal article.
  * @param {Element} [options.reply] - Optional reply article in the sidebar.
  * @returns {{dialog: Element, gallery: Element, sidebar: Element}}
  */
-export const buildPhotoOverlay = ({ galleryHtml = '', article, reply = null }) => {
+export const buildPhotoOverlay = ({ galleryHtml = '', article, parent = null, reply = null }) => {
   const dialog = document.createElement('div');
   dialog.setAttribute('role', 'dialog');
   const content = document.createElement('div');
@@ -289,6 +402,7 @@ export const buildPhotoOverlay = ({ galleryHtml = '', article, reply = null }) =
   gallery.innerHTML = galleryHtml;
   const sidebar = document.createElement('div');
   sidebar.className = 'shrink-0 overflow-hidden w-[350px]';
+  if (parent) sidebar.appendChild(parent);
   sidebar.appendChild(article);
   if (reply) sidebar.appendChild(reply);
   content.append(gallery, sidebar);

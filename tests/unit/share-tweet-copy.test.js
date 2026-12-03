@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buildLegacyQuotedCard,
+  buildLegacyReplyThread,
+  buildLegacyTweet,
   buildPhotoOverlay,
   buildQuotedTweet,
   buildReplyThread,
@@ -28,7 +31,8 @@ describe('Share Tweet Copy', () => {
   it('watches timeline articles with Sentinel and inserts one button per tweet', async () => {
     const api = await loadShareTweetCopy();
     expect(api.selectors()).toEqual([
-      'div[data-navigation-stop] article, div[data-slot="embedded-tweet-frame"] article'
+      'div[data-navigation-stop] article, div[data-slot="embedded-tweet-frame"] article, article[data-testid="tweet"], article[role="article"]',
+      'button[data-testid="caret"]'
     ]);
 
     const article = buildTweet();
@@ -162,6 +166,184 @@ describe('Share Tweet Copy', () => {
     expect(button.parentElement.className).toContain('-me-0.5');
     await clickCopy(button);
     expect(api.copiedText()).toContain('Test User (@testuser)');
+  });
+
+  it('inserts the button into the legacy action row and copies legacy text', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildLegacyTweet({
+      textHtml: 'Legacy body',
+      userName: 'Legacy Name',
+      userHandle: 'legacy_name',
+      statusHref: '/legacy_name/status/777'
+    });
+    api.fire(article);
+    api.fire(article);
+
+    const button = article.querySelector('.copy-tweet-button');
+    expect(button).not.toBeNull();
+    expect(button.parentElement.querySelector('[data-testid="caret"]')).not.toBeNull();
+    await clickCopy(button);
+    expect(api.copiedText()).toContain('Legacy Name (@legacy_name)');
+    expect(api.copiedText()).toContain('Legacy body');
+    expect(api.copiedText()).toContain('https://x.com/legacy_name/status/777');
+  });
+
+  it('detects the legacy Show more control outside tweetText', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildLegacyTweet({ textHtml: 'Folded legacy body', showMore: true });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('Folded legacy body…');
+  });
+
+  it('inserts into the legacy action group without generated class names', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildLegacyTweet({ grok: false });
+    const oldGroup = article.querySelector('.r-1kkk96v');
+    const wrapper = document.createElement('div');
+    wrapper.className = 'legacy-action-wrapper';
+    const group = document.createElement('div');
+    group.className = 'legacy-action-group';
+    while (oldGroup.firstChild) group.appendChild(oldGroup.firstChild);
+    wrapper.appendChild(group);
+    oldGroup.replaceWith(wrapper);
+
+    const caret = group.querySelector('[data-testid="caret"]');
+    caret.remove();
+    api.fire(article);
+    expect(article.querySelector('.copy-tweet-button')).toBeNull();
+
+    group.appendChild(caret);
+    api.fire(caret);
+
+    const button = group.querySelector('.copy-tweet-button');
+    expect(button).not.toBeNull();
+    expect(button.parentElement).toBe(group);
+    expect(button.nextElementSibling).toBe(caret);
+  });
+
+  it.each([
+    ['image', 3, '📷 3 images'],
+    ['video', 1, '🎬 1 video'],
+    ['gif', 1, '🎞️ 1 GIF'],
+    ['link', 1, '🔗 1 link']
+  ])('classifies legacy %s media', async (media, mediaCount, expected) => {
+    const api = await loadShareTweetCopy();
+    const article = buildLegacyTweet({ media, mediaCount });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain(expected);
+  });
+
+  it('isolates legacy quoted content from the main tweet', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildLegacyTweet({
+      textHtml: 'Legacy main text',
+      media: 'image'
+    });
+    const quote = buildLegacyQuotedCard({
+      textHtml: 'Legacy quoted text',
+      media: 'image'
+    });
+    article.appendChild(quote);
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+
+    expect(api.copiedText()).toContain('Legacy User (@legacy)\n\nLegacy main text');
+    expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
+    expect(api.copiedText()).toContain('Legacy quoted text');
+    expect(api.copiedText()).toContain('📷 1 image');
+    expect(api.copiedText()).not.toContain('https://x.com/quoted/status/987654321');
+  });
+
+  it('does not use legacy quoted text as a quote-only tweet body', async () => {
+    const api = await loadShareTweetCopy();
+    const main = buildLegacyTweet({ textHtml: 'placeholder' });
+    main.querySelector('[data-testid="tweetText"]').remove();
+    const quote = buildLegacyQuotedCard({ textHtml: 'Only quoted text' });
+    main.appendChild(quote);
+    api.fire(main);
+    await clickCopy(main.querySelector('.copy-tweet-button'));
+
+    expect(api.copiedText().match(/Only quoted text/g)).toHaveLength(1);
+    expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
+  });
+
+  it('does not use a quote-only parent’s quoted text as its reply text', async () => {
+    const api = await loadShareTweetCopy();
+    const { parent, focused } = buildLegacyReplyThread();
+    parent.querySelector('[data-testid="tweetText"]').remove();
+    parent.appendChild(buildLegacyQuotedCard({ textHtml: 'Parent quoted text' }));
+    window.history.replaceState({}, '', `${window.location.origin}/legacy-focused/status/200`);
+    api.fire(focused);
+    await clickCopy(focused.querySelector('.copy-tweet-button'));
+
+    expect(api.copiedText()).not.toContain('Parent quoted text');
+    expect(api.copiedText()).toContain('Legacy User (@legacy-parent)');
+    expect(api.copiedText()).toContain('↩️ Legacy User (@legacy-focused)');
+  });
+
+  it('supports legacy quote cards with no profile anchors and their own button', async () => {
+    const api = await loadShareTweetCopy();
+    const main = buildLegacyTweet({ textHtml: 'Legacy main with quote' });
+    const quote = buildLegacyQuotedCard({
+      textHtml: 'Anchorless quoted text',
+      media: 'image'
+    });
+    quote.querySelectorAll('[data-testid="User-Name"] a').forEach(anchor => {
+      anchor.replaceWith(...anchor.childNodes);
+    });
+    quote.querySelector('[data-testid="User-Name"]').textContent = 'Quoted User@quoted·4h';
+    main.appendChild(quote);
+    api.fire(main);
+
+    const mainButton = main.querySelector('.copy-tweet-button');
+    const quoteButton = quote.querySelector('.copy-tweet-button');
+    expect(mainButton).not.toBeNull();
+    expect(quoteButton).not.toBeNull();
+    expect(quoteButton.style.getPropertyValue('margin-inline-start')).toBe('auto');
+
+    await clickCopy(mainButton);
+    expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
+    expect(api.copiedText()).toContain('Anchorless quoted text');
+
+    await clickCopy(quoteButton);
+    expect(api.copiedText()).toContain('Quoted User (@quoted)');
+    expect(api.copiedText()).toContain('Anchorless quoted text');
+    expect(api.copiedText()).toContain('https://x.com/quoted/status/987654321');
+    expect(api.copiedText()).not.toContain('Legacy main with quote');
+  });
+
+  it('uses the legacy background article for overlay media counts', async () => {
+    const api = await loadShareTweetCopy();
+    buildLegacyTweet({
+      statusHref: '/legacy/status/555',
+      media: 'image',
+      mediaCount: 3
+    });
+    const focal = buildLegacyTweet({
+      statusHref: '/legacy/status/555',
+      media: false
+    });
+    buildPhotoOverlay({ article: focal });
+    api.fire(focal);
+    await clickCopy(focal.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('📷 3 images');
+  });
+
+  it('finds the legacy reply parent without a conversation list', async () => {
+    const api = await loadShareTweetCopy();
+    const { focused } = buildLegacyReplyThread();
+    window.history.replaceState({}, '', `${window.location.origin}/legacy-focused/status/200`);
+    api.fire(focused);
+    await clickCopy(focused.querySelector('.copy-tweet-button'));
+
+    expect(api.copiedText()).toContain(
+      'Legacy User (@legacy-parent)\n\nLegacy parent\n\n↩️ Legacy User (@legacy-focused)'
+    );
+    expect(api.copiedText()).toContain('Legacy reply');
+    expect(api.copiedText()).not.toContain('/legacy-parent/status/100');
+    expect(api.copiedText()).toContain('https://x.com/legacy-focused/status/200');
   });
 
   it('selects the author by text shape and skips the avatar anchor', async () => {
@@ -353,6 +535,45 @@ describe('Share Tweet Copy', () => {
     api.fire(reply);
     await clickCopy(reply.querySelector('.copy-tweet-button'));
     expect(api.copiedText()).toContain('📷 1 image');
+  });
+
+  it('reads the reply parent and media from a legacy reply overlay', async () => {
+    const api = await loadShareTweetCopy();
+    const background = buildLegacyTweet({
+      userName: 'Focal User',
+      userHandle: 'focal',
+      statusHref: '/focal/status/222',
+      media: 'image'
+    });
+    const parent = buildLegacyTweet({
+      userName: 'Parent User',
+      userHandle: 'parent',
+      statusHref: '/parent/status/111',
+      textHtml: 'Parent birthday',
+      media: 'image'
+    });
+    const focal = buildLegacyTweet({
+      userName: 'Focal User',
+      userHandle: 'focal',
+      statusHref: '/focal/status/222',
+      textHtml: 'Focal reply'
+    });
+    const overlay = buildPhotoOverlay({ article: focal, parent });
+    const dialogArticles = [...overlay.dialog.querySelectorAll('article')];
+    expect(dialogArticles[0]).toBe(parent);
+    expect(dialogArticles[1]).toBe(focal);
+    window.history.replaceState({}, '', `${window.location.origin}/focal/status/222/photo/1`);
+    api.fire(focal);
+    const button = focal.querySelector('.copy-tweet-button');
+    expect(button.parentElement.querySelector('[data-testid="caret"]')).not.toBeNull();
+    await clickCopy(button);
+
+    expect(api.copiedText()).toContain('Parent User (@parent)');
+    expect(api.copiedText()).toContain('Parent birthday');
+    expect(api.copiedText()).toContain('↩️ Focal User (@focal)');
+    expect(api.copiedText()).toContain('📷 1 image');
+    expect(api.copiedText()).not.toContain('📷 2 images');
+    expect(background.isConnected).toBe(true);
   });
 
   it('formats each media type with pluralization on its own line', async () => {
