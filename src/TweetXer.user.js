@@ -538,8 +538,8 @@
         this.showPrompt('Starting TweetXer...');
 
         // Only continue on your own profile. A cold profile load can take a few
-        // seconds, so give the header a couple of chances before giving up.
-        await waitForElemToExist('header').catch(() => null);
+        // seconds, so give the edit-profile button a couple of chances before
+        // giving up. (The new layout has no <header>, so do not wait on one.)
         let ownProfile = null;
         for (let attempt = 0; attempt < 2 && !ownProfile; attempt++) {
           if (attempt > 0) this.showPrompt('Still waiting for your profile to load...');
@@ -1710,8 +1710,6 @@
     },
 
     async getTweetCount () {
-      await TweetsXer.sleep(1000);
-
       function parseTweetCount (text) {
         // End-anchored so digits in the name or handle can't be mistaken for the
         // count. Only English-style compact suffixes (K/M/B) are understood;
@@ -1733,34 +1731,48 @@
         return element ? parseTweetCount(element.textContent) : null;
       }
 
-      let countSource = 'primaryColumn';
+      // Reads the count from whichever layout is served
+      const readTweetCount = () => {
+        const primary = extractTweetCount('[data-testid="primaryColumn"]>div>div>div');
+        if (primary) return { count: primary, source: 'primaryColumn' };
+
+        const topNav = extractTweetCount('[data-testid="TopNavBar"]>div>div');
+        if (topNav) return { count: topNav, source: 'TopNavBar' };
+
+        // New layout: the count is a bare leaf node ("1,234 posts") next to the
+        // display name in the profile header. Follower/following counts are
+        // links there, so ignore anything inside an anchor.
+        const leaf = Array.from(document.querySelectorAll('main div, main span'))
+          .find((element) => element.children.length === 0 &&
+            !element.closest('a') &&
+            /^\s*[\d.,]+\s*[KMB]?\s+\S+\s*$/i.test(element.textContent || ''));
+        const header = leaf ? parseTweetCount(leaf.textContent) : null;
+        return header ? { count: header, source: 'profileHeader' } : null;
+      };
+
+      // Read the count as soon as it renders instead of always sleeping a fixed
+      // second. A zero is remembered but not trusted, since the header can show
+      // "0 posts" briefly before the real value arrives.
+      let found = null;
       try {
-        TweetsXer.TweetCount = extractTweetCount('[data-testid="primaryColumn"]>div>div>div');
-
-        if (!TweetsXer.TweetCount) {
-          countSource = 'TopNavBar';
-          TweetsXer.TweetCount = extractTweetCount('[data-testid="TopNavBar"]>div>div');
-        }
-
-        if (!TweetsXer.TweetCount) {
-          // New layout: the count is a bare leaf node ("1,234 posts") next to the
-          // display name in the profile header. Follower/following counts are
-          // links there, so ignore anything inside an anchor.
-          countSource = 'profileHeader';
-          const leaf = Array.from(document.querySelectorAll('main div, main span'))
-            .find((element) => element.children.length === 0 &&
-              !element.closest('a') &&
-              /^\s*[\d.,]+\s*[KMB]?\s+\S+\s*$/i.test(element.textContent || ''));
-          TweetsXer.TweetCount = leaf ? parseTweetCount(leaf.textContent) : null;
-        }
-
-        if (!TweetsXer.TweetCount) {
-          countSource = 'fallback';
-          console.log("Wasn't able to find Tweet count on profile. Setting it to 1 million.");
-          TweetsXer.TweetCount = 1000000;
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const candidate = readTweetCount();
+          if (candidate && candidate.count > 0) {
+            found = candidate;
+            break;
+          }
+          if (candidate) found = candidate;
+          if (attempt < 19) await TweetsXer.sleep(100);
         }
       } catch (error) {
-        countSource = 'fallback';
+        found = null;
+      }
+      if (found && found.count <= 0) found = null;
+
+      const countSource = found ? found.source : 'fallback';
+      if (found) {
+        TweetsXer.TweetCount = found.count;
+      } else {
         console.log("Wasn't able to find Tweet count on profile. Setting it to 1 million.");
         TweetsXer.TweetCount = 1000000; // prevents skipping everything when the count couldn't be read
       }
