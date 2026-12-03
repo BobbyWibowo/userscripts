@@ -467,6 +467,27 @@
   }
 
   /**
+   * Returns the tracked button for an element after checking that it is still
+   * attached and still belongs to the same status.
+   * @param {Element} tweetElement - Tweet article or legacy quote card.
+   * @returns {{button: Element, key: string}|null} Valid state, or null.
+   */
+  function getCopyButtonState (tweetElement) {
+    const state = copyButtonState.get(tweetElement);
+    if (!state) return null;
+    if (!state.button?.isConnected || !tweetElement.contains(state.button)) {
+      copyButtonState.delete(tweetElement);
+      return null;
+    }
+    if (state.key !== findLink({ tweetElement })) {
+      state.button.remove();
+      copyButtonState.delete(tweetElement);
+      return null;
+    }
+    return state;
+  }
+
+  /**
    * Finds where to insert the legacy copy button without waiting for Grok.
    * When the action group is complete, the button is prepended to that group.
    * While the group is still only the caret, insert just before the caret's
@@ -557,7 +578,10 @@
    * @param {Element} param.tweetElement - The tweet element.
    */
   function addCopyButtonToTweet ({ tweetElement }) {
-    if (hasOwnCopyButton(tweetElement)) {
+    if (getCopyButtonState(tweetElement)) {
+      return;
+    }
+    if (!copyButtonState.has(tweetElement) && hasOwnCopyButton(tweetElement)) {
       return;
     }
 
@@ -630,6 +654,10 @@
 
     copyButton.addEventListener('click', e => handleTweetCopyClick({ e, tweetElement }));
     copyButton.addEventListener('mouseenter', () => positionTooltip(copyButton));
+    copyButtonState.set(tweetElement, {
+      button: copyButton,
+      key: findLink({ tweetElement })
+    });
 
     const legacyQuote = !quoteContainer && isLegacyLayout(tweetElement)
       ? findQuoteContext(tweetElement)
@@ -674,6 +702,7 @@
   }
 
   const userDetails = new WeakMap();
+  const copyButtonState = new WeakMap();
 
   /**
    * Builds the visible text of an anchor, expanding emoji image `alt` text.
