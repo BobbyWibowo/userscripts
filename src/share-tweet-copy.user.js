@@ -962,11 +962,13 @@
     });
     // X shortens long link text
     clone.querySelectorAll('a[target="_blank"]').forEach(a => {
-      const linkText = a.title || a.textContent;
+      const linkText = (a.title || a.textContent).replace(/\s*…$/u, '');
       const textNode = document.createTextNode(linkText);
       a.parentNode.replaceChild(textNode, a);
     });
-    const foldedElement = clone.querySelector('button[type="button"]');
+    const foldedElement = isLegacyLayout(tweetElement)
+      ? null
+      : clone.querySelector('button[type="button"]');
     const legacyShowMore = [...tweetElement.querySelectorAll(SELECTORS.LEGACY_SHOW_MORE)]
       .find(element => !quoteContext?.contains(element));
     const folded = Boolean(foldedElement || legacyShowMore);
