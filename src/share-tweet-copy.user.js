@@ -73,7 +73,9 @@
     // Tweet articles watched by Sentinel; only these receive a copy button.
     TWEET: normalizeSelector(/*css*/`
       div[data-navigation-stop] article,
-      div[data-slot="embedded-tweet-frame"] article
+      div[data-slot="embedded-tweet-frame"] article,
+      article[data-testid="tweet"],
+      article[role="article"]
     `),
 
     // Insertion points in X's two post layouts (timeline and detail).
@@ -85,13 +87,15 @@
     // Author links; DOM order is drift-prone, so identity is selected by text
     // shape (raw @handle vs display name) and matching profile href.
     USER_LINKS: normalizeSelector(/*css*/`
-      .\\@container\\/post a[href^="/"]
+      .\\@container\\/post a[href^="/"],
+      [data-testid="User-Name"] a[href^="/"]
     `),
 
     // Tweet body text in both post layouts.
     TWEET_TEXT: normalizeSelector(/*css*/`
       .\\@container\\/post:not(.flex-col) ~ div.text-primary,
-      .\\@container\\/post > div:first-child > :nth-child(1 of div.text-primary)
+      .\\@container\\/post > div:first-child > :nth-child(1 of div.text-primary),
+      [data-testid="tweetText"]
     `),
 
     // Quoted/embedded tweets and link-preview cards.
@@ -105,7 +109,26 @@
       [data-testid="card.wrapper"],
       a[class*="border-normal"][class*="bg-secondary"][class*="overflow-hidden"],
       button[class*="border-normal"][class*="bg-secondary"][class*="overflow-hidden"]
-    `)
+    `),
+
+    // Shared structural selectors for the current and legacy layouts.
+    ARTICLE: 'article, [role="article"]',
+    CONVERSATION_LIST: 'ul, ol',
+    DIALOG: '[role="dialog"]',
+    STATUS_LINK: 'a[href*="/status/"]',
+    PROFILE_LINK: 'a[href^="/"]',
+    PHOTO_LINK: 'a[href*="/photo/"]',
+    QUOTE_TEXT_FALLBACK: 'div.whitespace-pre-wrap',
+
+    // Legacy X layout markers.
+    LEGACY_TWEET: 'article[data-testid="tweet"]',
+    LEGACY_USER_NAME: '[data-testid="User-Name"]',
+    LEGACY_AVATAR: '[data-testid^="UserAvatar-Container-"]',
+    LEGACY_QUOTE_CONTAINER: 'div[role="link"]',
+    LEGACY_MEDIA_PHOTO: '[data-testid="tweetPhoto"]',
+    LEGACY_PLAY_BUTTON: '[data-testid="playButton"]',
+    LEGACY_MORE_BUTTON: 'button[data-testid="caret"]',
+    LEGACY_SHOW_MORE: '[data-testid="tweet-text-show-more-link"]'
   };
 
   /**
@@ -371,18 +394,147 @@
   }
 
   /**
+   * Finds the nested quote context inside a tweet.
+   * New UI uses an embedded frame; legacy UI uses a role=link card with a
+   * second User-Name and tweetText.
+   * @param {Element} tweetElement - Tweet or quoted card element.
+   * @returns {Element|null} Quote context container.
+   */
+  function findQuoteContext (tweetElement) {
+    const frame = tweetElement.querySelector(SELECTORS.EMBEDDED_FRAME);
+    if (frame) return frame;
+    const userNames = tweetElement.querySelectorAll(SELECTORS.LEGACY_USER_NAME);
+    if (userNames.length < 2) return null;
+    const container = userNames[1].closest(SELECTORS.LEGACY_QUOTE_CONTAINER);
+    return container && container !== tweetElement ? container : null;
+  }
+
+  /**
+   * Checks whether an element belongs to the legacy X layout.
+   * @param {Element} element - Tweet-like element.
+   * @returns {boolean} Whether legacy markers are present.
+   */
+  function isLegacyLayout (element) {
+    return Boolean(element.querySelector(SELECTORS.LEGACY_USER_NAME));
+  }
+
+  /**
+   * Extracts author name and handle from legacy User-Name text and avatar ids.
+   * Legacy quote cards are role=link containers with no profile anchors.
+   * @param {Element} element - Legacy tweet or quote card.
+   * @returns {{username: string, userId: string}} Parsed author details.
+   */
+  function findLegacyUserDetails (element) {
+    const userName = element.querySelector(SELECTORS.LEGACY_USER_NAME);
+    const text = (userName?.textContent || '').trim();
+    const avatar = element.querySelector(SELECTORS.LEGACY_AVATAR);
+    const avatarHandle = avatar
+      ?.getAttribute('data-testid')
+      ?.replace(/^UserAvatar-Container-/, '') ?? '';
+    const atMatch = text.match(/@([A-Za-z0-9_]+)/);
+    const handle = avatarHandle || atMatch?.[1] || '';
+    const handleIndex = handle ? text.indexOf(`@${handle}`) : -1;
+    const name = (handleIndex >= 0 ? text.slice(0, handleIndex) : text)
+      .replace(/\s*·\s*$/, '')
+      .trim();
+    return {
+      username: name,
+      userId: handle ? `@${handle}` : ''
+    };
+  }
+
+  /**
+   * Checks whether a tweet or legacy quote card already has its own button.
+   * @param {Element} tweetElement - Tweet article or legacy quote card.
+   * @returns {boolean} Whether the element already owns a copy button.
+   */
+  function hasOwnCopyButton (tweetElement) {
+    return [...tweetElement.querySelectorAll('.copy-tweet-button')].some(button => {
+      if (button.closest(SELECTORS.LEGACY_QUOTE_CONTAINER) === tweetElement) return true;
+      return button.closest('article') === tweetElement &&
+        !button.closest(SELECTORS.LEGACY_QUOTE_CONTAINER);
+    });
+  }
+
+  /**
+   * Finds where to insert the legacy copy button without waiting for Grok.
+   * When the action group is complete, the button is prepended to that group.
+   * While the group is still only the caret, insert just before the caret's
+   * outer wrapper so it remains to the left once Grok renders.
+   * @param {Element} tweetElement - Legacy tweet article.
+   * @returns {{host: Element, before: Element|null}|null} Insertion target.
+   */
+  function findLegacyButtonPlacement (tweetElement) {
+    const more = tweetElement.querySelector(SELECTORS.LEGACY_MORE_BUTTON);
+    if (!more) return null;
+    let wrapper = more;
+    while (wrapper.parentElement && wrapper.parentElement !== tweetElement) {
+      const parent = wrapper.parentElement;
+      if (
+        parent.querySelector(SELECTORS.LEGACY_USER_NAME) ||
+        parent.querySelector(SELECTORS.TWEET_TEXT)
+      ) {
+        break;
+      }
+      const buttonCount = parent.querySelectorAll('button').length;
+      if (buttonCount >= 2) {
+        const rect = parent.getBoundingClientRect();
+        const compact = buttonCount <= 3 &&
+          (rect.width === 0 && rect.height === 0
+            ? true
+            : rect.width <= 220 && rect.height <= 80);
+        if (compact) return { host: parent, before: null };
+        break;
+      }
+      wrapper = parent;
+    }
+    const host = wrapper.parentElement;
+    if (!host) return null;
+    if (wrapper.children.length === 1) {
+      const actionGroup = wrapper.firstElementChild;
+      if (
+        actionGroup?.tagName === 'DIV' &&
+        actionGroup.contains(more) &&
+        actionGroup.querySelectorAll('button').length <= 1
+      ) {
+        return { host: actionGroup, before: null };
+      }
+    }
+    if (host === tweetElement) return { host: wrapper, before: null };
+    return { host, before: wrapper };
+  }
+
+  /**
+   * Finds the legacy header row for cards without an interaction row.
+   * Quote cards have no More button, so the row containing the avatar and
+   * User-Name is used instead.
+   * @param {Element} element - Legacy tweet or quote card.
+   * @returns {Element|null} Header row, or null.
+   */
+  function findLegacyHeaderHost (element) {
+    const userName = element.querySelector(SELECTORS.LEGACY_USER_NAME);
+    if (!userName) return null;
+    let host = userName.parentElement;
+    while (host && host !== element) {
+      if (host.querySelector(SELECTORS.LEGACY_AVATAR)) return host;
+      host = host.parentElement;
+    }
+    return userName.parentElement;
+  }
+
+  /**
    * Finds the right-aligned header row in a quoted tweet card.
    * Quoted cards have no interaction row, so the author header row is used.
    * @param {Element} tweetElement - The quoted tweet article.
    * @returns {Element|null} Header row, or null outside a quoted tweet.
    */
   function findQuoteNameContainer (tweetElement) {
-    if (!tweetElement.closest('div[data-slot="embedded-tweet-frame"]')) {
+    if (!tweetElement.closest(SELECTORS.EMBEDDED_FRAME)) {
       return null;
     }
     const hasIdentityLinks = element =>
-      Boolean(element?.querySelector('a[href^="/"]')) &&
-      Boolean(element.querySelector('a[href*="/status/"]'));
+      Boolean(element?.querySelector(SELECTORS.PROFILE_LINK)) &&
+      Boolean(element.querySelector(SELECTORS.STATUS_LINK));
     const structural = tweetElement.firstElementChild?.firstElementChild?.firstElementChild;
     if (hasIdentityLinks(structural)) {
       return structural;
@@ -400,14 +552,22 @@
    * @param {Element} param.tweetElement - The tweet element.
    */
   function addCopyButtonToTweet ({ tweetElement }) {
-    const hasOwnCopyButton = [...tweetElement.querySelectorAll('.copy-tweet-button')]
-      .some(button => button.closest('article') === tweetElement);
-    if (hasOwnCopyButton) {
+    if (hasOwnCopyButton(tweetElement)) {
       return;
     }
 
     const quoteContainer = findQuoteNameContainer(tweetElement);
-    const nameElement = quoteContainer ?? tweetElement.querySelector(SELECTORS.NAME_CONTAINER);
+    const isLegacyArticle = tweetElement.matches(SELECTORS.LEGACY_TWEET);
+    const isLegacyQuote = !isLegacyArticle &&
+      tweetElement.matches(SELECTORS.LEGACY_QUOTE_CONTAINER);
+    const legacyPlacement = quoteContainer ? null : findLegacyButtonPlacement(tweetElement);
+    const legacyHeaderHost = quoteContainer || legacyPlacement || !isLegacyQuote
+      ? null
+      : findLegacyHeaderHost(tweetElement);
+    const nameElement = quoteContainer ??
+      legacyPlacement?.host ??
+      legacyHeaderHost ??
+      tweetElement.querySelector(SELECTORS.NAME_CONTAINER);
     if (!nameElement) {
       return;
     }
@@ -446,7 +606,13 @@
       </span>
     `;
 
-    if (quoteContainer) {
+    if (legacyPlacement) {
+      if (legacyPlacement.before) {
+        legacyPlacement.host.insertBefore(copyButton, legacyPlacement.before);
+      } else {
+        legacyPlacement.host.prepend(copyButton);
+      }
+    } else if (quoteContainer || legacyHeaderHost) {
       nameElement.append(copyButton);
       copyButton.style.marginInlineStart = 'auto';
     } else {
@@ -455,6 +621,13 @@
 
     copyButton.addEventListener('click', e => handleTweetCopyClick({ e, tweetElement }));
     copyButton.addEventListener('mouseenter', () => positionTooltip(copyButton));
+
+    const legacyQuote = !quoteContainer && isLegacyLayout(tweetElement)
+      ? findQuoteContext(tweetElement)
+      : null;
+    if (legacyQuote && legacyQuote !== tweetElement) {
+      addCopyButtonToTweet({ tweetElement: legacyQuote });
+    }
     copyButton.addEventListener('focus', () => positionTooltip(copyButton));
   }
 
@@ -539,13 +712,13 @@
   /**
    * Collects author profile paths from status links, ignoring quoted tweets.
    * @param {Element} tweetElement - The tweet element.
-   * @param {Element|null} ownFrame - The embedded frame containing the tweet.
+   * @param {Element|null} quoteContext - Nested quote context to exclude.
    * @returns {Set<string>} Normalized profile paths.
    */
-  function getStatusAuthors (tweetElement, ownFrame) {
+  function getStatusAuthors (tweetElement, quoteContext) {
     const authors = new Set();
-    for (const link of tweetElement.querySelectorAll('a[href*="/status/"]')) {
-      if (link.closest('div[data-slot="embedded-tweet-frame"]') !== ownFrame) continue;
+    for (const link of tweetElement.querySelectorAll(SELECTORS.STATUS_LINK)) {
+      if (quoteContext?.contains(link)) continue;
       const match = (link.getAttribute('href') || '').match(/^\/([^/?#]+)\/status\/\d+/);
       if (match) authors.add(`/${match[1]}`);
     }
@@ -556,13 +729,15 @@
     const cached = userDetails.get(tweetElement);
     if (cached) return cached;
 
-    const ownFrame = tweetElement.closest('div[data-slot="embedded-tweet-frame"]');
+    const quoteContext = findQuoteContext(tweetElement);
     const tweetText = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
-    const statusAuthors = getStatusAuthors(tweetElement, ownFrame);
+    const statusAuthors = getStatusAuthors(tweetElement, quoteContext);
     const scopedLinks = tweetElement.querySelectorAll(SELECTORS.USER_LINKS);
-    const authorLinks = scopedLinks.length ? scopedLinks : tweetElement.querySelectorAll('a[href^="/"]');
+    const authorLinks = scopedLinks.length
+      ? scopedLinks
+      : tweetElement.querySelectorAll(SELECTORS.PROFILE_LINK);
     const candidates = [...authorLinks]
-      .filter(anchor => anchor.closest('div[data-slot="embedded-tweet-frame"]') === ownFrame)
+      .filter(anchor => !quoteContext?.contains(anchor))
       .filter(anchor => !tweetText?.contains(anchor))
       .filter(anchor => !isAvatarAnchor(anchor))
       .map(anchor => ({
@@ -592,9 +767,10 @@
       ) ?? candidates.find(candidate => candidate !== handleCandidate);
     }
     const authorHrefForId = authorHref || handleCandidate?.href || nameCandidate?.href || '';
+    const legacyDetails = findLegacyUserDetails(tweetElement);
     const details = {
-      username: nameCandidate?.text ?? '',
-      userId: authorHrefForId ? `@${authorHrefForId.slice(1)}` : ''
+      username: nameCandidate?.text || legacyDetails.username,
+      userId: authorHrefForId ? `@${authorHrefForId.slice(1)}` : legacyDetails.userId
     };
     userDetails.set(tweetElement, details);
     return details;
@@ -715,9 +891,11 @@
    * @returns {string} TweetText
    */
   function findTweetText ({ tweetElement }) {
-    let tweetTextDOM = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
-    if (!tweetTextDOM && tweetElement.closest('div[data-slot="embedded-tweet-frame"]')) {
-      tweetTextDOM = tweetElement.querySelector('div.whitespace-pre-wrap');
+    const quoteContext = findQuoteContext(tweetElement);
+    let tweetTextDOM = [...tweetElement.querySelectorAll(SELECTORS.TWEET_TEXT)]
+      .find(element => !quoteContext?.contains(element));
+    if (!tweetTextDOM && tweetElement.closest(SELECTORS.EMBEDDED_FRAME)) {
+      tweetTextDOM = tweetElement.querySelector(SELECTORS.QUOTE_TEXT_FALLBACK);
     }
     if (!tweetTextDOM) {
       return '';
@@ -741,7 +919,9 @@
       a.parentNode.replaceChild(textNode, a);
     });
     const foldedElement = clone.querySelector('button[type="button"]');
-    const folded = Boolean(foldedElement);
+    const legacyShowMore = [...tweetElement.querySelectorAll(SELECTORS.LEGACY_SHOW_MORE)]
+      .find(element => !quoteContext?.contains(element));
+    const folded = Boolean(foldedElement || legacyShowMore);
     // Remove "Show more" text in long tweet
     if (foldedElement) {
       foldedElement.remove();
@@ -793,10 +973,10 @@
    * @returns {{image: number, video: number, gif: number, link: number}} Counts.
    */
   function findMediaCounts (tweetElement) {
-    const ownFrame = tweetElement.closest(SELECTORS.EMBEDDED_FRAME);
-    const inOwnFrame = element => element.closest(SELECTORS.EMBEDDED_FRAME) === ownFrame;
+    const quoteContext = findQuoteContext(tweetElement);
+    const inOwn = element => !quoteContext?.contains(element);
     const allCards = [...new Set(tweetElement.querySelectorAll(SELECTORS.LINK_CARD))]
-      .filter(inOwnFrame);
+      .filter(inOwn);
     const cards = allCards.filter(card =>
       !allCards.some(other => other !== card && other.contains(card))
     );
@@ -805,7 +985,7 @@
     const counts = { image: 0, video: 0, gif: 0, link: cards.length };
 
     for (const video of tweetElement.querySelectorAll('video')) {
-      if (!inOwnFrame(video) || inCard(video)) continue;
+      if (!inOwn(video) || inCard(video)) continue;
       const poster = video.getAttribute('poster') || '';
       if (/\/tweet_video_thumb\//.test(poster)) {
         counts.gif += 1;
@@ -816,7 +996,7 @@
 
     const images = new Set();
     const imageAnchors = [...new Set(tweetElement.querySelectorAll(SELECTORS.MEDIA_IMAGE))]
-      .filter(inOwnFrame)
+      .filter(inOwn)
       .filter(anchor => !inCard(anchor) && !anchor.querySelector('video'));
     for (const anchor of imageAnchors) {
       let foundImage = false;
@@ -832,6 +1012,29 @@
         images.add(href || anchor);
       }
     }
+
+    for (const photo of tweetElement.querySelectorAll(SELECTORS.LEGACY_MEDIA_PHOTO)) {
+      if (!inOwn(photo) || inCard(photo) || photo.querySelector('video')) continue;
+      const image = photo.querySelector('img');
+      const mediaUrl = image?.currentSrc ||
+        image?.getAttribute('src') ||
+        '';
+      const isGif = /\/tweet_video_thumb\//.test(mediaUrl);
+      const isVideo = /\/amplify_video_thumb\//.test(mediaUrl) ||
+        Boolean(photo.querySelector(SELECTORS.LEGACY_PLAY_BUTTON));
+      if (isGif) {
+        counts.gif += 1;
+        continue;
+      }
+      if (isVideo) {
+        counts.video += 1;
+        continue;
+      }
+      if (photo.closest(SELECTORS.PHOTO_LINK)) continue;
+      const mediaId = getMediaId(image);
+      images.add(mediaId || photo);
+    }
+
     counts.image = images.size;
     return counts;
   }
@@ -858,8 +1061,8 @@
   function findBackgroundTweet (tweetElement) {
     const statusMatch = findLink({ tweetElement }).match(/\/status\/(\d+)/);
     if (!statusMatch) return null;
-    return [...document.querySelectorAll('article')].find(article =>
-      !article.closest('[role="dialog"]') &&
+    return [...document.querySelectorAll(SELECTORS.ARTICLE)].find(article =>
+      !article.closest(SELECTORS.DIALOG) &&
       !article.closest(SELECTORS.EMBEDDED_FRAME) &&
       Boolean(article.querySelector(`a[href*="/status/${statusMatch[1]}"]`))
     ) ?? null;
@@ -902,8 +1105,15 @@
    * @returns {Object|null} Typed counts, or null outside the overlay.
    */
   function findGalleryMediaSummary (tweetElement) {
-    const dialog = tweetElement.closest('[role="dialog"]');
-    if (!dialog || dialog.querySelector('article') !== tweetElement) return null;
+    const dialog = tweetElement.closest(SELECTORS.DIALOG);
+    if (!dialog) return null;
+    const currentStatusId = location.pathname.match(/\/status\/(\d+)/)?.[1];
+    if (currentStatusId) {
+      const ownLink = findLink({ tweetElement });
+      if (!ownLink.includes(`/status/${currentStatusId}`)) return null;
+    } else if (dialog.querySelector(SELECTORS.ARTICLE) !== tweetElement) {
+      return null;
+    }
     const slideCount = findGallerySlideCount(dialog);
     const background = findBackgroundTweet(tweetElement);
     if (background) {
@@ -931,9 +1141,9 @@
    * @returns {string} tweet link.
    */
   const findLink = ({ tweetElement }) => {
-    const ownFrame = tweetElement.closest(SELECTORS.EMBEDDED_FRAME);
-    for (const link of tweetElement.querySelectorAll('a[href*="/status/"]')) {
-      if (link.closest(SELECTORS.EMBEDDED_FRAME) !== ownFrame) continue;
+    const quoteContext = findQuoteContext(tweetElement);
+    for (const link of tweetElement.querySelectorAll(SELECTORS.STATUS_LINK)) {
+      if (quoteContext?.contains(link)) continue;
       const match = link.href.match(/^(.*\/status\/\d+)/);
       if (match) return match[1];
     }
@@ -947,8 +1157,12 @@
    */
   function findQuoteArticle (tweetElement) {
     const frame = tweetElement.querySelector(SELECTORS.EMBEDDED_FRAME);
-    const article = frame?.querySelector('article');
-    return article && article !== tweetElement ? article : null;
+    if (frame) {
+      const article = frame.querySelector('article');
+      return article && article !== tweetElement ? article : null;
+    }
+    const legacy = findQuoteContext(tweetElement);
+    return legacy && legacy !== tweetElement ? legacy : null;
   }
 
   /**
@@ -991,11 +1205,14 @@
     if (!statusId) return null;
     const ownLink = findLink({ tweetElement });
     if (!ownLink || !ownLink.includes(`/status/${statusId}`)) return null;
-    const list = tweetElement.closest('ul, ol');
-    const root = list ?? document;
-    const articles = [...root.querySelectorAll('article, [role="article"]')]
+    const dialog = tweetElement.closest(SELECTORS.DIALOG);
+    const list = tweetElement.closest(SELECTORS.CONVERSATION_LIST);
+    const root = dialog ?? list ?? document;
+    const articles = [...root.querySelectorAll(SELECTORS.ARTICLE)]
       .filter(article => !article.closest(SELECTORS.EMBEDDED_FRAME))
-      .filter(article => !article.closest('[role="dialog"]'));
+      .filter(article => dialog
+        ? article.closest(SELECTORS.DIALOG) === dialog
+        : !article.closest(SELECTORS.DIALOG));
     const index = articles.indexOf(tweetElement);
     return index > 0 ? articles[index - 1] : null;
   }
@@ -1071,6 +1288,10 @@
 
   sentinel.on(SELECTORS.TWEET, element => {
     addCopyButtonToTweet({ tweetElement: element });
+  });
+  sentinel.on(SELECTORS.LEGACY_MORE_BUTTON, element => {
+    const tweetElement = element.closest(SELECTORS.LEGACY_TWEET);
+    if (tweetElement) addCopyButtonToTweet({ tweetElement });
   });
   scanExistingTweets();
   window.addEventListener('load', scanExistingTweets, { once: true });
