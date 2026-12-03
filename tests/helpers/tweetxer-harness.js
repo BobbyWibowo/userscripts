@@ -192,6 +192,207 @@ export const installFollowing = ({ accounts = [] } = {}) => {
   });
 };
 
+/**
+ * New-layout own-profile fixture: header with the Tweet count as a bare leaf
+ * node (follower counts are links, like on x.com), plus [role="tab"] tabs where
+ * the Posts/All tab is a button and the rest are anchors.
+ */
+export const installNewProfile = ({ username = 'testuser', tweetCount = '1,234 posts', tabs = true } = {}) => {
+  window.history.replaceState({}, '', `/${username}`);
+  document.body.innerHTML = `
+    <header>header</header>
+    <main>
+      <div class="sticky">
+        <div>
+          <div>Tester</div>
+          <div>${tweetCount ?? ''}</div>
+          <a href="/${username}/following">33 Following</a>
+          <a href="/${username}/verified_followers">5 Followers</a>
+        </div>
+      </div>
+      <div data-testid="editProfileButton">Edit profile</div>
+      <h2>before</h2><h2 class="profileTitle">Profile</h2>
+      ${tabs
+? `
+      <div role="tablist">
+        <button role="tab" aria-selected="true">Posts</button>
+        <a role="tab" aria-selected="false" href="/${username}/with_replies">Replies</a>
+        <a role="tab" aria-selected="false" href="/${username}/reposts">Reposts</a>
+        <a role="tab" aria-selected="false" href="/${username}/media">Media</a>
+      </div>`
+: ''}
+    </main>
+  `;
+
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.addEventListener('click', event => {
+      event.preventDefault();
+      window.history.pushState({}, '', tab.getAttribute('href') || `/${username}`);
+    });
+  }
+};
+
+/**
+ * New-layout timeline fixture for slowDelete(). Tweets become
+ * `div[data-navigation-stop]` rows; reposts nest the real article inside an
+ * outer article (like x.com). Shared menu/dialog nodes emulate X's overlays:
+ * the Delete dialog's action button removes the article, and the repost menu's
+ * first entry removes the row. Closed overlays are removed from the DOM, as on
+ * x.com. `dialog` lets a test swap in a localized confirmation sheet.
+ */
+export const installNewTimeline = ({
+  tweets = [],
+  dialog: dialogText = { heading: 'Delete post?', cancel: 'Cancel', confirm: 'Delete' }
+} = {}) => {
+  const section = document.createElement('section');
+  document.body.append(section);
+
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menuitem');
+  menu.dataset.opens = '0';
+
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  dialog.dataset.opens = '0';
+  const heading = document.createElement('h2');
+  const cancel = document.createElement('button');
+  cancel.setAttribute('data-slot', 'xds-button');
+  const confirm = document.createElement('button');
+  confirm.setAttribute('data-slot', 'xds-button');
+  dialog.append(heading, cancel, confirm);
+
+  let currentArticle = null;
+  let menuAction = null;
+
+  const openMenu = (article, action, label) => {
+    currentArticle = article;
+    menuAction = action;
+    menu.textContent = label;
+    menu.dataset.opens = String(Number(menu.dataset.opens) + 1);
+    if (!menu.isConnected) document.body.append(menu);
+  };
+  const closeMenu = () => menu.remove();
+
+  menu.addEventListener('click', () => {
+    closeMenu();
+    if (menuAction === 'delete') {
+      heading.textContent = dialogText.heading;
+      cancel.textContent = dialogText.cancel;
+      confirm.textContent = dialogText.confirm;
+      dialog.dataset.opens = String(Number(dialog.dataset.opens) + 1);
+      if (!dialog.isConnected) document.body.append(dialog);
+    } else if (menuAction === 'undo') {
+      currentArticle?.closest('[data-navigation-stop]')?.remove();
+      currentArticle = null;
+    }
+  });
+
+  cancel.addEventListener('click', () => dialog.remove());
+  confirm.addEventListener('click', () => {
+    dialog.remove();
+    currentArticle?.closest('[data-navigation-stop]')?.remove();
+    currentArticle = null;
+  });
+
+  for (const tweet of tweets) {
+    const row = document.createElement('div');
+    row.setAttribute('data-navigation-stop', '');
+
+    const inner = document.createElement('article');
+    inner.innerHTML = `
+      <div>
+        <a href="/${tweet.author}/status/${tweet.id}">post</a>
+        <button data-slot="xds-menu-trigger" aria-haspopup="menu" aria-label="More">More</button>
+      </div>
+      <div role="group">
+        <button data-slot="xds-menu-trigger" aria-pressed="${tweet.reposted ? 'true' : 'false'}" aria-haspopup="menu" aria-label="Reposts">Repost</button>
+        <button data-engagement-action="share" data-slot="xds-menu-trigger" aria-haspopup="menu" aria-label="Share">Share</button>
+      </div>
+      ${tweet.quoted
+? `
+      <div data-slot="embedded-tweet-frame">
+        <article>
+          <a href="/quoted/status/9${tweet.id}">quoted</a>
+          <button data-slot="xds-menu-trigger" aria-haspopup="menu" aria-label="More">More</button>
+        </article>
+      </div>`
+: ''}
+    `;
+
+    inner.querySelector('button[aria-label="More"]').addEventListener('click', () => openMenu(inner, 'delete', 'Delete'));
+    inner.querySelector('button[aria-pressed]').addEventListener('click', () => openMenu(inner, 'undo', 'Undo repost'));
+
+    if (tweet.repost) {
+      const outer = document.createElement('article');
+      const banner = document.createElement('div');
+      banner.textContent = 'You reposted';
+      outer.append(banner, inner);
+      row.append(outer);
+    } else {
+      row.append(inner);
+    }
+    section.append(row);
+  }
+
+  return { menu, dialog };
+};
+
+/**
+ * New-layout following list: `ul > li` rows with the unfollow control as a
+ * `button[aria-haspopup="dialog"]` that opens a confirmation dialog.
+ */
+export const installNewFollowing = ({ accounts = [] } = {}) => {
+  window.history.replaceState({}, '', '/testuser/following');
+
+  const followingLink = document.createElement('a');
+  followingLink.href = '/testuser/following';
+  const list = document.createElement('ul');
+  document.body.append(followingLink, list);
+
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  const heading = document.createElement('h2');
+  const cancel = document.createElement('button');
+  cancel.setAttribute('data-slot', 'xds-button');
+  cancel.textContent = 'Cancel';
+  const confirm = document.createElement('button');
+  confirm.setAttribute('data-slot', 'xds-button');
+  confirm.textContent = 'Unfollow';
+  dialog.append(heading, cancel, confirm);
+
+  let currentRow = null;
+  cancel.addEventListener('click', () => dialog.remove());
+  confirm.addEventListener('click', () => {
+    dialog.remove();
+    currentRow?.remove();
+    currentRow = null;
+  });
+
+  for (const account of accounts) {
+    const row = document.createElement('li');
+    const profileLink = document.createElement('a');
+    profileLink.href = `/${account.handle || 'someone'}`;
+    profileLink.textContent = `@${account.handle || 'someone'}`;
+    row.append(profileLink);
+
+    if (account.follows !== false) {
+      const button = document.createElement('button');
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-label', `Unfollow @${account.handle || 'someone'}`);
+      button.textContent = 'Following';
+      button.addEventListener('click', () => {
+        currentRow = row;
+        heading.textContent = `Unfollow @${account.handle || 'someone'}?`;
+        if (!dialog.isConnected) document.body.append(dialog);
+      });
+      row.append(button);
+    }
+    list.append(row);
+  }
+
+  return { list, dialog };
+};
+
 /** Data-export file content builders. */
 export const ytdFile = (kind, entries) => `window.YTD.${kind}.part0 = ${JSON.stringify(entries)}`;
 export const tweetHeadersEntries = ids => ids.map(id => ({ tweet: { tweet_id: id } }));
