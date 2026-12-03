@@ -69,7 +69,7 @@
    *  - Detect dark mode via the data-theme attribute.
    *
    * Version 0.1 (2023-12-13) until 0.4.8 (2026-10-03).
-   *  - https://github.com/GinWU05/tampermonkey-user.js/blob/8c688fe724b159042051356b80182f8b1813ceae/share-tweet-copy/script.user.js#L24-L128
+   *  - https://github.com/GinWU05/tampermonkey-user.js/blob/0b83ec73c5bfda120ec9007ad78a245101adae87/share-tweet-copy/script.user.js#L24-L128
    *
    */
 

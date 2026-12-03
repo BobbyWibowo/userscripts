@@ -93,7 +93,7 @@ The export is read-only: it does not block, unblock or modify anything. Requests
 
 Copy tweets from X/Twitter in a clean, quote-ready format: author, tweet text, typed media and link summary, and the canonical status link. Replies and quote tweets can include their immediate context.
 
-This fork supports both X's current web layout and the legacy React Native Web layout still served to some accounts. It works on timelines, status pages, replies, quoted posts, and photo overlays. It is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js).
+This fork supports both X's current web layout and the legacy React Native Web layout still served to some accounts. It works on timelines, status pages, replies, quoted posts, and photo overlays. It is based on [Share Tweet Copy by GinWU](https://greasyfork.org/en/scripts/482936-share-tweet-copy).
 
 ### What gets copied
 
@@ -225,7 +225,7 @@ No API key or account configuration is required beyond being able to use X norma
 
 ### Upstream attribution
 
-This script is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js), from upstream commit [`243af847d5dfc5dc03a9af48861b493043d0c9f2`](https://github.com/GinWU05/tampermonkey-user.js/commit/243af847d5dfc5dc03a9af48861b493043d0c9f2).
+This script is based on [Share Tweet Copy by GinWU](https://github.com/GinWU05/tampermonkey-user.js/tree/main/share-tweet-copy), from upstream commit [`0b83ec73c5bfda120ec9007ad78a245101adae87`](https://github.com/GinWU05/tampermonkey-user.js/commit/0b83ec73c5bfda120ec9007ad78a245101adae87).
 
 Recent upstream work was used as behavior reference and manually adapted for X's current UI, not copied as-is:
 
