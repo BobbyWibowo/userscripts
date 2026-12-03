@@ -242,10 +242,24 @@ export const installNewProfile = ({ username = 'testuser', tweetCount = '1,234 p
  */
 export const installNewTimeline = ({
   tweets = [],
-  dialog: dialogText = { heading: 'Delete post?', cancel: 'Cancel', confirm: 'Delete' }
+  dialog: dialogText = { heading: 'Delete post?', cancel: 'Cancel', confirm: 'Delete' },
+  unrelatedDialog = false,
+  dialogDelayMs = 0
 } = {}) => {
   const section = document.createElement('section');
   document.body.append(section);
+
+  let unrelated = null;
+  if (unrelatedDialog) {
+    unrelated = document.createElement('div');
+    unrelated.setAttribute('role', 'dialog');
+    unrelated.dataset.clicked = '0';
+    unrelated.innerHTML = '<h2>Settings</h2><button data-slot="xds-button">Cancel</button><button data-slot="xds-button">Save</button>';
+    unrelated.querySelectorAll('button')[1].addEventListener('click', () => {
+      unrelated.dataset.clicked = '1';
+    });
+    document.body.append(unrelated);
+  }
 
   const menu = document.createElement('div');
   menu.setAttribute('role', 'menuitem');
@@ -276,11 +290,15 @@ export const installNewTimeline = ({
   menu.addEventListener('click', () => {
     closeMenu();
     if (menuAction === 'delete') {
-      heading.textContent = dialogText.heading;
-      cancel.textContent = dialogText.cancel;
-      confirm.textContent = dialogText.confirm;
-      dialog.dataset.opens = String(Number(dialog.dataset.opens) + 1);
-      if (!dialog.isConnected) document.body.append(dialog);
+      const openDialog = () => {
+        heading.textContent = dialogText.heading;
+        cancel.textContent = dialogText.cancel;
+        confirm.textContent = dialogText.confirm;
+        dialog.dataset.opens = String(Number(dialog.dataset.opens) + 1);
+        if (!dialog.isConnected) document.body.append(dialog);
+      };
+      if (dialogDelayMs > 0) setTimeout(openDialog, dialogDelayMs);
+      else openDialog();
     } else if (menuAction === 'undo') {
       currentArticle?.closest('[data-navigation-stop]')?.remove();
       currentArticle = null;
@@ -334,7 +352,7 @@ export const installNewTimeline = ({
     section.append(row);
   }
 
-  return { menu, dialog };
+  return { menu, dialog, unrelated };
 };
 
 /**

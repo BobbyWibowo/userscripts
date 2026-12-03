@@ -124,6 +124,27 @@ describe('TweetXer new-layout support', () => {
     expect(infoText()).toContain('1 deleted, 0 skipped');
   });
 
+  it('confirms the delete dialog, not an unrelated open dialog', async () => {
+    installNewProfile();
+    setSessionCookie();
+    mockFetch();
+    const tx = await loadTweetXer();
+    await startReady(tx);
+
+    const { unrelated } = installNewTimeline({
+      tweets: [{ id: '101', author: 'testuser' }],
+      unrelatedDialog: true,
+      dialogDelayMs: 600
+    });
+
+    document.getElementById('slowDelete').click();
+    await pump(() => infoText().includes('skipped'), 60000);
+
+    expect(document.querySelectorAll('[data-navigation-stop]')).toHaveLength(0);
+    expect(infoText()).toContain('1 deleted, 0 skipped');
+    expect(unrelated.dataset.clicked).toBe('0');
+  });
+
   it('unfollows through the new dialog buttons and keeps rows without one', async () => {
     installNewProfile();
     setSessionCookie();
