@@ -84,6 +84,7 @@
     // Runs on every page load. Nothing is started and no banner is shown; the user only gets
     // a small dismissible prompt, and the banner opens via the userscript manager's menu.
     boot () {
+      this.injectStyles();
       if (typeof GM_registerMenuCommand === 'function') {
         if (this.running) return;
         GM_registerMenuCommand('Start TweetXer', () => this.init());
@@ -92,6 +93,386 @@
       } else {
         this.showPrompt('TweetXer needs a userscript manager that supports menu commands (for example Tampermonkey or Violentmonkey), so it can\'t be started here.');
       }
+    },
+
+    // Injects TweetXer's own stylesheet once. X's layouts (especially the new one)
+    // reset or restyle native controls aggressively, so every banner/prompt element
+    // gets explicit styling here instead of relying on browser defaults.
+    injectStyles () {
+      if (document.getElementById('tweetsXer_styles')) return;
+      const style = document.createElement('style');
+      style.id = 'tweetsXer_styles';
+      style.textContent = `
+        /* Design tokens (light). X's new layout exposes html[data-theme]. */
+        #${this.dId}, #${this.dId}_progress, #${this.promptId} {
+          --tx-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          --tx-surface: #ffffff;
+          --tx-surface-2: #f7f9f9;
+          --tx-hover: #eff3f4;
+          --tx-text: #0f1419;
+          --tx-secondary: #536471;
+          --tx-border: #cfd9de;
+          --tx-accent: #1d9bf0;
+          --tx-on-accent: #ffffff;
+          --tx-track: #e1e8ed;
+          --tx-danger-bg: #fdecec;
+          --tx-danger-text: #b42318;
+          --tx-danger-border: #f5c2c0;
+          --tx-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+        }
+        @media (prefers-color-scheme: dark) {
+          #${this.dId}, #${this.dId}_progress, #${this.promptId} {
+            --tx-surface: #000000;
+            --tx-surface-2: #16181c;
+            --tx-hover: #181818;
+            --tx-text: #e7e9ea;
+            --tx-secondary: #71767b;
+            --tx-border: #2f3336;
+            --tx-track: #2f3336;
+            --tx-danger-bg: #2f1a1a;
+            --tx-danger-text: #fca5a5;
+            --tx-danger-border: #5b2a2a;
+            --tx-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+          }
+        }
+        html[data-theme="dark"] #${this.dId}, html[data-theme="dark"] #${this.dId}_progress, html[data-theme="dark"] #${this.promptId} {
+          --tx-surface: #000000;
+          --tx-surface-2: #16181c;
+          --tx-hover: #181818;
+          --tx-text: #e7e9ea;
+          --tx-secondary: #71767b;
+          --tx-border: #2f3336;
+          --tx-track: #2f3336;
+          --tx-danger-bg: #2f1a1a;
+          --tx-danger-text: #fca5a5;
+          --tx-danger-border: #5b2a2a;
+          --tx-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+        }
+        html[data-theme="light"] #${this.dId}, html[data-theme="light"] #${this.dId}_progress, html[data-theme="light"] #${this.promptId} {
+          --tx-surface: #ffffff;
+          --tx-surface-2: #f7f9f9;
+          --tx-hover: #eff3f4;
+          --tx-text: #0f1419;
+          --tx-secondary: #536471;
+          --tx-border: #cfd9de;
+          --tx-track: #e1e8ed;
+          --tx-danger-bg: #fdecec;
+          --tx-danger-text: #b42318;
+          --tx-danger-border: #f5c2c0;
+          --tx-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+        }
+
+        /* Banner shell */
+        #${this.dId} {
+          position: relative;
+          z-index: 99999;
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+          background: var(--tx-surface);
+          color: var(--tx-text);
+          border-bottom: 1px solid var(--tx-border);
+          box-shadow: var(--tx-shadow);
+          font-family: var(--tx-font);
+          font-size: 14px;
+          line-height: 1.4;
+          text-align: left;
+        }
+        #${this.dId} * { box-sizing: border-box; }
+        #${this.dId} h2, #${this.dId} h3, #${this.dId} p, #${this.dId} ul, #${this.dId} li,
+        #${this.dId} label, #${this.dId} span, #${this.dId} small {
+          margin: 0;
+          padding: 0;
+          font: inherit;
+          color: inherit;
+        }
+        #${this.dId} .tx-inner {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          max-width: 600px;
+          margin: 0 auto;
+          padding: 12px 16px 14px;
+        }
+        #${this.dId} .tx-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          min-height: 24px;
+        }
+        #${this.dId} .tx-title {
+          font-size: 18px;
+          font-weight: 800;
+          line-height: 1.2;
+          letter-spacing: -.01em;
+        }
+        #${this.dId} .tx-info {
+          font-size: 13px;
+          color: var(--tx-secondary);
+        }
+        #${this.dId} .tx-start {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        #${this.dId} .tx-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+        }
+        #${this.dId} .tx-advanced {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          padding-top: 12px;
+          border-top: 1px solid var(--tx-border);
+        }
+        #${this.dId} .tx-advanced[hidden] { display: none; }
+        #${this.dId} .tx-section {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          padding: 12px;
+          border: 1px solid var(--tx-border);
+          border-radius: 14px;
+          background: var(--tx-surface-2);
+        }
+        #${this.dId} .tx-section-title {
+          font-size: 14px;
+          font-weight: 700;
+          line-height: 1.3;
+        }
+        #${this.dId} .tx-text {
+          font-size: 13px;
+          color: var(--tx-secondary);
+        }
+        #${this.dId} .tx-list {
+          padding-left: 18px;
+          list-style: disc outside;
+        }
+        #${this.dId} .tx-list li { margin: 2px 0; }
+        #${this.dId} .tx-version {
+          font-size: 12px;
+          color: var(--tx-secondary);
+        }
+
+        /* Buttons (X-style pills, no native rendering) */
+        #${this.dId} .tx-btn {
+          appearance: none;
+          -webkit-appearance: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0 16px;
+          min-height: 34px;
+          border: 1px solid var(--tx-border);
+          border-radius: 9999px;
+          background: var(--tx-surface);
+          color: var(--tx-text);
+          font-family: var(--tx-font);
+          font-size: 14px;
+          font-weight: 600;
+          line-height: 1;
+          text-align: center;
+          white-space: nowrap;
+          cursor: pointer;
+          user-select: none;
+        }
+        #${this.dId} .tx-btn:hover:not(:disabled) { background: var(--tx-hover); }
+        #${this.dId} .tx-btn:active:not(:disabled) { transform: translateY(1px); }
+        #${this.dId} .tx-btn:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 2px; }
+        #${this.dId} .tx-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+        #${this.dId} .tx-link {
+          appearance: none;
+          -webkit-appearance: none;
+          display: inline;
+          margin: 0;
+          padding: 0;
+          border: 0;
+          background: none;
+          color: var(--tx-accent);
+          font-family: var(--tx-font);
+          font-size: 14px;
+          font-weight: 700;
+          line-height: inherit;
+          text-align: left;
+          cursor: pointer;
+        }
+        #${this.dId} .tx-link:hover { text-decoration: underline; }
+        #${this.dId} .tx-link:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 2px; border-radius: 4px; }
+
+        /* File picker: hidden native input + styled label button */
+        #${this.dId} .tx-file { position: relative; display: inline-flex; }
+        #${this.dId} .tx-file-input {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          margin: -1px;
+          padding: 0;
+          border: 0;
+          overflow: hidden;
+          clip: rect(0 0 0 0);
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+        #${this.dId} .tx-file-input:focus-visible + .tx-file-btn { outline: 2px solid var(--tx-accent); outline-offset: 2px; }
+        #${this.dId} .tx-file-input:disabled + .tx-file-btn { opacity: .5; cursor: not-allowed; }
+        #${this.dId} .tx-file-btn { cursor: pointer; }
+
+        /* Inputs */
+        #${this.dId} .tx-field { display: flex; flex-direction: column; gap: 6px; }
+        #${this.dId} .tx-label { font-size: 13px; color: var(--tx-secondary); }
+        #${this.dId} .tx-input {
+          appearance: none;
+          -webkit-appearance: none;
+          box-sizing: border-box;
+          width: 180px;
+          max-width: 100%;
+          margin: 0;
+          padding: 8px 12px;
+          border: 1px solid var(--tx-border);
+          border-radius: 10px;
+          background: var(--tx-surface);
+          color: var(--tx-text);
+          font-family: var(--tx-font);
+          font-size: 14px;
+          line-height: 1.2;
+        }
+        #${this.dId} .tx-input:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 1px; border-color: var(--tx-accent); }
+        #${this.dId} .tx-input::-webkit-outer-spin-button,
+        #${this.dId} .tx-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        /* Checkboxes */
+        #${this.dId} .tx-check {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          font-size: 14px;
+          cursor: pointer;
+        }
+        #${this.dId} .tx-checkbox {
+          appearance: none;
+          -webkit-appearance: none;
+          flex: 0 0 auto;
+          box-sizing: border-box;
+          width: 18px;
+          height: 18px;
+          margin: 1px 0 0;
+          padding: 0;
+          border: 2px solid var(--tx-border);
+          border-radius: 5px;
+          background: var(--tx-surface) center / 12px 12px no-repeat;
+          cursor: pointer;
+        }
+        #${this.dId} .tx-checkbox:checked {
+          border-color: var(--tx-accent);
+          background-color: var(--tx-accent);
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3 8.5l3 3 7-7'/%3E%3C/svg%3E");
+        }
+        #${this.dId} .tx-checkbox:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 2px; }
+        #${this.dId} .tx-checkbox:disabled { opacity: .5; cursor: not-allowed; }
+
+        /* Inline problem message */
+        #${this.errorId} {
+          margin: 0;
+          padding: 8px 12px;
+          border: 1px solid var(--tx-danger-border);
+          border-radius: 10px;
+          background: var(--tx-danger-bg);
+          color: var(--tx-danger-text);
+          font-size: 13px;
+          font-weight: 600;
+        }
+
+        /* Fixed progress bar (lives outside the banner) */
+        #${this.dId}_progress {
+          position: fixed;
+          left: 0;
+          right: 0;
+          top: 0;
+          z-index: 99999;
+          box-sizing: border-box;
+          padding: 6px 16px 8px;
+          background: var(--tx-surface);
+          color: var(--tx-text);
+          border-bottom: 1px solid var(--tx-border);
+          box-shadow: var(--tx-shadow);
+          font-family: var(--tx-font);
+          font-size: 12px;
+          line-height: 1.4;
+        }
+        #progressbar {
+          display: block;
+          width: 100%;
+          height: 8px;
+          appearance: none;
+          -webkit-appearance: none;
+          border: 0;
+          border-radius: 9999px;
+          overflow: hidden;
+          background: var(--tx-track);
+        }
+        #progressbar::-webkit-progress-bar { background: var(--tx-track); border-radius: 9999px; }
+        #progressbar::-webkit-progress-value { background: var(--tx-accent); border-radius: 9999px; }
+        #progressbar::-moz-progress-bar { background: var(--tx-accent); border-radius: 9999px; }
+        #${this.dId}_progress_text {
+          display: block;
+          margin-top: 4px;
+          color: var(--tx-secondary);
+          font-size: 12px;
+          line-height: 1.4;
+        }
+
+        /* Corner prompt/toast */
+        #${this.promptId} {
+          position: fixed;
+          right: 16px;
+          bottom: 16px;
+          z-index: 99999;
+          box-sizing: border-box;
+          max-width: 340px;
+          padding: 12px 40px 12px 14px;
+          background: var(--tx-surface);
+          color: var(--tx-text);
+          border: 1px solid var(--tx-border);
+          border-radius: 16px;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+          font-family: var(--tx-font);
+          font-size: 13px;
+          line-height: 1.45;
+          text-align: left;
+        }
+        #${this.promptId} button {
+          position: absolute;
+          top: 6px;
+          right: 6px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          margin: 0;
+          padding: 0;
+          appearance: none;
+          -webkit-appearance: none;
+          border: 0;
+          border-radius: 9999px;
+          background: transparent;
+          color: var(--tx-secondary);
+          font-family: var(--tx-font);
+          font-size: 18px;
+          line-height: 1;
+          cursor: pointer;
+        }
+        #${this.promptId} button:hover { background: var(--tx-hover); color: var(--tx-text); }
+        #${this.promptId} button:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 2px; }
+      `;
+      document.head.appendChild(style);
     },
 
     // Shows (or updates) the small info box. It doesn't remember being dismissed.
@@ -105,7 +486,6 @@
         box.id = this.promptId;
         box.setAttribute('role', 'status');
         box.setAttribute('aria-live', 'polite');
-        box.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:99999;max-width:320px;padding:12px 34px 12px 14px;background:#87CEFA;color:black;border-radius:12px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);';
 
         const message = document.createElement('div');
         message.id = `${this.promptId}_text`;
@@ -115,7 +495,6 @@
         close.textContent = '\u00d7';
         close.title = 'Dismiss';
         close.setAttribute('aria-label', 'Dismiss');
-        close.style.cssText = 'position:absolute;top:4px;right:8px;border:0;background:transparent;color:black;font-size:20px;line-height:1;cursor:pointer;';
         close.addEventListener('click', () => this.hidePrompt());
 
         box.append(message, close);
@@ -680,7 +1059,6 @@
           box = document.createElement('p');
           box.id = this.errorId;
           box.setAttribute('role', 'alert');
-          box.style.cssText = 'background:#ffd6d6;color:#7a0000;border-radius:8px;padding:6px 10px;margin:6px 0;font-weight:600;';
           const info = document.getElementById('info');
           if (info && info.parentNode) {
             info.parentNode.insertBefore(box, info.nextSibling);
@@ -753,16 +1131,13 @@
       progressbar.id = 'progressbar';
       progressbar.value = this.dCount;
       progressbar.max = this.total;
-      progressbar.style.cssText = 'display:block;width:100%;height:8px;';
 
       // Status text mirrored from the banner, so it stays visible while pinned
       const info = document.createElement('span');
       info.id = `${this.dId}_progress_text`;
-      info.style.cssText = 'display:block;color:black;font:12px/1.4 system-ui,sans-serif;padding-top:2px;';
 
       const bar = document.createElement('div');
       bar.id = `${this.dId}_progress`;
-      bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;box-sizing:border-box;padding:4px 10%;background:#87CEFA;opacity:0.95;';
       bar.append(progressbar, info);
       document.body.appendChild(bar);
 
@@ -891,7 +1266,8 @@
             }
 
             TweetsXer.total = TweetsXer.tIds.length;
-            document.getElementById(`${TweetsXer.dId}_file`)?.remove();
+            const fileInput = document.getElementById(`${TweetsXer.dId}_file`);
+            (fileInput?.closest('.tx-file') || fileInput)?.remove();
             TweetsXer.createProgressBar();
 
             if (TweetsXer.action === 'untweet') {
@@ -943,7 +1319,6 @@
     },
 
     createUploadForm () {
-      const h2Class = document.querySelectorAll('h2')[1]?.getAttribute('class') || '';
       const existing = document.getElementById(this.dId);
       if (existing) existing.remove();
       const div = document.createElement('div');
@@ -951,38 +1326,52 @@
       // The file input and slow delete button start disabled; getTweetCount() enables them
       // once the Tweet count is known, so they can't be used with a count of 0.
       div.innerHTML = `
-            <style>#${this.dId}{ z-index:99999; position: relative; width:auto; margin:0 auto; padding: 20px 10%; background:#87CEFA; opacity:0.95; } #${this.dId} > *{padding:5px;} #${this.dId} button{background-color:#eff3f4;border-radius:666px;padding:2px 10px;} #${this.dId} a {color:blue;}</style>
-            <div style="color:black">
-                <h2 class="${h2Class}" id="tweetsXer_title">TweetXer</h2>
-                <p id="info">Please wait for your profile to load. If this message doesn't go away after some seconds, something isn't working.</p>
-                <div id="start">
-                    <input type="file" value="" id="${this.dId}_file" disabled />
-                    <a href="#" id="toggleAdvanced">Advanced Options</a>
-                    <div id="advanced" style="display:none">
-                    <label><input type="checkbox" id="skipFromOldest" checked /> Skip from the oldest (uncheck to skip from the newest)</label>
-                    <label for="skipCount">Enter how many entries to skip (Tweets, Favs or DMs) before selecting a file.</label>
-                    <input id="skipCount" type="number" value="" />
-                    <p>Supported files:
-                    <ul>
-                        <li>tweet-headers.js to delete Tweets (around 3.000 per hour; requests are paced to avoid tripping rate limits)</li>
-                        <li>direct-message-header.js and direct-message-group-headers.js to delete DMs (around 800 per 15 minutes)</li>
-                        <li>like.js to delete Favs (500 per 15 minutes; only works for the most recent few thousands)</li>
-                    </ul>
-                    <p><strong>Export bookmarks</strong><br>
-                        Bookmarks are not included in the official data export. You can export them here.
-                        <button id="exportBookmarks" type="button">Export Bookmarks</button>
-                    </p>
-                    <p><strong>No tweet-headers.js?</strong><br>
-                        If you are unable to get your data export, you can use the following option.<br>
-                        This option is much slower and less reliable. It can remove around 3.000 Tweets per hour (replies too, when enabled above).<br>
-                        <label><input type="checkbox" id="slowDeleteReplies" checked /> Also delete replies</label><br>
-                        <button id="slowDelete" type="button" disabled>Slow delete without file</button>
-                    </p>
-                    <p><strong>Unfollow everyone</strong><br>
-                        It's time to let go. This will unfollow everyone you follow.<br>
-                        <button id="unfollowEveryone" type="button">Unfollow everyone</button>
-                    </p>
-                    <p><small>${TweetsXer.version}</small></p>
+            <div class="tx-inner">
+                <div class="tx-head">
+                    <h2 class="tx-title" id="tweetsXer_title">TweetXer</h2>
+                </div>
+                <p class="tx-info" id="info">Please wait for your profile to load. If this message doesn't go away after some seconds, something isn't working.</p>
+                <div class="tx-start" id="start">
+                    <div class="tx-row">
+                        <label class="tx-file">
+                            <input type="file" id="${this.dId}_file" class="tx-file-input" disabled />
+                            <span class="tx-btn tx-file-btn">Choose data export file</span>
+                        </label>
+                        <button type="button" class="tx-link" id="toggleAdvanced" aria-expanded="false" aria-controls="advanced">Advanced options</button>
+                    </div>
+                    <div class="tx-advanced" id="advanced" hidden>
+                        <div class="tx-section">
+                            <label class="tx-check"><input type="checkbox" class="tx-checkbox" id="skipFromOldest" checked /><span>Skip from the oldest (uncheck to skip from the newest)</span></label>
+                            <div class="tx-field">
+                                <label class="tx-label" for="skipCount">How many entries to skip before selecting a file (Tweets, Favs or DMs). Leave empty to calculate it automatically; enter 0 to disable the calculation.</label>
+                                <input id="skipCount" class="tx-input" type="number" inputmode="numeric" value="" />
+                            </div>
+                        </div>
+                        <div class="tx-section">
+                            <h3 class="tx-section-title">Supported files</h3>
+                            <ul class="tx-list">
+                                <li>tweet-headers.js to delete Tweets (around 3.000 per hour; requests are paced to avoid tripping rate limits)</li>
+                                <li>direct-message-header.js and direct-message-group-headers.js to delete DMs (around 800 per 15 minutes)</li>
+                                <li>like.js to delete Favs (500 per 15 minutes; only works for the most recent few thousands)</li>
+                            </ul>
+                        </div>
+                        <div class="tx-section">
+                            <h3 class="tx-section-title">Export bookmarks</h3>
+                            <p class="tx-text">Bookmarks are not included in the official data export. You can export them here.</p>
+                            <div><button id="exportBookmarks" class="tx-btn" type="button">Export bookmarks</button></div>
+                        </div>
+                        <div class="tx-section">
+                            <h3 class="tx-section-title">No tweet-headers.js?</h3>
+                            <p class="tx-text">If you are unable to get your data export, you can use the following option. This option is much slower and less reliable. It can remove around 3.000 Tweets per hour (replies too, when enabled below).</p>
+                            <label class="tx-check"><input class="tx-checkbox" type="checkbox" id="slowDeleteReplies" checked /><span>Also delete replies</span></label>
+                            <div><button id="slowDelete" class="tx-btn" type="button" disabled>Slow delete without file</button></div>
+                        </div>
+                        <div class="tx-section">
+                            <h3 class="tx-section-title">Unfollow everyone</h3>
+                            <p class="tx-text">It's time to let go. This will unfollow everyone you follow.</p>
+                            <div><button id="unfollowEveryone" class="tx-btn" type="button">Unfollow everyone</button></div>
+                        </div>
+                        <p class="tx-version">${TweetsXer.version}</p>
                     </div>
                 </div>
             </div>
@@ -990,11 +1379,8 @@
       document.body.insertBefore(div, document.body.firstChild);
       document.getElementById('toggleAdvanced').addEventListener('click', () => {
         const adv = document.getElementById('advanced');
-        if (adv.style.display === 'none') {
-          adv.style.display = 'block';
-        } else {
-          adv.style.display = 'none';
-        }
+        adv.hidden = !adv.hidden;
+        document.getElementById('toggleAdvanced').setAttribute('aria-expanded', String(!adv.hidden));
         TweetsXer.positionProgressBar(); // the banner height changed
       });
       // arrow wrappers keep `this` bound to TweetsXer inside the handlers
