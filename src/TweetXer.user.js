@@ -717,11 +717,22 @@
           !button.closest('[data-slot="embedded-tweet-frame"]')) || null;
     },
 
-    // Stable id of the post an article belongs to (quoted tweets excluded)
+    // Author handle of a status permalink, or null for links to anything else
+    statusLinkAuthor (anchor) {
+      const parts = (anchor.getAttribute('href') || '').split('?')[0].split('/').filter(Boolean);
+      const offset = /^https?:$/.test(parts[0]) ? 2 : 0;
+      return parts[offset + 1] === 'status' ? (parts[offset] || '').toLowerCase() : null;
+    },
+
+    // Stable id of the post an article belongs to (quoted tweets excluded).
+    // Prefer our own permalink so a quoted/context link can't stand in for it.
     statusKeyOf (article) {
-      const link = Array.from(article.querySelectorAll('a[href*="/status/"]'))
-        .find((anchor) => !anchor.closest('[data-slot="embedded-tweet-frame"]'));
-      if (!link) return null;
+      const links = Array.from(article.querySelectorAll('a[href*="/status/"]'))
+        .filter((anchor) => !anchor.closest('[data-slot="embedded-tweet-frame"]'));
+      if (links.length === 0) return null;
+
+      const me = (this.username || '').toLowerCase();
+      const link = links.find((anchor) => this.statusLinkAuthor(anchor) === me) || links[0];
       const href = (link.getAttribute('href') || '').split('?')[0];
       return (href.match(/\/status\/(\d+)/) || [])[1] || href || null;
     },
@@ -732,11 +743,7 @@
       if (!me) return false;
       return Array.from(article.querySelectorAll('a[href*="/status/"]'))
         .filter((anchor) => !anchor.closest('[data-slot="embedded-tweet-frame"]'))
-        .some((anchor) => {
-          const parts = (anchor.getAttribute('href') || '').split('?')[0].split('/').filter(Boolean);
-          const offset = /^https?:$/.test(parts[0]) ? 2 : 0;
-          return (parts[offset] || '').toLowerCase() === me && parts[offset + 1] === 'status';
-        });
+        .some((anchor) => this.statusLinkAuthor(anchor) === me);
     },
 
     // Next post to process in slow delete: first post not handled in this run.
@@ -749,16 +756,22 @@
       }
 
       for (const row of document.querySelectorAll('div[data-navigation-stop]')) {
-        const article = Array.from(row.querySelectorAll('article')).find((candidate) => {
-          if (candidate.closest('[data-slot="embedded-tweet-frame"]')) return false;
+        let article = null;
+        let headerMore = null;
+        for (const candidate of row.querySelectorAll('article')) {
+          if (candidate.closest('[data-slot="embedded-tweet-frame"]')) continue;
           const more = this.findHeaderMore(candidate);
-          return !!more && more.closest('article') === candidate;
-        });
+          if (more && more.closest('article') === candidate) {
+            article = candidate;
+            headerMore = more;
+            break;
+          }
+        }
         if (!article) continue;
 
         const key = this.statusKeyOf(article);
         if (!key || handledKeys.has(key)) continue;
-        return { row, article, more: this.findHeaderMore(article), key };
+        return { row, article, more: headerMore, key };
       }
       return null;
     },
