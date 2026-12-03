@@ -245,13 +245,33 @@ Maintained in [BobbyWibowo/userscripts](https://github.com/BobbyWibowo/userscrip
 
 ## TweetXer
 
-[`src/TweetXer.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/TweetXer.user.js) deletes all your own Tweets, Favs, and DMs on X/Twitter (data-export driven, with a slower no-file mode), unfollows everyone, or exports your bookmarks. This repo's version is a refactor of the [upstream TweetXer](https://greasyfork.org/en/scripts/476062-tweetxer) and is only available here; it is not published on Greasyfork or similar sites. What changed for users:
+Delete all of your own Tweets, likes and DMs on X/Twitter using your data export. You can also use the slower no-file mode, unfollow everyone, or export your bookmarks. TweetXer is a maintained refactor of the original [TweetXer](https://greasyfork.org/en/scripts/476062-tweetxer).
 
-- **Explicit start/stop**: the script stays idle with a small dismissible notice instead of injecting its banner on every page load and navigating you to your profile. You start and stop it from your userscript manager's menu (a manager with menu-command support is required, e.g. Tampermonkey or Violentmonkey), and it confirms you're on your own profile with a valid session before doing anything.
-- **Background-tab safe**: waits and request pacing run in a Web Worker, so browser timer throttling no longer stalls or breaks a run.
-- **Nothing fails silently**: requests are paced, carry a fresh transaction id, retry with backoff, and rate limits are waited out with a visible countdown; items that ultimately fail are reported at the end instead of being dropped. (Upstream also mis-detected rate limits during bookmark export and could get stuck fetching forever.)
-- **Accurate slow delete**: only your own Tweets are counted, removals are verified before counting, other people's Tweets (Replies tab) are skipped and tallied, and the run no longer ends early when the timeline is momentarily empty.
-- **No hangs or crashes**: overlays that never appear time out, and problems are shown inline in the banner and notice box instead of only in the console.
-- **Working bookmark export**: correct cursor pagination, auth-error handling, empty-result reporting, and a real download link.
-- **Correct counts and skipping**: compact counts like "12.3K" parse correctly, automatic skipping includes a safety tolerance, and the skip count and direction (oldest or newest first) can be set manually.
-- **Live progress UI**: a progress bar pinned to the top of the screen with live status text, and the controls lock while a run is active to prevent double starts.
+### How to use
+
+1. Open your own profile on x.com and choose **Start TweetXer** from your userscript manager's menu (a manager with menu-command support is required, e.g. Tampermonkey or Violentmonkey).
+2. Optionally open **Advanced options** to export your bookmarks, enable the slower no-file mode, or adjust how many entries to skip.
+3. Select a file from your X data export:
+   - `tweet-headers.js` to delete Tweets
+   - `like.js` to delete likes
+   - `direct-message-header.js` / `direct-message-group-headers.js` to delete DM conversations
+
+### Features
+
+- **Works with both X layouts**: the new profile and timeline layout and the older one are detected and handled automatically.
+- **Start and stop on demand**: the script stays idle until you start it from the userscript manager's menu, checks that you are on your own profile with a valid session, and can be stopped at any time. Each run locks the controls to prevent double starts.
+- **Paced, resilient deletion**: Tweets, likes and DM conversations are deleted through X's own endpoints at a limited rate, with automatic retries and rate-limit countdowns. Anything that ultimately fails is reported instead of being dropped silently.
+- **Accurate slow delete**: the no-file mode walks your profile, deletes or undoes posts one by one, counts only your own posts, verifies each removal, and skips other people's posts (for example in the Replies tab).
+- **Unfollow and bookmark export**: unfollow everyone, and export bookmarks (which are not included in the official data export) with proper error reporting and a download link.
+- **Background-tab safe**: waits and request pacing run in a Web Worker, so browser timer throttling does not stall a run.
+- **Polished interface**: the banner uses its own styling in X's light and dark design, with custom buttons, checkboxes, a file picker and a progress bar, plus accessibility and right-to-left support.
+- **Clear progress and errors**: a progress bar stays pinned to the top of the screen with live status text, and problems are shown inline in the banner as well as in the console. Overlays that never appear time out instead of hanging.
+- **Flexible skipping**: automatic skipping includes a safety tolerance, and you can set the skip count and direction (oldest or newest first) manually in Advanced options.
+
+### Notes
+
+- The Tweet count is read from the profile header. In non-English UIs the count may not be recognised; automatic skipping is then disabled and the count is assumed to be 1,000,000 (you can set how many entries to skip manually).
+- DMs are deleted per conversation by default.
+- Reload X after a run to confirm the result.
+
+Source: [`src/TweetXer.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/TweetXer.user.js)
