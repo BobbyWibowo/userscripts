@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.1
+// @version            1.1.2
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,10 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.2 (2026-12-03)
+   *  - Remove X's trailing ellipsis from shortened external-link labels when expanding them for copied text.
+   *  - Avoid treating unrelated legacy text buttons as Show more, so unfurled old-layout posts no longer gain a false trailing ellipsis.
    *
    * Version 1.1.1 (2026-12-03)
    *  - Prevent duplicate current-layout buttons by limiting legacy role=link handling to actual quote cards and keeping name-container lookup inside the owning article.
