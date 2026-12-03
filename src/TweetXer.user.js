@@ -1856,13 +1856,6 @@
         // give the Tweets a chance to load; increase/decrease if necessary
         await TweetsXer.sleep(1200);
 
-        // hide recommended profiles and other non-Tweet rows (old layout only;
-        // the new layout's non-post rows have no article to act on)
-        if (!newLayout) {
-          document.querySelectorAll('section [data-testid="cellInnerDiv"]>div>div>div').forEach(x => x.remove());
-          document.querySelectorAll('section [data-testid="cellInnerDiv"]>div>div>[role="link"]').forEach(x => x.remove());
-        }
-
         try {
           const target = nextTarget();
           if (!target) continue; // the loop top re-sleeps, so this isn't a tight loop
