@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.0.5
+// @version            1.1.0
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,12 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.0 (2026-12-03)
+   *  - Support the legacy X layout alongside the current layout, including tweet text, author identity, quote cards, media types, link cards, replies, and photo-overlay galleries.
+   *  - Add copy buttons to legacy tweets and quoted cards, inserting them into the Grok/More action group as soon as the caret renders without relying on generated CSS class names.
+   *  - Handle legacy reply overlays: parse the immediately preceding parent article and count the focal post's gallery media instead of the parent or background post.
+   *  - Detect the legacy Show more control outside tweetText so folded posts still end with an ellipsis.
    *
    * Version 1.0.5 (2026-12-03)
    *  - Resolve author identity from the status-link author and profile href, preserving emoji-only and @-prefixed display names; ignore avatars, tweet-body mentions, and quoted authors.
