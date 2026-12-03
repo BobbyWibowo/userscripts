@@ -1143,6 +1143,34 @@
     return formatMediaCounts(findGalleryMediaSummary(tweetElement) ?? findMediaCounts(tweetElement));
   }
 
+  const X_STATUS_HOSTS = new Set([
+    'x.com',
+    'www.x.com',
+    'mobile.x.com',
+    'twitter.com',
+    'www.twitter.com',
+    'mobile.twitter.com'
+  ]);
+
+  /**
+   * Resolves an X/Twitter status link without accepting external lookalikes.
+   * @param {HTMLAnchorElement} link - Status-like anchor.
+   * @returns {string} Canonical origin and status path, or empty.
+   */
+  function getCanonicalStatusLink (link) {
+    let url;
+    try {
+      url = new URL(link.href);
+    } catch {
+      return '';
+    }
+    if (!/^https?:$/.test(url.protocol) || !X_STATUS_HOSTS.has(url.hostname.toLowerCase())) {
+      return '';
+    }
+    const match = url.pathname.match(/^(.*\/status\/\d+)/);
+    return match ? `${url.origin}${match[1]}` : '';
+  }
+
   /**
    * Finds the link from a tweet element.
    * @param {Object} param - Object containing the tweet element.
@@ -1153,8 +1181,8 @@
     const quoteContext = findQuoteContext(tweetElement);
     for (const link of tweetElement.querySelectorAll(SELECTORS.STATUS_LINK)) {
       if (quoteContext?.contains(link)) continue;
-      const match = link.href.match(/^(.*\/status\/\d+)/);
-      if (match) return match[1];
+      const statusLink = getCanonicalStatusLink(link);
+      if (statusLink) return statusLink;
     }
     return '';
   };
