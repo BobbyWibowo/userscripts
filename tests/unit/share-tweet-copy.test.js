@@ -255,6 +255,17 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toContain('https://x.com/legacy_name/status/777');
   });
 
+  it('does not treat unrelated legacy text buttons as folded text', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildLegacyTweet({
+      textHtml: 'Legacy body <button type="button">Not Show more</button>'
+    });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).toContain('Not Show more');
+    expect(api.copiedText()).not.toContain('…');
+  });
+
   it('detects the legacy Show more control outside tweetText', async () => {
     const api = await loadShareTweetCopy();
     const article = buildLegacyTweet({ textHtml: 'Folded legacy body', showMore: true });
@@ -822,6 +833,12 @@ describe('Share Tweet Copy', () => {
       textHtml: '<a target="_blank" title="https://expanded.example/full" href="https://t.co/a">t.co/a…</a>'
     }));
     expect(api.copiedText()).toContain('https://expanded.example/full');
+
+    await clickCopy(await openTweet(api, {
+      textHtml: '<a target="_blank" href="https://t.co/b">youtube.com/shorts/foo…</a>'
+    }));
+    expect(api.copiedText()).toContain('youtube.com/shorts/foo');
+    expect(api.copiedText()).not.toContain('foo…');
   });
 
   it('converts every br into a newline and keeps the font separation', async () => {
