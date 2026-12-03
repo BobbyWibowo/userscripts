@@ -12,7 +12,9 @@
 
 ## Bilibili Blocked Users Exporter
 
-[`src/bilibili-blocked-users-exporter.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/bilibili-blocked-users-exporter.user.js) exports your own Bilibili blocked-user list to a structured JSON file. It always includes each blocked user's MID, username, follower count and profile URL. Optionally, it can also fetch each blocked user's most recent videos and include their titles, links, publication dates, views, likes, favorites, views-to-likes ratio and tags, plus a per-user summary.
+Source: [`src/bilibili-blocked-users-exporter.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/bilibili-blocked-users-exporter.user.js)
+
+This script exports your own Bilibili blocked-user list to a structured JSON file. It always includes each blocked user's MID, username, follower count and profile URL. Optionally, it can also fetch each blocked user's most recent videos and include their titles, links, publication dates, views, likes, favorites, views-to-likes ratio and tags, plus a per-user summary.
 
 The export is read-only: it does not block, unblock or modify anything. Requests use your existing logged-in Bilibili session, go only to Bilibili's own API, and the JSON file is generated locally in your browser. You must be logged in to Bilibili for the export to work.
 
@@ -90,6 +92,8 @@ The export is read-only: it does not block, unblock or modify anything. Requests
 - The script uses Bilibili's current web API, including WBI request signing. If Bilibili changes that API, the script may need an update.
 
 ## Share Tweet Copy
+
+Source: [`src/share-tweet-copy.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/share-tweet-copy.user.js)
 
 Copy tweets from X/Twitter in a clean, quote-ready format: author, tweet text, typed media and link summary, and the canonical status link. Replies and quote tweets can include their immediate context.
 
@@ -245,6 +249,8 @@ Maintained in [BobbyWibowo/userscripts](https://github.com/BobbyWibowo/userscrip
 
 ## TweetXer
 
+Source: [`src/TweetXer.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/TweetXer.user.js)
+
 Delete all of your own Tweets, likes and DMs on X/Twitter using your data export. You can also use the slower no-file mode, unfollow everyone, or export your bookmarks. TweetXer is a maintained refactor of the original [TweetXer](https://greasyfork.org/en/scripts/476062-tweetxer).
 
 ### How to use
@@ -273,5 +279,3 @@ Delete all of your own Tweets, likes and DMs on X/Twitter using your data export
 - The Tweet count is read from the profile header. In non-English UIs the count may not be recognised; automatic skipping is then disabled and the count is assumed to be 1,000,000 (you can set how many entries to skip manually).
 - DMs are deleted per conversation by default.
 - Reload X after a run to confirm the result.
-
-Source: [`src/TweetXer.user.js`](https://github.com/BobbyWibowo/userscripts/blob/main/src/TweetXer.user.js)
