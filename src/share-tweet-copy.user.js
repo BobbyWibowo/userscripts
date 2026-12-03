@@ -455,10 +455,14 @@
    * @returns {boolean} Whether the element already owns a copy button.
    */
   function hasOwnCopyButton (tweetElement) {
+    const legacyQuote = tweetElement.matches(SELECTORS.LEGACY_QUOTE_CONTAINER)
+      ? tweetElement
+      : findQuoteContext(tweetElement);
     return [...tweetElement.querySelectorAll('.copy-tweet-button')].some(button => {
-      if (button.closest(SELECTORS.LEGACY_QUOTE_CONTAINER) === tweetElement) return true;
-      return button.closest('article') === tweetElement &&
-        !button.closest(SELECTORS.LEGACY_QUOTE_CONTAINER);
+      const roleLink = button.closest(SELECTORS.LEGACY_QUOTE_CONTAINER);
+      if (roleLink === tweetElement) return true;
+      if (legacyQuote && roleLink === legacyQuote) return false;
+      return button.closest('article') === tweetElement;
     });
   }
 
@@ -570,10 +574,14 @@
     const legacyHeaderHost = quoteContainer || legacyPlacement || !isLegacyQuote
       ? null
       : findLegacyHeaderHost(tweetElement);
+    const ownNameContainer = quoteContainer || legacyPlacement || legacyHeaderHost
+      ? null
+      : [...tweetElement.querySelectorAll(SELECTORS.NAME_CONTAINER)]
+          .find(element => element.closest('article') === tweetElement);
     const nameElement = quoteContainer ??
       legacyPlacement?.host ??
       legacyHeaderHost ??
-      tweetElement.querySelector(SELECTORS.NAME_CONTAINER);
+      ownNameContainer;
     if (!nameElement) {
       return;
     }
