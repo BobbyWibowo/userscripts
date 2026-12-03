@@ -730,6 +730,17 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toBe('Test User (@testuser) Test User @testuser');
   });
 
+  it('rejects external status lookalike links', async () => {
+    const api = await loadShareTweetCopy();
+    const article = buildTweet({
+      statusHref: null,
+      textHtml: '<a target="_blank" href="https://evil.example/status/999">status lookalike</a>'
+    });
+    api.fire(article);
+    await clickCopy(article.querySelector('.copy-tweet-button'));
+    expect(api.copiedText()).not.toContain('evil.example');
+  });
+
   it('never emits undefined placeholders when the status link is missing', async () => {
     const api = await loadShareTweetCopy();
     await clickCopy(await openTweet(api, { statusHref: null }));
