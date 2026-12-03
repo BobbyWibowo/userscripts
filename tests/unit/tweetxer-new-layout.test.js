@@ -105,6 +105,29 @@ describe('TweetXer new-layout support', () => {
     expect(menu.dataset.opens).toBe('1');
   });
 
+  it('keys posts by their own permalink when another status link comes first', async () => {
+    installNewProfile();
+    setSessionCookie();
+    mockFetch();
+    const tx = await loadTweetXer();
+    await startReady(tx);
+
+    installNewTimeline({
+      tweets: [
+        { id: '101', author: 'testuser', leadingStatusId: '777' },
+        { id: '102', author: 'testuser', leadingStatusId: '777' }
+      ]
+    });
+
+    document.getElementById('slowDelete').click();
+    await pump(() => infoText().includes('skipped'), 60000);
+
+    // Without the own-link preference both rows would share key "777" and the
+    // second one would be skipped as already handled.
+    expect(document.querySelectorAll('[data-navigation-stop]')).toHaveLength(0);
+    expect(infoText()).toContain('2 deleted, 0 skipped');
+  });
+
   it('confirms localized dialogs by matching the action against the heading', async () => {
     installNewProfile();
     setSessionCookie();

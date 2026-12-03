@@ -318,6 +318,7 @@ export const installNewTimeline = ({
 
     const inner = document.createElement('article');
     inner.innerHTML = `
+      ${tweet.leadingStatusId ? `<a href="/context/status/${tweet.leadingStatusId}">context</a>` : ''}
       <div>
         <a href="/${tweet.author}/status/${tweet.id}">post</a>
         <button data-slot="xds-menu-trigger" aria-haspopup="menu" aria-label="More">More</button>
