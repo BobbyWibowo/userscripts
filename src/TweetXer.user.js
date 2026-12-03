@@ -309,25 +309,150 @@
       }));
     },
 
+    // ---- Layout helpers -------------------------------------------------
+    // X serves the old and the new layout to different accounts (and can switch
+    // over time), so DOM-driven flows detect the layout instead of assuming one.
+
+    // True when the page is rendered with the new (data-testid-less) layout
+    isNewLayout () {
+      if (document.querySelector('[data-testid="tweet"]')) return false;
+      if (document.querySelector('div[data-navigation-stop] article')) return true;
+      if (document.querySelector('[data-testid="ScrollSnap-List"]') || document.querySelector('[data-testid="primaryColumn"]')) return false;
+      return !!document.querySelector('[data-slot="xds-menu-trigger"]');
+    },
+
+    // Header "More" button of a post. The new layout reuses the same menu-trigger
+    // slot for Repost/Share, so skip the action row and quoted tweets.
+    findHeaderMore (article) {
+      return Array.from(article.querySelectorAll('button[data-slot="xds-menu-trigger"]'))
+        .find((button) => !button.closest('[role="group"]') &&
+          !button.hasAttribute('data-engagement-action') &&
+          !button.closest('[data-slot="embedded-tweet-frame"]')) || null;
+    },
+
+    // Repost action button of a post. aria-pressed tells whether this account has
+    // reposted it, which stays meaningful in any UI language.
+    findRepostButton (article) {
+      return Array.from(article.querySelectorAll('button[data-slot="xds-menu-trigger"][aria-pressed]'))
+        .find((button) => !button.hasAttribute('data-engagement-action') &&
+          !button.closest('[data-slot="embedded-tweet-frame"]')) || null;
+    },
+
+    // Stable id of the post an article belongs to (quoted tweets excluded)
+    statusKeyOf (article) {
+      const link = Array.from(article.querySelectorAll('a[href*="/status/"]'))
+        .find((anchor) => !anchor.closest('[data-slot="embedded-tweet-frame"]'));
+      if (!link) return null;
+      const href = (link.getAttribute('href') || '').split('?')[0];
+      return (href.match(/\/status\/(\d+)/) || [])[1] || href || null;
+    },
+
+    // True when the article's own status link points at this account
+    isOwnPost (article) {
+      const me = (this.username || '').toLowerCase();
+      if (!me) return false;
+      return Array.from(article.querySelectorAll('a[href*="/status/"]'))
+        .filter((anchor) => !anchor.closest('[data-slot="embedded-tweet-frame"]'))
+        .some((anchor) => {
+          const parts = (anchor.getAttribute('href') || '').split('?')[0].split('/').filter(Boolean);
+          const offset = /^https?:$/.test(parts[0]) ? 2 : 0;
+          return (parts[offset] || '').toLowerCase() === me && parts[offset + 1] === 'status';
+        });
+    },
+
+    // Next post to process in slow delete: first post not handled in this run.
+    // New-layout rows can be recycled by the virtualizer, so handled posts are
+    // tracked by status id rather than by DOM node.
+    findSlowDeleteTarget (handledKeys) {
+      if (!this.isNewLayout()) {
+        const more = document.querySelector(this.more);
+        return more ? { more, article: more.closest('[data-testid="tweet"]') } : null;
+      }
+
+      for (const row of document.querySelectorAll('div[data-navigation-stop]')) {
+        const article = Array.from(row.querySelectorAll('article')).find((candidate) => {
+          if (candidate.closest('[data-slot="embedded-tweet-frame"]')) return false;
+          const more = this.findHeaderMore(candidate);
+          return !!more && more.closest('article') === candidate;
+        });
+        if (!article) continue;
+
+        const key = this.statusKeyOf(article);
+        if (!key || handledKeys.has(key)) continue;
+        return { row, article, more: this.findHeaderMore(article), key };
+      }
+      return null;
+    },
+
+    // Confirmation button of a dialog in either layout. The old layout marks it
+    // with a testid; the new one has no stable attribute, so the action button is
+    // identified as the one whose label appears in the dialog heading (Cancel
+    // never does), which keeps working in localized UIs.
+    findConfirmButton (dialog) {
+      if (!dialog) return null;
+      const legacy = dialog.querySelector('[data-testid="confirmationSheetConfirm"]') ||
+        document.querySelector('[data-testid="confirmationSheetConfirm"]');
+      if (legacy) return legacy;
+
+      const heading = (dialog.querySelector('h1, h2, h3, [role="heading"]')?.textContent || '').trim().toLowerCase();
+      const buttons = Array.from(dialog.querySelectorAll('button'))
+        .filter((button) => (button.textContent || '').trim());
+      if (!heading || buttons.length === 0) return null;
+
+      const byHeading = buttons.find((button) => heading.includes((button.textContent || '').trim().toLowerCase()));
+      return byHeading || (buttons.length >= 2 ? buttons[buttons.length - 1] : null);
+    },
+
+    async waitForConfirmButton (timeout = 10000) {
+      const deadline = Date.now() + timeout;
+      while (!this.stopRequested && Date.now() < deadline) {
+        const legacy = document.querySelector('[data-testid="confirmationSheetConfirm"]');
+        if (legacy) return legacy;
+        const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).pop();
+        const button = this.findConfirmButton(dialog);
+        if (button) return button;
+        await this.sleep(150);
+      }
+      return null;
+    },
+
     // Opens the Posts tab (wantReplies = false) or the Replies tab (wantReplies = true)
     // of the profile if it isn't already open. Returns false if the tab can't be found.
     async selectProfileTab (wantReplies) {
       const currentTab = () => window.location.pathname.split('/').filter(Boolean)[1];
-      const wanted = wantReplies ? 'with_replies' : undefined;
-      if (currentTab() === wanted) return true;
+      const onReplies = () => currentTab() === 'with_replies';
+      const onMainTab = () => [undefined, 'all'].includes(currentTab());
+      if (wantReplies ? onReplies() : onMainTab()) return true;
 
-      const tabs = Array.from(document.querySelectorAll('[data-testid="ScrollSnap-List"] a'));
-      const hrefOf = (a) => (a.getAttribute('href') || '').toLowerCase();
+      // Old layout: scroll-snap tab links
+      const legacyTabs = Array.from(document.querySelectorAll('[data-testid="ScrollSnap-List"] a'));
+      if (legacyTabs.length > 0) {
+        const hrefOf = (a) => (a.getAttribute('href') || '').toLowerCase();
+        const tab = wantReplies
+          ? (legacyTabs.find((a) => hrefOf(a).endsWith('/with_replies')) || legacyTabs[1])
+          : (legacyTabs.find((a) => hrefOf(a) === `/${this.username}`.toLowerCase()) || legacyTabs[0]);
+        if (!tab) return false;
+
+        tab.click();
+        // wait for the URL to change, then give the timeline time to load
+        for (let i = 0; i < 20 && !(wantReplies ? onReplies() : onMainTab()); i++) await this.sleep(250);
+        await this.sleep(2000);
+        return wantReplies ? onReplies() : onMainTab();
+      }
+
+      // New layout: [role="tab"] list. The first tab (Posts/All) is a button and
+      // the others are links to /with_replies, /reposts and /media.
+      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+      if (tabs.length === 0) return false;
       const tab = wantReplies
-        ? (tabs.find((a) => hrefOf(a).endsWith('/with_replies')) || tabs[1])
-        : (tabs.find((a) => hrefOf(a) === `/${this.username}`.toLowerCase()) || tabs[0]);
+        ? tabs.find((t) => (t.getAttribute('href') || t.closest('a')?.getAttribute('href') || '').toLowerCase().endsWith('/with_replies'))
+        : tabs[0];
       if (!tab) return false;
 
       tab.click();
-      // wait for the URL to change, then give the timeline time to load
-      for (let i = 0; i < 20 && currentTab() !== wanted; i++) await this.sleep(250);
+      for (let i = 0; i < 20 && !(wantReplies ? onReplies() : onMainTab()); i++) await this.sleep(250);
       await this.sleep(2000);
-      return currentTab() === wanted;
+      return wantReplies ? onReplies() : onMainTab();
     },
 
     getCookie (name) {
@@ -1177,16 +1302,13 @@
     async getTweetCount () {
       await TweetsXer.sleep(1000);
 
-      function extractTweetCount (selector) {
-        const element = document.querySelector(selector);
-        if (!element) return null;
-
+      function parseTweetCount (text) {
         // End-anchored so digits in the name or handle can't be mistaken for the
         // count. Only English-style compact suffixes (K/M/B) are understood;
         // other locales may render counts differently (e.g. "万" in Japanese),
         // in which case this returns null and the script falls back to 1,000,000.
-        const text = element.textContent.trim();
-        const match = text.match(/([\d.,]+)\s*([KMB]?)\s+\w+$/i) || text.match(/([\d.,]+)\s*([KMB]?)$/i);
+        const value = String(text || '').trim();
+        const match = value.match(/([\d.,]+)\s*([KMB]?)\s+\w+$/i) || value.match(/([\d.,]+)\s*([KMB]?)$/i);
         if (!match) return null;
 
         const num = parseFloat(match[1].replace(/,/g, ''));
@@ -1196,6 +1318,11 @@
         return Math.round(num * multiplier);
       }
 
+      function extractTweetCount (selector) {
+        const element = document.querySelector(selector);
+        return element ? parseTweetCount(element.textContent) : null;
+      }
+
       let countSource = 'primaryColumn';
       try {
         TweetsXer.TweetCount = extractTweetCount('[data-testid="primaryColumn"]>div>div>div');
@@ -1203,6 +1330,18 @@
         if (!TweetsXer.TweetCount) {
           countSource = 'TopNavBar';
           TweetsXer.TweetCount = extractTweetCount('[data-testid="TopNavBar"]>div>div');
+        }
+
+        if (!TweetsXer.TweetCount) {
+          // New layout: the count is a bare leaf node ("1,234 posts") next to the
+          // display name in the profile header. Follower/following counts are
+          // links there, so ignore anything inside an anchor.
+          countSource = 'profileHeader';
+          const leaf = Array.from(document.querySelectorAll('main div, main span'))
+            .find((element) => element.children.length === 0 &&
+              !element.closest('a') &&
+              /^\s*[\d.,]+\s*[KMB]?\s+\S+\s*$/i.test(element.textContent || ''));
+          TweetsXer.TweetCount = leaf ? parseTweetCount(leaf.textContent) : null;
         }
 
         if (!TweetsXer.TweetCount) {
@@ -1250,16 +1389,18 @@
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
       await TweetsXer.sleep(2000); // give X time to load the next batch
 
+      const newLayout = TweetsXer.isNewLayout();
+      const handledKeys = new Set();
+      const nextTarget = () => TweetsXer.findSlowDeleteTarget(handledKeys);
+
       let consecutiveErrors = 0;
       const maxConsecutiveErrors = 5;
       let hitErrorLimit = false;
       let skippedCount = 0;
 
-      const more = TweetsXer.more;
-
       let emptyChecks = 0;
       while (emptyChecks < 5 && !TweetsXer.stopRequested) {
-        if (document.querySelectorAll(more).length === 0) {
+        if (!nextTarget()) {
           if (document.hidden) {
             // Browsers pause scroll/visibility-driven loading in hidden tabs, so X can't load
             // older Tweets right now. Wait for the tab to come back instead of giving up.
@@ -1280,17 +1421,20 @@
         // give the Tweets a chance to load; increase/decrease if necessary
         await TweetsXer.sleep(1200);
 
-        // hide recommended profiles and other non-Tweet rows
-        document.querySelectorAll('section [data-testid="cellInnerDiv"]>div>div>div').forEach(x => x.remove());
-        document.querySelectorAll('section [data-testid="cellInnerDiv"]>div>div>[role="link"]').forEach(x => x.remove());
+        // hide recommended profiles and other non-Tweet rows (old layout only;
+        // the new layout's non-post rows have no article to act on)
+        if (!newLayout) {
+          document.querySelectorAll('section [data-testid="cellInnerDiv"]>div>div>div').forEach(x => x.remove());
+          document.querySelectorAll('section [data-testid="cellInnerDiv"]>div>div>[role="link"]').forEach(x => x.remove());
+        }
 
         try {
-          const moreElement = document.querySelector(more);
-          if (!moreElement) continue; // the loop top re-sleeps, so this isn't a tight loop
-          const article = moreElement.closest('[data-testid="tweet"]');
+          const target = nextTarget();
+          if (!target) continue; // the loop top re-sleeps, so this isn't a tight loop
+          const { more, article } = target;
 
           // aim to center the Tweet in the viewport
-          const rect = moreElement.getBoundingClientRect();
+          const rect = more.getBoundingClientRect();
           const targetY = window.scrollY + rect.top - window.innerHeight / 2 + rect.height / 2;
           TweetsXer.smoothScrollTo(targetY, 700); // not awaited, so deletion isn't delayed
 
@@ -1298,33 +1442,65 @@
 
           // everything below is scoped to this one Tweet (article), so a re-render
           // can't make us act on, or verify, a different Tweet
-          const unretweet = article.querySelector('[data-testid="unretweet"]');
-          if (unretweet) {
-            // if it is a Retweet, unretweet it
-            unretweet.click();
-            const confirmURT = await waitForElemToExist('[data-testid="unretweetConfirm"]');
-            confirmURT.click();
-            await TweetsXer.sleep(500);
-            article.remove(); // Retweets can stay in the timeline after undoing, so remove manually
-          } else {
-            // delete Tweet
-            moreElement.click();
-
-            const menu = await waitForElemToExist('[role="menuitem"]');
-            if (menu.textContent.includes('@')) {
-              // not our Tweet (the menu offers follow/unfollow), so skip it and don't count it
-              // (this is what happens to other people's Tweets shown in the Replies tab)
-              moreElement.click();
-              article.remove();
+          if (newLayout) {
+            const repostButton = TweetsXer.findRepostButton(article);
+            if (repostButton && repostButton.getAttribute('aria-pressed') === 'true') {
+              // This row reposts someone else's Tweet: undo it through the repost
+              // menu, whose first entry is the undo action
+              repostButton.click();
+              const menu = await waitForElemToExist('[role="menuitem"]');
+              menu.click();
+              // Undoing may or may not ask for a confirmation
+              const confirm = await TweetsXer.waitForConfirmButton(1500);
+              if (confirm) confirm.click();
+              await TweetsXer.sleep(500);
+              handledKeys.add(target.key); // the undone row can stay mounted
+            } else if (!TweetsXer.isOwnPost(article)) {
+              // Posts by other accounts (shown in the Replies tab) are never touched
+              handledKeys.add(target.key);
               counted = false;
             } else {
-              menu.click();
-              const confirmation = await waitForElemToExist('[data-testid="confirmationSheetConfirm"]');
+              // delete Tweet
+              more.click();
+              const menu = await waitForElemToExist('[role="menuitem"]');
+              menu.click(); // the first entry is Delete for own posts
+              const confirmation = await TweetsXer.waitForConfirmButton();
+              if (!confirmation) throw new Error('Delete confirmation did not appear');
               confirmation.click();
 
               // verify the Tweet is actually gone before counting it
               for (let i = 0; i < 20 && article.isConnected; i++) await TweetsXer.sleep(250);
               if (article.isConnected) throw new Error('Tweet still present after delete');
+            }
+          } else {
+            const unretweet = article.querySelector('[data-testid="unretweet"]');
+            if (unretweet) {
+              // if it is a Retweet, unretweet it
+              unretweet.click();
+              const confirmURT = await waitForElemToExist('[data-testid="unretweetConfirm"]');
+              confirmURT.click();
+              await TweetsXer.sleep(500);
+              article.remove(); // Retweets can stay in the timeline after undoing, so remove manually
+            } else {
+              // delete Tweet
+              more.click();
+
+              const menu = await waitForElemToExist('[role="menuitem"]');
+              if (menu.textContent.includes('@')) {
+                // not our Tweet (the menu offers follow/unfollow), so skip it and don't count it
+                // (this is what happens to other people's Tweets shown in the Replies tab)
+                more.click();
+                article.remove();
+                counted = false;
+              } else {
+                menu.click();
+                const confirmation = await waitForElemToExist('[data-testid="confirmationSheetConfirm"]');
+                confirmation.click();
+
+                // verify the Tweet is actually gone before counting it
+                for (let i = 0; i < 20 && article.isConnected; i++) await TweetsXer.sleep(250);
+                if (article.isConnected) throw new Error('Tweet still present after delete');
+              }
             }
           }
 
@@ -1381,22 +1557,52 @@
         followingLink.click();
         await TweetsXer.sleep(1200);
 
-        // Only cells that actually offer an unfollow button are usable; the first
-        // row is sometimes our own account or a promoted/blocked entry.
+        // Old layout: only cells that actually offer an unfollow button are usable;
+        // the first row is sometimes our own account or a promoted/blocked entry.
         const nextCell = () => Array.from(document.querySelectorAll('[data-testid="UserCell"]'))
           .find((cell) => cell.querySelector('[data-testid$="-unfollow"]'));
 
+        // New layout: no UserCell markup; each row is an <li> whose dialog button
+        // opens the unfollow confirmation. Rows are keyed by account so a row that
+        // stays mounted after unfollowing is never unfollowed twice.
+        const handledAccounts = new Set();
+        const accountOf = (button) => {
+          const link = button.closest('li')?.querySelector('a[href^="/"]');
+          if (!link) return null;
+          return ((link.getAttribute('href') || '').split('/').filter(Boolean)[0] || '').toLowerCase() || null;
+        };
+        const nextDialogButton = () => Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]'))
+          .find((button) => {
+            if (!button.closest('li')) return false;
+            const account = accountOf(button);
+            return !!account && !handledAccounts.has(account);
+          });
+
+        const legacyMode = !!document.querySelector('[data-testid="UserCell"]');
+
         while (!TweetsXer.stopRequested) {
-          const cell = nextCell();
-          if (!cell) break;
+          const cell = legacyMode ? nextCell() : null;
+          const dialogButton = legacyMode ? null : nextDialogButton();
+          if (!cell && !dialogButton) break;
 
           try {
-            cell.scrollIntoView({ behavior: 'smooth' });
-            cell.querySelector('[data-testid$="-unfollow"]').click();
-            const confirm = await waitForElemToExist('[data-testid="confirmationSheetConfirm"]');
-            confirm.click();
-            await TweetsXer.sleep(250); // let the list settle before removing the row
-            cell.remove();
+            if (cell) {
+              cell.scrollIntoView({ behavior: 'smooth' });
+              cell.querySelector('[data-testid$="-unfollow"]').click();
+              const confirm = await waitForElemToExist('[data-testid="confirmationSheetConfirm"]');
+              confirm.click();
+              await TweetsXer.sleep(250); // let the list settle before removing the row
+              cell.remove();
+            } else {
+              const account = accountOf(dialogButton);
+              dialogButton.scrollIntoView({ behavior: 'smooth' });
+              dialogButton.click();
+              const confirm = await TweetsXer.waitForConfirmButton(8000);
+              if (!confirm) throw new Error('Unfollow confirmation did not appear');
+              confirm.click();
+              if (account) handledAccounts.add(account);
+              await TweetsXer.sleep(250);
+            }
             unfollowCount++;
             consecutiveErrors = 0;
             if (unfollowCount % 10 === 0) {
