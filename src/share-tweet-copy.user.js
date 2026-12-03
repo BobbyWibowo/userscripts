@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.0
+// @version            1.1.1
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,12 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.1 (2026-12-03)
+   *  - Prevent duplicate current-layout buttons by limiting legacy role=link handling to actual quote cards and keeping name-container lookup inside the owning article.
+   *  - Cache per-tweet button state so re-rendered and recycled tweets are revalidated without repeated subtree scans.
+   *  - Remove the forced layout read from legacy button placement and reject external lookalike status links while preserving relative X/Twitter URLs.
+   *  - Anchor quoted-tweet buttons to the full header row in the history and likes-history layouts.
    *
    * Version 1.1.0 (2026-12-03)
    *  - Support the legacy X layout alongside the current layout, including tweet text, author identity, quote cards, media types, link cards, replies, and photo-overlay galleries.
