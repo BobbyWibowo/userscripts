@@ -101,11 +101,11 @@ export const loadTweetXer = async ({ manager = true } = {}) => {
 };
 
 /** Own-profile fixture: header, Tweet count, edit button, and profile tabs. */
-export const installProfile = ({ username = 'testuser', tweetCount = '1,234', navCount = '999', tabs = true } = {}) => {
+export const installProfile = ({ username = 'testuser', displayName = 'Tester', tweetCount = '1,234', navCount = '999', tabs = true } = {}) => {
   window.history.replaceState({}, '', `/${username}`);
   document.body.innerHTML = `
     <header data-testid="pageHeader">header</header>
-    <div data-testid="primaryColumn"><div><div><div>${tweetCount ?? ''} Posts</div></div></div></div>
+    <div data-testid="primaryColumn"><div><div><div><div>${displayName}</div><div>${tweetCount ?? ''} Posts</div></div></div></div></div>
     <div data-testid="TopNavBar"><div><div>${navCount ?? ''} Posts</div></div></div>
     <div data-testid="editProfileButton">Edit profile</div>
     <h2>before</h2><h2 class="profileTitle">Profile</h2>

@@ -163,6 +163,20 @@ describe('TweetXer data-export file processing', () => {
     tx.stop();
   });
 
+  it('reads the count from its own leaf when the display name ends in digits', async () => {
+    installProfile({ displayName: 'Bobby2', tweetCount: '12.3K' });
+    setSessionCookie();
+    const fetchMock = mockFetch();
+    const tx = await loadTweetXer();
+
+    const ids = Array.from({ length: 13000 }, (_, index) => `id-${index}`);
+    await startWithFile(tx, ytdFile('tweet_headers', tweetHeadersEntries(ids)));
+
+    // Count 12300 (not the glued "212.3K" from "Bobby2" + "12.3K"), so 50 are skipped
+    expect(await firstDeletedId(fetchMock)).toBe('id-12949');
+    tx.stop();
+  });
+
   it('falls back to the TopNavBar count when the primary column has none', async () => {
     installProfile({ tweetCount: null });
     setSessionCookie();
