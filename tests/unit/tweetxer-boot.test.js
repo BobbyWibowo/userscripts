@@ -52,6 +52,24 @@ describe('TweetXer boot and init', () => {
     expect(document.getElementById('info').textContent).toContain('Select your tweet-headers.js');
   });
 
+  it('renders the self-contained banner structure', async () => {
+    installProfile();
+    setSessionCookie();
+    const tx = await loadTweetXer();
+    await startReady(tx);
+
+    expect(document.getElementById('tweetsXer_styles')).not.toBeNull();
+    expect(document.querySelector('#exportUpload .tx-inner')).not.toBeNull();
+    expect(document.querySelector('#exportUpload .tx-file #exportUpload_file')).not.toBeNull();
+    expect(document.querySelector('#exportUpload .tx-file-btn').textContent).toContain('Choose data export file');
+    expect(document.querySelectorAll('#exportUpload .tx-btn').length).toBeGreaterThanOrEqual(3);
+    expect(document.getElementById('advanced').hidden).toBe(true);
+
+    document.getElementById('toggleAdvanced').click();
+    expect(document.getElementById('advanced').hidden).toBe(false);
+    expect(document.getElementById('toggleAdvanced').getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('refuses to start when not on own profile', async () => {
     document.body.innerHTML = '<header></header>';
     setSessionCookie();
