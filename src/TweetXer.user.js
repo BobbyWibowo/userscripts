@@ -763,14 +763,13 @@
       return null;
     },
 
-    // Confirmation button of a dialog in either layout. The old layout marks it
-    // with a testid; the new one has no stable attribute, so the action button is
-    // identified as the one whose label appears in the dialog heading (Cancel
-    // never does), which keeps working in localized UIs.
+    // Confirmation button of a specific dialog in either layout. The old layout
+    // marks it with a testid; the new one has no stable attribute, so the action
+    // button is identified as the one whose label appears in the dialog heading
+    // (Cancel never does), which keeps working in localized UIs.
     findConfirmButton (dialog) {
       if (!dialog) return null;
-      const legacy = dialog.querySelector('[data-testid="confirmationSheetConfirm"]') ||
-        document.querySelector('[data-testid="confirmationSheetConfirm"]');
+      const legacy = dialog.querySelector('[data-testid="confirmationSheetConfirm"]');
       if (legacy) return legacy;
 
       const heading = (dialog.querySelector('h1, h2, h3, [role="heading"]')?.textContent || '').trim().toLowerCase();
@@ -782,13 +781,22 @@
       return byHeading || (buttons.length >= 2 ? buttons[buttons.length - 1] : null);
     },
 
-    async waitForConfirmButton (timeout = 10000) {
+    // Dialogs that are already open. Snapshotting before an action and passing
+    // the set to waitForConfirmButton() stops a run from confirming a dialog the
+    // user opened for something else (settings, photo viewer, ...).
+    snapshotDialogs () {
+      return new Set(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'));
+    },
+
+    async waitForConfirmButton (timeout = 10000, ignore = null) {
       const deadline = Date.now() + timeout;
       while (!this.stopRequested && Date.now() < deadline) {
         const legacy = document.querySelector('[data-testid="confirmationSheetConfirm"]');
-        if (legacy) return legacy;
-        const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).pop();
-        const button = this.findConfirmButton(dialog);
+        if (legacy && !(ignore && ignore.has(legacy))) return legacy;
+
+        const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'))
+          .filter((dialog) => !ignore || !ignore.has(dialog));
+        const button = this.findConfirmButton(dialogs[dialogs.length - 1]);
         if (button) return button;
         await this.sleep(150);
       }
@@ -1833,11 +1841,12 @@
             if (repostButton && repostButton.getAttribute('aria-pressed') === 'true') {
               // This row reposts someone else's Tweet: undo it through the repost
               // menu, whose first entry is the undo action
+              const dialogsBefore = TweetsXer.snapshotDialogs();
               repostButton.click();
               const menu = await waitForElemToExist('[role="menuitem"]');
               menu.click();
               // Undoing may or may not ask for a confirmation
-              const confirm = await TweetsXer.waitForConfirmButton(1500);
+              const confirm = await TweetsXer.waitForConfirmButton(1500, dialogsBefore);
               if (confirm) confirm.click();
               await TweetsXer.sleep(500);
               handledKeys.add(target.key); // the undone row can stay mounted
@@ -1849,8 +1858,9 @@
               // delete Tweet
               more.click();
               const menu = await waitForElemToExist('[role="menuitem"]');
+              const dialogsBefore = TweetsXer.snapshotDialogs();
               menu.click(); // the first entry is Delete for own posts
-              const confirmation = await TweetsXer.waitForConfirmButton();
+              const confirmation = await TweetsXer.waitForConfirmButton(undefined, dialogsBefore);
               if (!confirmation) throw new Error('Delete confirmation did not appear');
               confirmation.click();
 
@@ -1995,9 +2005,10 @@
               cell.remove();
             } else {
               const account = accountOf(dialogButton);
+              const dialogsBefore = TweetsXer.snapshotDialogs();
               dialogButton.scrollIntoView({ behavior: 'smooth' });
               dialogButton.click();
-              const confirm = await TweetsXer.waitForConfirmButton(8000);
+              const confirm = await TweetsXer.waitForConfirmButton(8000, dialogsBefore);
               if (!confirm) throw new Error('Unfollow confirmation did not appear');
               confirm.click();
               if (account) handledAccounts.add(account);
