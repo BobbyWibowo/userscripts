@@ -1941,7 +1941,21 @@
           return;
         }
         followingLink.click();
-        await TweetsXer.sleep(1200);
+
+        // The link is followed by the SPA, so both the URL and the list can lag
+        // behind. Waiting prevents acting on a stale profile page and stops the
+        // run from reporting a false "no accounts left" while the list loads.
+        const onFollowingPage = () => window.location.pathname.toLowerCase().endsWith('/following');
+        for (let i = 0; i < 40 && !onFollowingPage(); i++) await TweetsXer.sleep(250);
+        if (!onFollowingPage()) {
+          TweetsXer.updateInfo('Could not open the Following list. Reload your profile and try again.');
+          return;
+        }
+
+        const hasRows = () => !!document.querySelector('[data-testid="UserCell"]') ||
+          !!document.querySelector('li button[aria-haspopup="dialog"]');
+        for (let i = 0; i < 40 && !hasRows(); i++) await TweetsXer.sleep(250);
+        await TweetsXer.sleep(500); // let the first rows settle
 
         // Old layout: only cells that actually offer an unfollow button are usable;
         // the first row is sometimes our own account or a promoted/blocked entry.
