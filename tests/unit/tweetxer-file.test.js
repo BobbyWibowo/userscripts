@@ -58,6 +58,7 @@ describe('TweetXer data-export file processing', () => {
     expect(document.getElementById('tweetsXer_title').textContent).toContain('Deleting 2 Tweets');
     expect(document.getElementById('exportUpload_file')).toBeNull();
     expect(document.getElementById('progressbar')).not.toBeNull();
+    expect(document.getElementById('progressbar').getAttribute('aria-hidden')).toBe('true');
   });
 
   it('processes tweets.part0 (id_str format)', async () => {
