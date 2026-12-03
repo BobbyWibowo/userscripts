@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TweetXer
 // @namespace    https://github.com/BobbyWibowo
-// @version      0.11.0
+// @version      0.12.0
 // @description  Delete all your Tweets for free.
 // @author       Luca, dbort, pReya, Micolithe, STrRedWolf, Bobby Wibowo
 // @license      NoHarm-draft
