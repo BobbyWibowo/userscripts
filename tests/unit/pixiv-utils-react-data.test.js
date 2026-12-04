@@ -342,6 +342,40 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(isBlocked(card)).toBe(true);
   });
 
+  it('finds collection thumbnails below layout and context wrappers', async () => {
+    const pixiv = await loadPixivUtils({ settings: { PIXIV_BLOCKED_TAGS: ['collection-tag'] } });
+    const [card] = renderWorkCards(['16112933']);
+
+    mountReactCard(card, [
+      {},
+      {},
+      { tile: { id: 'tile-id', workId: '16112933', workType: 'illust' } },
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {
+        thumbnail: {
+          id: '16112933',
+          title: 'Collection artwork',
+          tags: ['collection-tag'],
+          userId: '3333',
+          userName: 'Artist',
+          illustType: 0
+        }
+      }
+    ]);
+
+    await processCard(pixiv, card);
+
+    expect(isBlocked(card)).toBe(true);
+    expect(card.dataset.pixiv_utils_processed).toBe('16112933:i:x');
+    expect(card.title).toContain('Collection artwork');
+    expect(card.title).toContain('collection-tag');
+  });
+
   it('reads sources carried by ancestor fibers (home collection cards)', async () => {
     const pixiv = await loadPixivUtils({ settings: { PIXIV_BLOCKED_USERS: ['98897592'] } });
     document.body.innerHTML = `
@@ -385,6 +419,11 @@ describe('pixiv-utils React artwork data extraction', () => {
     const pixiv = await loadPixivUtils({ settings: { PIXIV_BLOCKED_USERS: ['2222'] } });
     const [card] = renderWorkCards(['16112933']);
     mountReactCard(card, [
+      {},
+      {},
+      {},
+      {},
+      {},
       {},
       {},
       {},
