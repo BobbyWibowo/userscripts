@@ -6600,6 +6600,7 @@
   .pixiv-utils-tooltip-tag[data-match="both"] {
     background: linear-gradient(90deg, rgba(63,190,98,0.2), rgba(234,84,84,0.25));
   }
+  .pixiv-utils-tooltip-meta,
   .pixiv-utils-tooltip-date {
     margin-top: 3px;
     color: #aeb1b7;
@@ -8146,8 +8147,13 @@
         : [{ heading: '', body: String(footer).trim() }];
     const tags = Array.isArray(pixivData.tags) ? pixivData.tags : [];
     const identity = [pixivData.id, pixivData.type].filter(Boolean).join(' · ');
+    // With no tags, date or AI status, the title alone would hide which work the
+    // tooltip belongs to. Keep the ID/type visible directly below it.
+    const titleOnly = Boolean(pixivData.title) && tags.length === 0 &&
+      !pixivData.createDate && pixivData.ai == null;
     const details = {
       title: pixivData.title || identity,
+      identity: titleOnly ? identity : '',
       ai: Boolean(pixivData.ai),
       tags,
       date: pixivData.createDate || '',
@@ -8159,6 +8165,7 @@
     };
     const lines = [];
     if (details.title) lines.push(details.title);
+    if (details.identity) lines.push(details.identity);
     if (details.ai) lines.push(tr('tooltip.aiGenerated'));
     if (tags.length) lines.push(tags.join(', '));
     if (details.date) lines.push(details.date);
@@ -8186,6 +8193,9 @@
     };
     if (details.title) {
       nodes.push(textRow('strong', 'pixiv-utils-tooltip-title', details.title));
+    }
+    if (details.identity) {
+      nodes.push(textRow('div', 'pixiv-utils-tooltip-meta', details.identity));
     }
     if (details.ai) {
       const state = details.actuallyBlocked && details.aiBlockable
