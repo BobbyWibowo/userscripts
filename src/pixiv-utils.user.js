@@ -7884,15 +7884,16 @@
     return null;
   };
 
-  // The card's own fiber subtree carries the source within a few levels
-  // (a few levels down, with a five-step search budget); home's collection cards carry it
-  // up to three ancestor levels up instead. Down takes priority: descendant
-  // metadata identifies the artwork's artist more reliably than ancestors.
+  // The card's own fiber subtree usually carries the source within a few
+  // levels, but collection grid tiles keep the complete thumbnail nine levels
+  // down behind layout/context wrappers. Home's collection cards instead carry
+  // it up to three ancestor levels up. Down takes priority: descendant metadata
+  // identifies the artwork's artist more reliably than ancestors.
   const findReactPixivSource = element => {
     const fiberKey = Object.keys(element).find(key => key.startsWith('__reactFiber'));
     if (!fiberKey) return null;
 
-    const MAX_STEPS = 5;
+    const MAX_STEPS = 10;
     let fiber = element[fiberKey];
     let steps = 0;
 
