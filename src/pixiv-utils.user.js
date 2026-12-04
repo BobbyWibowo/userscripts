@@ -183,7 +183,7 @@
          the bare thumbnail wrapper is scoped by its data-ga4-label instead.
          doImage re-runs a card once its real data is complete. */
       div[data-ga4-label="thumbnail"],
-      ul > li:has(
+      ul:not(.stacclist) > li:has(
         a[href*="artworks/"] :is(img, figure),
         a[href*="novel/"],
         a[href*="collections/"] img
@@ -247,8 +247,6 @@
       .works-item:not(.works-item-illust):has(.thumb),
       /* novels page's editor's picks */
       .works-item-novel-editor-recommend:has(.cover:not([style^="data"])),
-      /* feed page */
-      .stacclist > li.illust,
       /* discovery feed */
       [class*="works-item-illust__"]:has([class*="style_thumb"])
     `,
@@ -291,7 +289,6 @@
         > button[type="button"] > svg
       ),
       /* mobile */
-      .imgoverlay,
       .bookmark,
       .hSoPoc,
       /* mobile's rankings page */
