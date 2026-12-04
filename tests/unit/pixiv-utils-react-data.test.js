@@ -241,6 +241,33 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(card.title).toContain('2025');
   });
 
+  it('shows id and type below a title-only tooltip', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_BLOCKED_USERS: ['7777']
+      }
+    });
+    const [card] = renderWorkCards(['16112933']);
+
+    mountReactCard(card, [{
+      item: {
+        id: '16112933',
+        type: '0',
+        title: 'Title only',
+        user_id: '7777',
+        author_details: { user_id: '7777', user_name: 'Artist' }
+      }
+    }]);
+
+    await processCard(pixiv, card);
+
+    expect(isBlocked(card)).toBe(true);
+    expect(card.dataset.pixiv_utils_processed).toBe('16112933:i:x');
+    expect(card.title).toContain('Title only');
+    expect(card.title).toContain('16112933 · illust');
+  });
+
   it('maps numeric illust_type 2 to novels and removes them from home', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div data-ga4-label="page_root"></div>');
     const pixiv = await loadPixivUtils({
