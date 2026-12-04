@@ -199,7 +199,8 @@
         .gtm-dashboard-home-latest-works-edit-button,
         .gtm-commission-portal-follow-work,
         .gtm-commission-portal-new-work,
-        a[href*="/contest/"]
+        a[href*="/contest/"],
+        a[data-gtm-value][href*="/requests/"] /* requested illustrations */
       )),
 
       /* recommended works after bookmarking */
@@ -5568,6 +5569,8 @@
 
   /** MAIN UTILS **/
 
+  // Containers of cards that do not have controls,
+  // appear small, and should not be removed when blocked.
   const SELECTORS_IMAGE_CONTAINER_SIMPLIFIED = [
     'div[open]:has(a[href*="users/"])', // user profile popup
     'aside > section > nav', // expanded view's other works sidebar
@@ -5576,21 +5579,28 @@
     'ul > div:has(.gtm-commission-portal-follow-work, .gtm-commission-portal-new-work)' // request page's creator cards
   ].join(', ');
 
+  const SELECTORS_NOVEL = [
+    'li:has(a[href*="novel/"])',
+    'div:has(a[href*="novel/"])',
+  ].join(', ');
+
+  // Cards that appear small, but still have controls.
   const SELECTORS_IMAGE_SMALL = [
-    'li:has(a[href*="novel/"])', // novel
-    'aside:has(iframe[src*="premium_lp"]) > ul > li', // tags page's popular works
-    // Pixiv can serve a React page with the mobile tag/search grid. Its
-    // standard grid uses the concrete 3-column class; desktop React uses an
-    // 80px auto-fill grid. Key off the generated grid structure, not UA or
-    // viewport. Include the grid for the blocked marker and the direct card
-    // for the highlight marker, which sit on the card itself.
     '#__next div.grid.grid-cols-3.grid-flow-dense',
     '#__next div.grid.grid-cols-3.grid-flow-dense > div[data-ga4-label="thumbnail"]'
   ].join(', ');
 
-  const SELECTORS_IMAGE_NO_CONTROLS = [
-    'aside:has(iframe[src*="premium_lp"]) > ul > li', // tags page's popular works
-    'ul > div:has(a[data-gtm-value][href*="/requests/"])' // requested illust/manga
+  // Cards that sit flush against adjacent cards.
+  const SELECTORS_IMAGE_HIGHLIGHT_FLAT = [
+    '.works-item',
+    '#__next div[class*="style_works-item_"]',
+    '#__next div.grid.grid-cols-3.grid-flow-dense > div[data-ga4-label="thumbnail"]',
+    'div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src])',
+    'body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src])',
+    'div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src])',
+    'div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src])',
+    'div:has(> div > a.gtm-commission-portal-follow-work img[src])',
+    'div:has(> div > a.gtm-commission-portal-new-work img[src])'
   ].join(', ');
 
   // Both rule types compile literal tags and regexes identically. Keep one
@@ -6012,19 +6022,6 @@
   const SELECTORS_IMAGE_HIGHLIGHTED =
     ':not(.page-count, [size="16"], [size="24"]):has(> img:not([src^="data"]))::after';
 
-  // Cards that sit flush against adjacent cards keep square base highlight
-  // corners; contextual rules below restore the outer corners of rounded groups.
-  const SELECTORS_IMAGE_HIGHLIGHT_FLAT = [
-    '.works-item',
-    '#__next div.grid.grid-cols-3.grid-flow-dense > div[data-ga4-label="thumbnail"]',
-    'div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src])',
-    'body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src])',
-    'div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src])',
-    'div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src])',
-    'div:has(> div > a.gtm-commission-portal-follow-work img[src])',
-    'div:has(> div > a.gtm-commission-portal-new-work img[src])'
-  ].map(selector => `${selector}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED}`).join(',\n  ');
-
   const SELECTORS_DATE_ORIGINAL = `:is(${CONFIG.SELECTORS_DATE}):not([data-pixiv_utils_duplicate_date])`;
 
   const mainStyle = settingsStyle + /*css*/`
@@ -6163,14 +6160,17 @@
     padding: 0 4px;
   }
 
-  /* non-works-item cards (desktop) */
-  :not(#higher_specificity) :not(.works-item)[data-pixiv_utils_toggle_bookmarked_hide] {
-    display: none !important;
-  }
 
-  /* mobile images */
-  :not(#higher_specificity) .works-item[data-pixiv_utils_toggle_bookmarked_hide] > * {
-    visibility: hidden !important;
+  :not(#higher_specificity) {
+    /* non-works-item cards (desktop) */
+    :not(.works-item)[data-pixiv_utils_toggle_bookmarked_hide] {
+      display: none !important;
+    }
+
+    /* mobile images */
+    .works-item[data-pixiv_utils_toggle_bookmarked_hide] > * {
+      visibility: hidden !important;
+    }
   }
 
   /* Pixiv can leave an inline visibility lock on a blocked card after a toggle
@@ -6205,57 +6205,60 @@
     top: 0;
   }
 
+  /* Adjacent cards, including React mobile grids, share square base corners. */
   :is(${SELECTORS_IMAGE_CONTAINER_SIMPLIFIED}) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED},
   :is(${SELECTORS_IMAGE_SMALL})[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED},
-  .works-item[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+  :is(${SELECTORS_IMAGE_HIGHLIGHT_FLAT})[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
     box-shadow: inset 0 0 0 2px var(--pixiv_utils_highlight_color, ${CONFIG.PIXIV_HIGHLIGHTED_COLOR});
-  }
-
-  /* expanded view's artist bottom bar */
-  ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
-    border-radius: 4px;
-  }
-
-  /* Adjacent cards, including React mobile grids, share square base corners. */
-  ${SELECTORS_IMAGE_HIGHLIGHT_FLAT} {
     border-radius: 0;
   }
 
-  /* user profile popup outer corners */
-  div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src]) {
-    &[data-pixiv_utils_highlight]:nth-child(1) ${SELECTORS_IMAGE_HIGHLIGHTED} {
+  :is(${SELECTORS_NOVEL})[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+    box-shadow: inset 0 0 0 2px var(--pixiv_utils_highlight_color, ${CONFIG.PIXIV_HIGHLIGHTED_COLOR});
+  }
+
+  :not(#higher_specificity) {
+    /* expanded view's artist bottom bar */
+    ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+      border-radius: 4px;
+    }
+
+    /* user profile popup outer corners */
+    div[open]:has(a[href*="users/"]) div > div:has(a[href*="artworks/"] img[src]) {
+      &[data-pixiv_utils_highlight]:nth-child(1) ${SELECTORS_IMAGE_HIGHLIGHTED} {
+        border-bottom-left-radius: 8px;
+      }
+
+      &[data-pixiv_utils_highlight]:nth-child(3) ${SELECTORS_IMAGE_HIGHLIGHTED} {
+        border-bottom-right-radius: 8px;
+      }
+    }
+
+    /* recommended users outer corners */
+    body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src]),
+    /* recommended users on home's illustrations tab */
+    div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src]),
+    /* recommended users on home's novels tab */
+    div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src]) {
+      &[data-pixiv_utils_highlight]:nth-child(1) ${SELECTORS_IMAGE_HIGHLIGHTED} {
+        border-top-left-radius: 8px;
+      }
+
+      &[data-pixiv_utils_highlight]:nth-child(3) ${SELECTORS_IMAGE_HIGHLIGHTED} {
+        border-top-right-radius: 8px;
+      }
+    }
+
+    /* request page creator cards outer corners */
+    :is(#gtm-commission-portal-follow-view, #gtm-commission-portal-new-view)
+      div:has(> div:nth-child(3)) > div:nth-child(1) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
       border-bottom-left-radius: 8px;
     }
 
-    &[data-pixiv_utils_highlight]:nth-child(3) ${SELECTORS_IMAGE_HIGHLIGHTED} {
+    :is(#gtm-commission-portal-follow-view, #gtm-commission-portal-new-view)
+      div:has(> div:nth-child(3)) > div:nth-child(3) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
       border-bottom-right-radius: 8px;
     }
-  }
-
-  /* recommended users outer corners */
-  body > div > div[style*="translateY"] ul li.inline-block > div > div > div:has(a[href*="artworks/"] img[src]),
-  /* recommended users on home's illustrations tab */
-  div:has(> div > div > div > a.gtm-illust-toppage-recommend-user-work[href*="artworks/"] img[src]),
-  /* recommended users on home's novels tab */
-  div:has(> div > div > div > div > a.gtm-novel-toppage-recommend-user-work[href*="/novel/"] img[src]) {
-    &[data-pixiv_utils_highlight]:nth-child(1) ${SELECTORS_IMAGE_HIGHLIGHTED} {
-      border-top-left-radius: 8px;
-    }
-
-    &[data-pixiv_utils_highlight]:nth-child(3) ${SELECTORS_IMAGE_HIGHLIGHTED} {
-      border-top-right-radius: 8px;
-    }
-  }
-
-  /* request page creator cards outer corners */
-  :is(#gtm-commission-portal-follow-view, #gtm-commission-portal-new-view)
-    div:has(> div:nth-child(3)) > div:nth-child(1) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
-    border-bottom-left-radius: 8px;
-  }
-
-  :is(#gtm-commission-portal-follow-view, #gtm-commission-portal-new-view)
-    div:has(> div:nth-child(3)) > div:nth-child(3) [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
-    border-bottom-right-radius: 8px;
   }
 
   /* Blocked-artwork placeholder drawn purely in CSS on the marked element. This
@@ -8794,10 +8797,8 @@
       return false;
     }
 
-    const doNotWaitControls = element.matches(SELECTORS_IMAGE_NO_CONTROLS);
-
     const imageControls = element.querySelector(CONFIG.SELECTORS_IMAGE_CONTROLS);
-    if (!imageControls && !data.novel && !doNotWaitControls) {
+    if (!imageControls && !data.novel) {
       // Pause instead of polling: the shared observer force-retries this card in
       // the same batch when the controls are inserted (pendingControlRetries).
       element.dataset.pixiv_utils_controls_pending = 'true';
@@ -8805,7 +8806,7 @@
     }
     delete element.dataset.pixiv_utils_controls_pending;
 
-    if (!imageControls && !doNotWaitControls) {
+    if (!imageControls) {
       return false;
     }
 
