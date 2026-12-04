@@ -6021,9 +6021,65 @@
 
   const SELECTORS_DATE_ORIGINAL = `:is(${CONFIG.SELECTORS_DATE}):not([data-pixiv_utils_duplicate_date])`;
 
+  // Blocked cards fall into two shapes: a marker on the whole card, and a
+  // marker on a card whose artwork box is a descendant. Keep the selector
+  // lists here so the shared placeholder rules stay in one place.
+  const BLOCKED_CARD_ROOTS = [
+    '[data-pixiv_utils_blocked]:has(a[href*="/novel/show.php"])',
+    '[data-pixiv_utils_blocked]:has(.group.relative > a[href*="/artworks/"] :is(img, figure))',
+    '[data-pixiv_utils_blocked]:has(a[data-ga4-label="thumbnail_link"])',
+    '[data-pixiv_utils_blocked]:has(.relative.z-0 > a[href*="/artworks/"] :is(img, figure))'
+  ];
+  const BLOCKED_POPULAR_ROOT = 'body > div:not(#wrapper) ' +
+    '[data-pixiv_utils_blocked]:has(div > a[href*="/artworks/"] > :is(img, figure))';
+  const BLOCKED_COLLECTION_ROOT = 'body > div:not(#wrapper) ' +
+    '[data-pixiv_utils_blocked]:has(> .aspect-square > a[href*="/collections/"])';
+  const BLOCKED_NOVEL_ROW_ROOT =
+    '[data-pixiv_utils_blocked]:has(.works-item-novel-content)';
+  const BLOCKED_ROOTS = [
+    ...BLOCKED_CARD_ROOTS,
+    BLOCKED_POPULAR_ROOT,
+    BLOCKED_COLLECTION_ROOT,
+    BLOCKED_NOVEL_ROW_ROOT
+  ];
+  const BLOCKED_DESKTOP_ROOTS = [
+    ...BLOCKED_CARD_ROOTS.map(selector => `body > div:not(#wrapper) ${selector}`),
+    BLOCKED_POPULAR_ROOT,
+    BLOCKED_COLLECTION_ROOT
+  ];
+
+  const BLOCKED_CARD_BOXES = [
+    '[data-pixiv_utils_blocked] > div > div:has(> div > a[href*="/novel/"])',
+    '[data-pixiv_utils_blocked] .group.relative:has(> a[href*="/artworks/"] :is(img, figure))',
+    '[data-pixiv_utils_blocked] a[data-ga4-label="thumbnail_link"]',
+    '[data-pixiv_utils_blocked] .relative.z-0:has(> a[href*="/artworks/"] :is(img, figure))'
+  ];
+  const BLOCKED_POPULAR_BOX = 'body > div:not(#wrapper) ' +
+    '[data-pixiv_utils_blocked] div:has(> a[href*="/artworks/"] > :is(img, figure)):not(.group.relative)';
+  const BLOCKED_COLLECTION_BOX = 'body > div:not(#wrapper) ' +
+    '[data-pixiv_utils_blocked] > .aspect-square:has(> a[href*="/collections/"])';
+  const BLOCKED_NOVEL_COVER_BOX =
+    '[data-pixiv_utils_blocked] .works-item-novel-content .cover-container .thumbnail:has(img.thumb)';
+  const BLOCKED_BOXES = [
+    ...BLOCKED_CARD_BOXES,
+    BLOCKED_POPULAR_BOX,
+    BLOCKED_COLLECTION_BOX,
+    BLOCKED_NOVEL_COVER_BOX
+  ];
+  const BLOCKED_DESKTOP_BOXES = [
+    ...BLOCKED_CARD_BOXES.map(selector => `body > div:not(#wrapper) ${selector}`),
+    BLOCKED_POPULAR_BOX,
+    BLOCKED_COLLECTION_BOX
+  ];
+
+  const cssSelectorList = selectors => selectors.join(',\n  ');
+  const cssAfterSelectorList = selectors =>
+    selectors.map(selector => `${selector}::after`).join(',\n  ');
+
   const mainStyle = settingsStyle + /*css*/`
   /** MAIN STYLE **/
 
+  /* Edit bookmark button */
   .flex:has(+ .pixiv_utils_edit_bookmark_container) {
     flex-grow: 1;
   }
@@ -6041,19 +6097,23 @@
     margin-left: 8px;
   }
 
-  .pixiv_utils_edit_bookmark {
+  .pixiv_utils_edit_bookmark,
+  .pixiv_utils_image_artist {
     color: rgb(245, 245, 245);
     background: rgba(0, 0, 0, 0.5);
-    display: block;
     box-sizing: border-box;
     padding: 0px 8px;
-    margin-top: 7px;
-    margin-right: 2px;
     border-radius: 10px;
-    font-weight: 700;
-    font-size: 10px;
     line-height: 20px;
     height: 20px;
+  }
+
+  .pixiv_utils_edit_bookmark {
+    display: block;
+    margin-top: 7px;
+    margin-right: 2px;
+    font-weight: 700;
+    font-size: 10px;
     cursor: pointer;
     user-select: none;
     position: relative;
@@ -6089,6 +6149,7 @@
     }
   }
 
+  /* Artist pill */
   :not(#higher_specificity) :is(li, div):has(> .pixiv_utils_image_artist_container) {
     position: relative !important;
   }
@@ -6102,14 +6163,7 @@
   }
 
   .pixiv_utils_image_artist {
-    color: rgb(245, 245, 245);
-    background: rgba(0, 0, 0, 0.5);
-    box-sizing: border-box;
-    padding: 0px 8px;
-    border-radius: 10px;
     font-size: 14px;
-    line-height: 20px;
-    height: 20px;
     text-overflow: ellipsis;
     overflow: hidden;
     white-space: nowrap;
@@ -6117,6 +6171,7 @@
     width: 100%;
   }
 
+  /* Toggle-bookmarked sections */
   div:not(
     [class*="style_tagFilter"],
     .charcoal-dropdown-selector-root
@@ -6178,6 +6233,7 @@
     visibility: visible !important;
   }
 
+  /* Image controls */
   ${CONFIG.SELECTORS_IMAGE_CONTROLS} {
     display: flex;
     justify-content: flex-end;
@@ -6191,6 +6247,7 @@
     }
   }
 
+  /* Highlighted artworks */
   [data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
     box-shadow: inset 0 0 0 3px var(--pixiv_utils_highlight_color, ${CONFIG.PIXIV_HIGHLIGHTED_COLOR});
     border-radius: 8px;
@@ -6258,12 +6315,12 @@
     }
   }
 
-  /* Blocked-artwork placeholder drawn purely in CSS on the marked element. This
-     replaces the old injected overlay node, so there is nothing for Pixiv's
-     re-renders to drop. The icon is the same path Pixiv uses for its own mute,
-     applied as a centered CSS mask. */
+  /* Blocked artwork placeholders. Drawn purely in CSS on the marked element, so
+     there is nothing for Pixiv's re-renders to drop. The icon is the same path
+     Pixiv uses for its own mute, applied as a centered CSS mask. */
   [data-pixiv_utils_blocked] {
     --pixiv-utils-mute-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%3E%3Cpath%20fill%3D'black'%20d%3D'M5.26763775%2C4%20L9.38623853%2C11.4134814%20L5%2C14.3684211%20L5%2C18%20L13.0454155%2C18%20L14.1565266%2C20%20L5%2C20%20C3.8954305%2C20%203%2C19.1045695%203%2C18%20L3%2C6%20C3%2C4.8954305%203.8954305%2C4%205%2C4%20L5.26763775%2C4%20Z%20M9.84347336%2C4%20L19%2C4%20C20.1045695%2C4%2021%2C4.8954305%2021%2C6%20L21%2C18%20C21%2C19.1045695%2020.1045695%2C20%2019%2C20%20L18.7323623%2C20%20L17.6212511%2C18%20L19%2C18%20L19%2C13%20L16%2C15%20L15.9278695%2C14.951913%20L9.84347336%2C4%20Z%20M16%2C7%20C14.8954305%2C7%2014%2C7.8954305%2014%2C9%20C14%2C10.1045695%2014.8954305%2C11%2016%2C11%20C17.1045695%2C11%2018%2C10.1045695%2018%2C9%20C18%2C7.8954305%2017.1045695%2C7%2016%2C7%20Z%20M7.38851434%2C1.64019979%20L18.3598002%2C21.3885143%20L16.6114857%2C22.3598002%20L5.64019979%2C2.61148566%20L7.38851434%2C1.64019979%20Z'%2F%3E%3C%2Fsvg%3E");
+    --pixiv-utils-mute-size: 48px;
     position: relative;
     overflow: clip;
     border-radius: 8px;
@@ -6279,8 +6336,8 @@
     position: absolute;
     inset: 0;
     background-color: currentcolor;
-    -webkit-mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-    mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
+    -webkit-mask: var(--pixiv-utils-mute-icon) center / var(--pixiv-utils-mute-size) var(--pixiv-utils-mute-size) no-repeat;
+    mask: var(--pixiv-utils-mute-icon) center / var(--pixiv-utils-mute-size) var(--pixiv-utils-mute-size) no-repeat;
     pointer-events: none;
     z-index: 1;
     border-radius: inherit;
@@ -6294,9 +6351,8 @@
     border-radius: 0;
   }
 
-  :is(${SELECTORS_IMAGE_SMALL}) [data-pixiv_utils_blocked]::after {
-    -webkit-mask-size: 40px 40px;
-    mask-size: 40px 40px;
+  :is(${SELECTORS_IMAGE_SMALL}) [data-pixiv_utils_blocked] {
+    --pixiv-utils-mute-size: 40px;
   }
 
   .ranking-item [data-pixiv_utils_blocked] {
@@ -6329,17 +6385,11 @@
   /* Card-shaped matches (desktop grid/ranking cards, novel rows): the marker is
      on the whole card, so the black placeholder background belongs on the
      artwork/cover box, not the card. */
-  body > div:not(#wrapper) [data-pixiv_utils_blocked]:has(a[href*="/novel/show.php"]),
-  body > div:not(#wrapper) [data-pixiv_utils_blocked]:has(.group.relative > a[href*="/artworks/"] :is(img, figure)),
-  body > div:not(#wrapper) [data-pixiv_utils_blocked]:has(a[data-ga4-label="thumbnail_link"]),
-  body > div:not(#wrapper) [data-pixiv_utils_blocked]:has(.relative.z-0 > a[href*="/artworks/"] :is(img, figure)) {
+  ${cssSelectorList(BLOCKED_DESKTOP_ROOTS)} {
     background: none;
   }
 
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] > div > div:has(> div > a[href*="/novel/"]),
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] .group.relative:has(> a[href*="/artworks/"] :is(img, figure)),
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] a[data-ga4-label="thumbnail_link"],
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] .relative.z-0:has(> a[href*="/artworks/"] :is(img, figure)) {
+  ${cssSelectorList(BLOCKED_DESKTOP_BOXES)} {
     background: rgb(0, 0, 0);
   }
 
@@ -6373,50 +6423,45 @@
 
   /* Card/row-shaped matches: the marker is on the whole card, so draw the
      placeholder on the artwork/cover box instead of across the empty card. */
-  [data-pixiv_utils_blocked]:has(a[href*="/novel/show.php"]),
-  [data-pixiv_utils_blocked]:has(.group.relative > a[href*="/artworks/"] :is(img, figure)),
-  [data-pixiv_utils_blocked]:has(a[data-ga4-label="thumbnail_link"]),
-  [data-pixiv_utils_blocked]:has(.relative.z-0 > a[href*="/artworks/"] :is(img, figure)) {
+  ${cssSelectorList(BLOCKED_ROOTS)} {
     color: inherit;
   }
 
-  [data-pixiv_utils_blocked]:has(a[href*="/novel/show.php"])::after,
-  [data-pixiv_utils_blocked]:has(.group.relative > a[href*="/artworks/"] :is(img, figure))::after,
-  [data-pixiv_utils_blocked]:has(a[data-ga4-label="thumbnail_link"])::after,
-  [data-pixiv_utils_blocked]:has(.relative.z-0 > a[href*="/artworks/"] :is(img, figure))::after {
+  ${cssAfterSelectorList(BLOCKED_ROOTS)} {
     content: none;
   }
 
-  [data-pixiv_utils_blocked] > div > div:has(> div > a[href*="/novel/"]),
-  [data-pixiv_utils_blocked] .group.relative:has(> a[href*="/artworks/"] :is(img, figure)),
-  [data-pixiv_utils_blocked] a[data-ga4-label="thumbnail_link"],
-  [data-pixiv_utils_blocked] .relative.z-0:has(> a[href*="/artworks/"] :is(img, figure)) {
+  ${cssSelectorList(BLOCKED_BOXES)} {
     position: relative;
     overflow: clip;
     color: rgb(92, 92, 92);
   }
 
-  [data-pixiv_utils_blocked] > div > div:has(> div > a[href*="/novel/"]),
-  [data-pixiv_utils_blocked] .group.relative:has(> a[href*="/artworks/"] :is(img, figure)),
-  [data-pixiv_utils_blocked] a[data-ga4-label="thumbnail_link"],
-  [data-pixiv_utils_blocked] .relative.z-0:has(> a[href*="/artworks/"] :is(img, figure)) {
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background-color: currentcolor;
-      -webkit-mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-      mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-      pointer-events: none;
-      z-index: 1;
-      border-radius: inherit;
-    }
+  ${BLOCKED_COLLECTION_BOX} {
+    border-radius: inherit;
   }
 
-  /* Expanded view artist bottom bar: Pixiv's carousel absolutely positions
-     every card and relies on their static positions. A relative marked card
-     enters flow and pushes every later card down a row, so restore the card's
-     original positioning. The placeholder is drawn on the thumbnail link. */
+  ${BLOCKED_NOVEL_COVER_BOX} {
+    border-radius: 4px;
+  }
+
+  ${cssAfterSelectorList(BLOCKED_BOXES)} {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: currentcolor;
+    -webkit-mask: var(--pixiv-utils-mute-icon) center / var(--pixiv-utils-mute-size) var(--pixiv-utils-mute-size) no-repeat;
+    mask: var(--pixiv-utils-mute-icon) center / var(--pixiv-utils-mute-size) var(--pixiv-utils-mute-size) no-repeat;
+    pointer-events: none;
+    z-index: 1;
+    border-radius: inherit;
+  }
+
+  /* Expanded view */
+  /* Artist bottom bar: Pixiv's carousel absolutely positions every card and
+     relies on their static positions. A relative marked card enters flow and
+     pushes every later card down a row, so restore the card's original
+     positioning. The placeholder is drawn on the thumbnail link. */
   :is(${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE})[data-pixiv_utils_blocked] {
     position: absolute;
     overflow: visible;
@@ -6426,74 +6471,23 @@
   /* Popular Projects (illustration top page, desktop): the artwork is an inline
      anchor with an absolutely positioned thumbnail (lazy figure, then an img).
      Keep the anchor rendered (the generic title rule would hide it) and keep the
-     thumbnail hit-testable but transparent, so the tile still navigates. Draw
-     the placeholder on the wrapper with pointer-events:none. The .group.relative
-     wrappers are excluded because home/ranking already cover them. */
-  body > div:not(#wrapper) [data-pixiv_utils_blocked]:has(div > a[href*="/artworks/"] > :is(img, figure)) {
-    background: none;
-    color: inherit;
-  }
-
-  body > div:not(#wrapper) [data-pixiv_utils_blocked]:has(div > a[href*="/artworks/"] > :is(img, figure))::after {
-    content: none;
-  }
-
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] div:has(> a[href*="/artworks/"] > :is(img, figure)):not(.group.relative) > a[href*="/artworks/"] {
+     thumbnail hit-testable but transparent, so the tile still navigates. */
+  ${BLOCKED_POPULAR_BOX} > a[href*="/artworks/"] {
     display: inline !important;
   }
 
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] div:has(> a[href*="/artworks/"] > :is(img, figure)):not(.group.relative) > a[href*="/artworks/"] > :is(img, figure) {
+  ${BLOCKED_POPULAR_BOX} > a[href*="/artworks/"] > :is(img, figure) {
     visibility: visible !important;
     opacity: 0;
   }
 
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] div:has(> a[href*="/artworks/"] > :is(img, figure)):not(.group.relative) {
-    position: relative;
-    overflow: clip;
-    color: rgb(92, 92, 92);
-    background: rgb(0, 0, 0);
+  /* Collection feature cards (/collection): the pre-title rows are metadata, not
+     part of the thumbnail box. */
+  ${BLOCKED_COLLECTION_ROOT} > :not(.aspect-square) {
+    display: none !important;
   }
 
-  body > div:not(#wrapper) [data-pixiv_utils_blocked] div:has(> a[href*="/artworks/"] > :is(img, figure)):not(.group.relative)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-color: currentcolor;
-    -webkit-mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-    mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-    pointer-events: none;
-    z-index: 1;
-    border-radius: inherit;
-  }
-
-  /* Mobile novel rows: the marker is on the row, the 64px cover is the box. */
-  [data-pixiv_utils_blocked]:has(.works-item-novel-content) {
-    color: inherit;
-  }
-
-  [data-pixiv_utils_blocked]:has(.works-item-novel-content)::after {
-    content: none;
-  }
-
-  [data-pixiv_utils_blocked] .works-item-novel-content .cover-container .thumbnail:has(img.thumb) {
-    position: relative;
-    overflow: clip;
-    border-radius: 4px;
-    color: rgb(92, 92, 92);
-  }
-
-  [data-pixiv_utils_blocked] .works-item-novel-content .cover-container .thumbnail:has(img.thumb)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-color: currentcolor;
-    -webkit-mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-    mask: var(--pixiv-utils-mute-icon) center / 48px 48px no-repeat;
-    pointer-events: none;
-    z-index: 1;
-    border-radius: inherit;
-  }
-
+  /* Mobile novel rows: the 64px cover is the thumbnail box. */
   [data-pixiv_utils_blocked] .works-item-novel-content .item-container.novel-info {
     display: none !important;
   }
@@ -6512,11 +6506,12 @@
     filter: unset;
   }
 
-  /* pixiv tweak: remove border-radius from artworks on illustration page's recomended users card */
+  /* Misc Pixiv tweaks */
   div:has(> div > a.gtm-illust-toppage-recommend-user-work) {
     border-radius: 0;
   }
 
+  /* Date conversion */
   ${CONFIG.DATE_CONVERSION
   ? /*css*/`
   ${SELECTORS_DATE_ORIGINAL} {
@@ -6530,6 +6525,7 @@
   }`
   : ''}
 
+  /* Floating tooltips */
   ${CONFIG.ENABLE_FLOATING_TOOLTIPS
   ? /*css*/`
   .pixiv-utils-floating-tooltip {
