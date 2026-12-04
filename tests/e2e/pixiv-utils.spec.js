@@ -445,8 +445,7 @@ test('uses small image styling for React mobile standard grids', async ({ page }
   await openFixture(page);
 
   const result = await page.evaluate(() => {
-    const root = document.createElement('div');
-    root.id = '__next';
+    const root = document.getElementById('__next');
     const grid = document.createElement('div');
     grid.className = 'm-0 p-0 gap-0 grid grid-cols-3 grid-flow-dense';
     const card = document.createElement('div');

@@ -48,6 +48,7 @@ const fiberNode = (memoizedProps, children = []) => ({
 });
 
 const mountReactContainer = hostRoot => {
+  document.getElementById('__next')?.remove();
   const container = document.createElement('div');
   container.id = '__next';
   container.__reactContainer$fixture = hostRoot;
@@ -93,6 +94,7 @@ describe('pixiv-utils SPA navigation', () => {
   });
 
   it('navigates the artist pill through the Vue router', async () => {
+    document.getElementById('__next')?.remove();
     const vueRoot = document.createElement('div');
     vueRoot.id = 'spa-contents';
     vueRoot.__vue__ = { $router: { push: vi.fn() } };
@@ -115,6 +117,7 @@ describe('pixiv-utils SPA navigation', () => {
   });
 
   it('emulates the Vue route through history when the instance is unreachable', async () => {
+    document.getElementById('__next')?.remove();
     const vueRoot = document.createElement('div');
     vueRoot.id = 'spa-contents';
     vueRoot.__vue__ = {};
@@ -141,6 +144,7 @@ describe('pixiv-utils SPA navigation', () => {
   });
 
   it('subscribes to Vue router lifecycle events once', async () => {
+    document.getElementById('__next')?.remove();
     const vueRoot = document.createElement('div');
     vueRoot.id = 'spa-contents';
     const router = {
@@ -204,6 +208,7 @@ describe('pixiv-utils SPA navigation', () => {
 
   it('supports the React 17 container reference', async () => {
     const router = { push: vi.fn(), pathname: '/' };
+    document.getElementById('__next')?.remove();
     const container = document.createElement('div');
     container.id = '__next';
     container._reactRootContainer = { _internalRoot: { current: fiberNode({ router }, []) } };

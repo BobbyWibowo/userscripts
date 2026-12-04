@@ -445,6 +445,7 @@ const installGmApis = ({ storage, sentinel, styles, menuCommands }) => {
  * @param {boolean} [options.nativeUrlChange] Emulate `@grant window.onurlchange` being honored.
  * @param {boolean} [options.verbose] Also forward the script's console output to the real console.
  * @param {string} [options.url] Route to boot at, resolved against the current origin.
+ * @param {'react'|'vue'|null} [options.layout] Layout marker to provide; null means unsupported.
  * @returns {Promise<object>} The loaded harness.
  */
 export const loadPixivUtils = async (options = {}) => {
@@ -454,7 +455,8 @@ export const loadPixivUtils = async (options = {}) => {
     autoIntersect = true,
     nativeUrlChange = false,
     verbose = false,
-    url = '/'
+    url = '/',
+    layout = 'react'
   } = options;
 
   cleanupPixivUtils();
@@ -462,6 +464,16 @@ export const loadPixivUtils = async (options = {}) => {
   // jsdom keeps `location` between tests, and the script derives its navigation
   // baseline from it, so every load starts from a known route.
   history.replaceState(null, '', new URL(url, location.origin).href);
+
+  // The script requires a React or Vue host marker before it boots. Keep tests
+  // explicit while defaulting to the desktop React layout.
+  if (!document.getElementById('__next') && !document.getElementById('spa-contents')) {
+    if (layout === 'react' || layout === 'vue') {
+      const root = document.createElement('div');
+      root.id = layout === 'react' ? '__next' : 'spa-contents';
+      document.body.prepend(root);
+    }
+  }
 
   // Keep the boot sequence fast and deterministic: tooltips need the
   // `@require`d Floating UI build, and element polling should not idle for 1s.

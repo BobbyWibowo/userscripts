@@ -53,10 +53,22 @@ describe('pixiv-utils boot', () => {
     // and the boot sequence stays error-free.
     expect(pixiv.console.error).toEqual([]);
     expect(logMessages(pixiv)).toContain(STARTED_MESSAGE);
-    // The unconditional `GM_addStyle(mainStyle)` at document-start. jsdom would
-    // refuse to parse the sheet, so the harness records the CSS text instead;
-    // the Playwright spec verifies the same stylesheet in a real browser.
+    // `GM_addStyle(mainStyle)` runs after layout detection. jsdom would refuse
+    // to parse the sheet, so the harness records the CSS text instead; the
+    // Playwright spec verifies the same stylesheet in a real browser.
     expect(pixiv.styles.some(css => css.includes('.pixiv_utils_edit_bookmark'))).toBe(true);
+  });
+
+  it('terminates before side effects on an unsupported layout', async () => {
+    document.body.innerHTML = '';
+
+    const pixiv = await loadPixivUtils({ layout: null });
+
+    expect(pixiv.styles).toEqual([]);
+    expect(pixiv.menuCommands).toEqual([]);
+    expect(pixiv.listeners).toEqual([]);
+    expect(logMessages(pixiv)).toContain('[Pixiv Utils]: Unsupported Pixiv layout. Script has terminated early.');
+    expect(logMessages(pixiv)).not.toContain(STARTED_MESSAGE);
   });
 
   it('degrades gracefully when the page carries no credentials', async () => {
