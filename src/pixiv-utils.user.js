@@ -4232,6 +4232,8 @@
     --pixiv-utils-ui-subtle: color-mix(in srgb, CanvasText 7%, transparent);
     --pixiv-utils-ui-accent: #0096fa;
     --pixiv-utils-ui-radius: 8px;
+    --pixiv-utils-ui-control-height: 36px;
+    --pixiv-utils-ui-control-radius: 6px;
     --pixiv-utils-ui-shadow: 0 12px 36px rgba(0, 0, 0, 0.24);
   }
   .pixiv-utils-alert {
@@ -4279,6 +4281,7 @@
       transition: none;
     }
   }
+  /* Toasts */
   .pixiv-utils-toast-stack {
     position: fixed;
     bottom: 16px;
@@ -4331,6 +4334,7 @@
   @media (prefers-reduced-motion: reduce) {
     .pixiv-utils-toast { transition: none; }
   }
+  /* Edit bookmark panel */
   .pixiv-utils-edit-bookmark-panel .pixiv-utils-edit-bookmark-tags {
     display: grid;
     grid-template-columns: 1fr;
@@ -4515,10 +4519,10 @@
   }
   .pixiv-utils-edit-bookmark-panel .pixiv-utils-reload-button {
     position: relative;
-    min-height: 36px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
     padding: 6px 13px;
     border: 1px solid var(--pixiv-utils-ui-border);
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: var(--pixiv-utils-ui-surface);
     color: var(--pixiv-utils-ui-muted);
     font: inherit;
@@ -4591,6 +4595,7 @@
   .pixiv-utils-edit-bookmark-panel .pixiv-utils-edit-bookmark-status.is-loading .pixiv-utils-edit-bookmark-spinner {
     display: flex;
   }
+  /* Alert layout */
   .pixiv-utils-alert::backdrop { background: rgba(0, 0, 0, 0.48); }
   .pixiv-utils-alert-content { display: flex; flex-direction: column; max-height: inherit; }
   .pixiv-utils-alert-header {
@@ -4669,6 +4674,7 @@
   }
   .pixiv-utils-alert-ok:hover:not(:disabled) { filter: brightness(1.08); }
   .pixiv-utils-alert-cancel { min-width: 76px; margin-right: 8px; padding: 7px 16px; }
+  /* Responsive alert layout */
   @media (max-width: 480px) {
     .pixiv-utils-alert { width: calc(100vw - 24px); max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); }
     .pixiv-utils-alert-header { padding: 12px 12px 6px; }
@@ -4680,6 +4686,8 @@
     .pixiv-utils-edit-bookmark-tag { min-height: 44px; }
     .pixiv-utils-edit-bookmark-create textarea { min-height: 44px; }
   }
+  /* GM config shell. The .gc- classes come from gmConfig; keep these rules
+     scoped to .gc-p so they override the library without leaking elsewhere. */
   /* gmConfig's .gc-c uses width:100%; account for padding and borders. */
   .gc-p, .gc-p * {
     box-sizing: border-box;
@@ -4740,11 +4748,14 @@
     border-top: 1px solid var(--pixiv-utils-ui-border);
     background: var(--pixiv-utils-ui-raised);
   }
-  .gc-p .gc-f button {
-    min-height: 36px;
+  .gc-p .gc-f button,
+  .gc-p .pixiv-utils-backup-buttons button {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
     padding: 6px 13px;
     border: 1px solid var(--pixiv-utils-ui-border);
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: var(--pixiv-utils-ui-surface);
     background-image: none;
     color: var(--pixiv-utils-ui-text);
@@ -4753,7 +4764,8 @@
     cursor: pointer;
     transition: background-color 120ms ease, border-color 120ms ease;
   }
-  .gc-p .gc-f button:hover {
+  .gc-p .gc-f button:hover,
+  .gc-p .pixiv-utils-backup-buttons button:hover {
     border-color: color-mix(in srgb, var(--pixiv-utils-ui-accent) 48%, var(--pixiv-utils-ui-border));
     background: var(--pixiv-utils-ui-raised);
   }
@@ -4770,10 +4782,10 @@
     color: var(--pixiv-utils-ui-muted);
   }
   .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button {
-    min-height: 36px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
     padding: 6px 13px;
     border: 1px solid var(--pixiv-utils-ui-border);
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: var(--pixiv-utils-ui-surface);
     color: var(--pixiv-utils-ui-text);
     font: inherit;
@@ -4797,12 +4809,12 @@
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
     border: 1px solid var(--pixiv-utils-ui-border);
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background-color: var(--pixiv-utils-ui-surface);
     color: var(--pixiv-utils-ui-text);
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select) {
-    min-height: 36px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), select) {
     appearance: none;
@@ -4848,6 +4860,7 @@
     overflow-y: auto;
     overflow-x: hidden;
   }
+  /* GM config tabs and list cards */
   /* The tablist is placed above the scrolling settings body, visually
      separated from the header and fields like a floating toolbar. */
   .gc-p .gc-tb {
@@ -4897,10 +4910,10 @@
      active bottom underline, which clashed with gmConfig's tab strip. */
   .gc-p .gc-tb > button {
     flex: 0 0 auto;
-    min-height: 36px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
     padding: 7px 12px;
     border: 0 !important;
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     font-weight: 400 !important;
     white-space: nowrap;
     box-shadow: none !important;
@@ -4995,8 +5008,10 @@
     opacity: 0.85;
     padding: 8px;
   }
+  /* Checkbox and radio controls */
   .pixiv-utils-alert input[type="checkbox"],
-  .gc-p input[type="checkbox"] {
+  .gc-p input[type="checkbox"],
+  .gc-p input[type="radio"] {
     appearance: none;
     -webkit-appearance: none;
     box-sizing: border-box;
@@ -5005,11 +5020,14 @@
     height: 18px;
     margin: 0;
     border: 1px solid var(--pixiv-utils-ui-border, rgba(0, 0, 0, 0.2));
-    border-radius: 4px;
     background: var(--pixiv-utils-ui-surface, Canvas);
     display: inline-grid;
     place-content: center;
     cursor: pointer;
+  }
+  .pixiv-utils-alert input[type="checkbox"],
+  .gc-p input[type="checkbox"] {
+    border-radius: 4px;
     transition: background-color 120ms ease, border-color 120ms ease;
   }
   .pixiv-utils-alert input[type="checkbox"]::before,
@@ -5031,30 +5049,13 @@
   .gc-p input[type="checkbox"]:checked::before {
     transform: rotate(45deg) scale(1);
   }
-  .pixiv-utils-alert input[type="checkbox"]:disabled,
-  .gc-p input[type="checkbox"]:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
   .pixiv-utils-alert input[type="checkbox"]:not(:disabled):not(:checked),
   .gc-p input[type="checkbox"]:not(:disabled):not(:checked) {
     background: color-mix(in srgb, var(--pixiv-utils-ui-surface, Canvas) 82%, white);
     border-color: color-mix(in srgb, var(--pixiv-utils-ui-border, rgba(0, 0, 0, 0.2)) 70%, white);
   }
   .gc-p input[type="radio"] {
-    appearance: none;
-    -webkit-appearance: none;
-    box-sizing: border-box;
-    flex-shrink: 0;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    border: 1px solid var(--pixiv-utils-ui-border, rgba(0, 0, 0, 0.2));
     border-radius: 50%;
-    background: var(--pixiv-utils-ui-surface, Canvas);
-    display: inline-grid;
-    place-content: center;
-    cursor: pointer;
     transition: border-color 120ms ease;
   }
   .gc-p input[type="radio"]::before {
@@ -5072,10 +5073,13 @@
   .gc-p input[type="radio"]:checked::before {
     transform: scale(1);
   }
+  .pixiv-utils-alert input[type="checkbox"]:disabled,
+  .gc-p input[type="checkbox"]:disabled,
   .gc-p input[type="radio"]:disabled {
     opacity: 0.65;
     cursor: not-allowed;
   }
+  /* Rule editors */
   /* Keep rule editors proportional when the flags field is hidden. */
   .gc-p .gc-li-b > .gc-r:has(> .gc-g input[id$="_value"]) {
     display: grid;
@@ -5103,11 +5107,11 @@
     align-self: flex-start;
     font: inherit;
     font-size: 11px;
-    min-height: 36px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
     padding: 4px 9px;
     cursor: pointer;
     border: 1px solid var(--pixiv-utils-ui-border);
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: var(--pixiv-utils-ui-surface);
     color: var(--pixiv-utils-ui-text);
   }
@@ -5116,10 +5120,10 @@
     color: var(--pixiv-utils-ui-accent);
   }
   .gc-p .gc-list-add {
-    min-height: 36px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
     padding: 5px 11px;
     border: 1px solid var(--pixiv-utils-ui-accent);
-    border-radius: 6px;
+    border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: transparent;
     color: var(--pixiv-utils-ui-accent);
     font: inherit;
@@ -5144,6 +5148,7 @@
   .gc-p .gc-li-h > .gc-li-t {
     min-width: 0;
   }
+  /* Sortable list controls */
   .gc-p .pixiv-utils-list-position {
     width: 60px; min-width: 0; padding: 3px 2px;
     margin-right: 6px;
@@ -5169,6 +5174,7 @@
   .gc-p .pixiv-utils-nested-collapsed > .gc-list {
     display: none;
   }
+  /* Backup and locale-specific controls */
   .gc-p .pixiv-utils-backup {
     display: flex;
     flex-direction: column;
@@ -5193,28 +5199,7 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .gc-p .pixiv-utils-backup-buttons button {
-    appearance: none;
-    -webkit-appearance: none;
-    min-height: 36px;
-    padding: 6px 13px;
-    border: 1px solid var(--pixiv-utils-ui-border);
-    border-radius: 6px;
-    background: var(--pixiv-utils-ui-surface);
-    background-image: none;
-    color: var(--pixiv-utils-ui-text);
-    font: inherit;
-    box-shadow: none;
-    cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease;
-  }
-  .gc-p .pixiv-utils-backup-buttons button:hover {
-    border-color: color-mix(in srgb, var(--pixiv-utils-ui-accent) 48%, var(--pixiv-utils-ui-border));
-    background: var(--pixiv-utils-ui-raised);
-  }
-  .gc-p .gc-f > .gc-h button {
-    cursor: pointer;
-  }
+  /* Responsive GM config layout */
   @media (max-width: 480px) {
     .gc-p {
       position: fixed; inset: 0; margin: 0;
