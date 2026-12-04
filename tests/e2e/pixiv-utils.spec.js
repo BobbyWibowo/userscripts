@@ -315,6 +315,54 @@ test('keeps mobile blocked cards sized by preserving the thumbnail link', async 
   expect(result.linkHeight).toBeGreaterThan(0);
 });
 
+test('limits collection feature blocked styling to the square preview', async ({ page }) => {
+  await openFixture(page);
+  await page.addStyleTag({
+    content: `
+      #collection-block { width: 288px; }
+      #collection-block > .aspect-square { width: 288px; height: 288px; }
+      .collection-row { height: 40px; }
+    `
+  });
+
+  const result = await page.evaluate(() => {
+    const root = document.createElement('div');
+    const card = document.createElement('div');
+    card.id = 'collection-block';
+    card.className = 'flex flex-col gap-y-4';
+    card.dataset.ga4Label = 'thumbnail';
+    card.innerHTML = `
+      <div class="aspect-square overflow-hidden relative">
+        <a data-ga4-label="collection_link" href="/collections/1"></a>
+      </div>
+      <div class="collection-row">
+        <a data-ga4-label="title_link" href="/collections/1">Collection title</a>
+      </div>
+      <div class="collection-row">Collection by someone</div>`;
+    root.append(card);
+    document.body.append(root);
+    card.dataset.pixiv_utils_blocked = 'true';
+
+    const preview = card.firstElementChild;
+    return {
+      cardBackground: getComputedStyle(card).backgroundColor,
+      cardAfter: getComputedStyle(card, '::after').content,
+      previewBackground: getComputedStyle(preview).backgroundColor,
+      previewAfter: getComputedStyle(preview, '::after').content,
+      rowDisplays: [...card.querySelectorAll('.collection-row')].map(el => getComputedStyle(el).display),
+      cardHeight: card.getBoundingClientRect().height,
+      previewHeight: preview.getBoundingClientRect().height
+    };
+  });
+
+  expect(result.cardBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(result.cardAfter).toBe('none');
+  expect(result.previewBackground).toBe('rgb(0, 0, 0)');
+  expect(result.previewAfter).not.toBe('none');
+  expect(result.rowDisplays).toEqual(['none', 'none']);
+  expect(result.previewHeight).toBeLessThanOrEqual(result.cardHeight);
+});
+
 test('keeps discovery thumbnail links visible after blocking', async ({ page }) => {
   await openFixture(page);
 
