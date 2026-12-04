@@ -194,6 +194,53 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(overlayOf(card)).toBeNull();
   });
 
+  it('reads mobile item sources instead of a bare workId child', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_BLOCKED_USERS: ['22444847']
+      }
+    });
+    const [card] = renderWorkCards(['16112933']);
+
+    // Mobile discovery/ranking cards expose a bare workId/workType child first.
+    // The full artwork object is the `item` prop on an ancestor fiber.
+    const host = { memoizedProps: {}, child: null, return: null };
+    host.child = {
+      memoizedProps: { workId: '16112933', workType: 'illust', canInteract: true },
+      child: null,
+      return: host
+    };
+    const ancestor = {
+      memoizedProps: {
+        item: {
+          id: '16112933',
+          type: '0',
+          work_type: 'illust',
+          title: 'Mobile item source',
+          tags: ['blocked-tag'],
+          ai_type: 2,
+          upload_timestamp: 1760000000,
+          user_id: '22444847',
+          author_details: { user_id: '22444847', user_name: 'Mobile Artist' }
+        }
+      },
+      child: null,
+      return: null
+    };
+    host.return = ancestor;
+    card[REACT_FIBER_KEY] = host;
+
+    await processCard(pixiv, card);
+
+    expect(isBlocked(card)).toBe(true);
+    expect(card.dataset.pixiv_utils_processed).toBe('16112933:i:c');
+    expect(card.title).toContain('Mobile item source');
+    expect(card.title).toContain('blocked-tag');
+    expect(card.title).toContain('AI-generated');
+    expect(card.title).toContain('2025');
+  });
+
   it('maps numeric illust_type 2 to novels and removes them from home', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div data-ga4-label="page_root"></div>');
     const pixiv = await loadPixivUtils({
