@@ -5547,8 +5547,6 @@
     } finally { settingsOpening = false; }
   };
 
-  GM_registerMenuCommand(`⚙️ ${tr('action.settings')}`, openSettingsPanel);
-
   /** MAIN UTILS **/
 
   // Containers of cards that do not have controls,
@@ -6637,8 +6635,6 @@
 
   /** MAIN **/
 
-  GM_addStyle(mainStyle);
-
   const uuidv4 = () => {
     return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
       (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)
@@ -6752,28 +6748,26 @@
     if (cachedOwnUserId && cachedCsrfToken) return;
 
     const sources = [];
-    for (const meta of [
-      document.querySelector('#init-config, meta[name="init-config"]'), // Vue layout (mobile)
-      document.querySelector('#meta-global-data, meta[name="global-data"]'), // legacy layout
-    ]) {
+    if (getPixivLayout() === 'vue') {
+      const meta = document.querySelector('#init-config, meta[name="init-config"]');
       if (meta?.content) {
         try { sources.push(JSON.parse(meta.content)); } catch (_) {}
       }
-    }
-    const next = document.querySelector('#__NEXT_DATA__'); // Next.js layout (desktop)
-    if (next?.textContent) {
-      try {
-        const data = JSON.parse(next.textContent);
-        const serialized = data?.props?.pageProps?.serverSerializedPreloadedState;
-        if (serialized) {
-          sources.push(typeof serialized === 'string' ? JSON.parse(serialized) : serialized);
-        }
-      } catch (_) {}
+    } else {
+      const next = document.querySelector('#__NEXT_DATA__');
+      if (next?.textContent) {
+        try {
+          const data = JSON.parse(next.textContent);
+          const serialized = data?.props?.pageProps?.serverSerializedPreloadedState;
+          if (serialized) {
+            sources.push(typeof serialized === 'string' ? JSON.parse(serialized) : serialized);
+          }
+        } catch (_) {}
+      }
     }
 
     for (const data of sources) {
       if (!cachedOwnUserId) {
-        // Vue -> Next.js -> legacy
         const id = [
           data?.['pixiv.user.id'],
           data?.userData?.self?.id, data?.userData?.self?.userId,
@@ -6783,7 +6777,6 @@
         if (id) cachedOwnUserId = String(id);
       }
       if (!cachedCsrfToken) {
-        // Vue -> Next.js -> legacy
         const token = [
           data?.['pixiv.context.postKey'],
           data?.api?.token,
@@ -6983,20 +6976,22 @@
   const bookmarkTagFetchTokens = { illust: null, novel: null };
   const bookmarkStateCache = new SimpleCache(10);
 
-  GM_registerMenuCommand(`🧹 ${tr('action.clearCaches')}`, () => {
-    GM_setValue(_PREBUILT_KEY, null);
-    for (const key of Object.keys(bookmarkTagCaches)) {
-      bookmarkTagCaches[key] = null;
-      bookmarkTagPromises[key] = null;
-      bookmarkTagInflightDeltas[key] = [];
-      // A running request must not write the cache it was cleared from.
-      if (bookmarkTagFetchTokens[key]) bookmarkTagFetchTokens[key].superseded = true;
-      bookmarkTagFetchTokens[key] = null;
-    }
-    bookmarkStateCache.clear();
-    try { if (typeof PIXIV_DATA_CACHE !== 'undefined') PIXIV_DATA_CACHE.clear(); } catch (_) {}
-    showToast(tr('toast.cachesCleared'), { success: true });
-  });
+  const registerCacheMenuCommand = () => {
+    GM_registerMenuCommand(`🧹 ${tr('action.clearCaches')}`, () => {
+      GM_setValue(_PREBUILT_KEY, null);
+      for (const key of Object.keys(bookmarkTagCaches)) {
+        bookmarkTagCaches[key] = null;
+        bookmarkTagPromises[key] = null;
+        bookmarkTagInflightDeltas[key] = [];
+        // A running request must not write the cache it was cleared from.
+        if (bookmarkTagFetchTokens[key]) bookmarkTagFetchTokens[key].superseded = true;
+        bookmarkTagFetchTokens[key] = null;
+      }
+      bookmarkStateCache.clear();
+      try { if (typeof PIXIV_DATA_CACHE !== 'undefined') PIXIV_DATA_CACHE.clear(); } catch (_) {}
+      showToast(tr('toast.cachesCleared'), { success: true });
+    });
+  };
 
   // Drop the cached state of one bookmark so the next read refetches it.
   const invalidateBookmarkState = (isNovel, id) => {
@@ -8508,8 +8503,6 @@
 
     toggleBlockedMenuCommandId = GM_registerMenuCommand(label, toggleBlockedItems);
   };
-
-  updateToggleBlockedMenuCommand();
 
   const setImageBlocked = (element, options = {}) => {
     // Skip if already blocked (the element carries the marker, which survives
@@ -10682,6 +10675,17 @@
   /** SENTINEL **/
 
   waitPageLoaded().then(() => {
+    const layout = getPixivLayout();
+    if (!layout) {
+      log('Unsupported Pixiv layout. Script has terminated early.');
+      return;
+    }
+
+    GM_addStyle(mainStyle);
+    GM_registerMenuCommand(`⚙️ ${tr('action.settings')}`, openSettingsPanel);
+    registerCacheMenuCommand();
+    updateToggleBlockedMenuCommand();
+
     if (selectorsCacheRebuiltNeedsToast) {
       selectorsCacheRebuiltNeedsToast = false;
       showToast(tr('toast.selectorsRebuilt'));
@@ -10701,10 +10705,7 @@
     isHome = Boolean(document.querySelector(CONFIG.SELECTORS_HOME));
     isOwnProfile = isOwnProfileByUrl() || Boolean(document.querySelector(CONFIG.SELECTORS_OWN_PROFILE));
 
-    // Detect the layout once (React desktop or Vue mobile; server-decided by
-    // User-Agent and frozen for the page's lifetime). getPixivLayout() returns
-    // null before hydration markers appear; a later call retries.
-    logDebug(`Pixiv layout: ${getPixivLayout() ?? 'unknown (will retry on first use)'}`);
+    logDebug(`Pixiv layout: ${layout}`);
 
     sentinel.on(CONFIG.SELECTORS_HOME, () => { isHome = true; });
     sentinel.on(CONFIG.SELECTORS_OWN_PROFILE, () => { isOwnProfile = true; });
@@ -10816,6 +10817,7 @@
       });
     }
 
+    setupKeybinds();
     log('Started.');
 
     if (_debugMode) {
@@ -10829,7 +10831,12 @@
 
   /** KEYBINDS **/
 
-  if (CONFIG.ENABLE_KEYBINDS) {
+  const setupKeybinds = () => {
+    if (!CONFIG.ENABLE_KEYBINDS) {
+      logDebug('Keybinds disabled.');
+      return;
+    }
+
     const selectors = {
       editBookmark: CONFIG.SELECTORS_EXPANDED_VIEW_CONTROLS
         .split(', ').map(s => `${s} .pixiv_utils_edit_bookmark`).join(', ')
@@ -10939,7 +10946,5 @@
     });
 
     logDebug('Listening for keybinds.');
-  } else {
-    logDebug('Keybinds disabled.');
-  }
+  };
 })();
