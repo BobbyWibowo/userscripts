@@ -1047,13 +1047,13 @@ describe('pixiv-utils edit bookmark', () => {
 
     // Backup buttons carry the shared button box instead of native styling.
     const backupRule = css.match(/\.gc-p \.pixiv-utils-backup-buttons button \{[^}]*\}/)?.[0] ?? '';
-    expect(backupRule).toContain('min-height: 36px');
+    expect(backupRule).toContain('min-height: var(--pixiv-utils-ui-control-height, 36px)');
     expect(backupRule).toContain('appearance: none');
     expect(backupRule).toContain('border: 1px solid');
     expect(css).toContain('.gc-p .pixiv-utils-backup-buttons button:hover');
 
     // Text fields and selects share the button height, not native heights.
-    expect(css).toContain('select) {\n    min-height: 36px;');
+    expect(css).toContain('select) {\n    min-height: var(--pixiv-utils-ui-control-height, 36px);');
     expect(css).toContain('select) {\n      min-height: 44px;');
     expect(css).toContain('.gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), select) {\n    appearance: none;');
 
