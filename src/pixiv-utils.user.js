@@ -7805,13 +7805,14 @@
   // children are transparent: a card may hand the artwork down to a child
   // instead of holding it. So the shape is described by two rules instead of
   // one rule per place the data was ever seen.
-  const REACT_SOURCE_KEYS = ['thumbnail', 'rawThumbnail', 'content', 'work', 'collection'];
+  const REACT_SOURCE_KEYS = ['thumbnail', 'rawThumbnail', 'content', 'work', 'collection', 'item'];
 
   const reactSourceIdentity = source =>
     source?.id ?? source?.illust_id ?? source?.workId ?? null;
 
   const reactSourceType = source =>
-    source?.type ?? source?.workType ?? source?.kind ?? source?.illust_type ?? null;
+    source?.type ?? source?.workType ?? source?.work_type ??
+    source?.kind ?? source?.illust_type ?? source?.illustType ?? null;
 
   // A value under a known key is a dedicated data object, so an identity is
   // enough to accept it.
@@ -7822,13 +7823,25 @@
   // taken for the artwork itself: the expanded view passes the illust object
   // straight through, and unrelated props carry neither a tag list nor a work
   // type. Pixiv's novel cards use the workId/workType pair instead of a tag
-  // list, so that pairing counts as evidence too.
+  // list, so that pairing counts as evidence too, but only when it carries
+  // actual artwork metadata. Mobile discovery/ranking cards otherwise expose
+  // a bare { workId, workType } child that would shadow the full item object
+  // on an ancestor fiber.
+  const hasReactArtworkMetadata = props =>
+    props.title != null || Array.isArray(props.tags) ||
+    props.userId != null || props.user_id != null ||
+    props.userName != null || props.user_name != null ||
+    props.author_details != null || props.author != null ||
+    props.aiType != null || props.ai_type != null ||
+    props.upload_timestamp != null || props.illust_upload_timestamp != null ||
+    props.createDate != null;
+
   const isReactArtworkProps = props =>
     reactSourceIdentity(props) !== null &&
     (Array.isArray(props.tags)
-      ? ['illust', 'novel', 'manga', 'collection', 'collections', 0, 1, 2]
+      ? ['illust', 'novel', 'manga', 'collection', 'collections', 0, 1, 2, '0', '1', '2']
           .includes(reactSourceType(props))
-      : props.workId != null && props.workType != null);
+      : props.workId != null && props.workType != null && hasReactArtworkMetadata(props));
 
   const reactPropsTree = (props, depth) => {
     const tree = [];
@@ -7981,7 +7994,8 @@
 
       if (source) {
         const id = source.id ?? source.illust_id ?? source.workId;
-        const type = normalizePixivWorkType(source.type ?? source.workType ?? source.kind ?? source.illust_type);
+        const type = normalizePixivWorkType(source.type ?? source.workType ?? source.work_type ??
+          source.kind ?? source.illust_type ?? source.illustType);
         const cached = id == null ? null : PIXIV_DATA_CACHE.get(`${type}:${id}`);
         if (cached) {
           Object.assign(data, cached);
@@ -7991,13 +8005,13 @@
         readArtistMetadata(source, data);
         if (id != null) data.id = String(id);
         if (source.title != null) data.title = source.title;
-        data.ai = source.aiType == null ? null : source.aiType === 2;
+        const ai = source.aiType ?? source.ai_type;
+        data.ai = ai == null ? null : ai === 2;
         data.type = type;
         data.tags = source.tags ?? null;
 
-        const date = Number.isFinite(source.illust_upload_timestamp)
-          ? (source.illust_upload_timestamp * 1000)
-          : source.createDate;
+        const timestamp = source.illust_upload_timestamp ?? source.upload_timestamp;
+        const date = Number.isFinite(timestamp) ? (timestamp * 1000) : source.createDate;
         if (date !== undefined) data.createDate = formatArtworkDate(date);
       }
     }
