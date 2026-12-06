@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Seelie Inventory Fixture</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #111827;
+      color: #f9fafb;
+      font-family: system-ui, sans-serif;
+    }
+    .inventory-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 16px;
+    }
+    .inventory-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 96px;
+      padding: 6px 4px 8px;
+      border: 0;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: #8fa4bc;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .inventory-tab.text-purple-200 {
+      color: #ddd6fe;
+      background: linear-gradient(rgb(139 92 246 / 0.18), rgb(139 92 246 / 0.03));
+    }
+    .inventory-tab img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+    }
+    .inventory-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      margin: 16px;
+      margin-right: 6px;
+    }
+    .inventory-item {
+      position: relative;
+      flex-shrink: 0;
+      width: 76px;
+      margin-right: 10px;
+      margin-bottom: 10px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgb(31 41 55 / 0.6);
+      opacity: 0.5;
+      transition: opacity 150ms;
+    }
+    .inventory-item:focus-within {
+      opacity: 1;
+    }
+    .inventory-image {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 64px;
+      overflow: hidden;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6d28d9, #a21caf);
+    }
+    .inventory-image img {
+      max-width: 48px;
+      max-height: 48px;
+    }
+    .inventory-item input {
+      width: 100%;
+      height: 28px;
+      border: 1px solid rgb(255 255 255 / 0.05);
+      border-radius: 6px;
+      background: rgb(0 0 0 / 0.25);
+      color: #fff;
+      text-align: center;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="inventory">
+    <div class="inventory-tabs">
+      <button class="inventory-tab" type="button">
+        <img src="/img/inventory-filters/all.png" alt="">
+        <span>All</span>
+      </button>
+      <button class="inventory-tab text-purple-200" type="button" id="weekly-tab">
+        <img src="/img/inventory-filters/boss.png" alt="">
+        <span>Weekly</span>
+      </button>
+      <button class="inventory-tab" type="button" id="common-tab">
+        <img src="/img/inventory-filters/common.png" alt="">
+        <span>Common</span>
+      </button>
+    </div>
+    <div class="inventory-grid" id="weekly-grid">
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/dvalins_plume.png" alt=""></div>
+        <input type="number" min="0" value="1" aria-label="Dvalin's Plume">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/dvalins_claw.png" alt=""></div>
+        <input type="number" min="0" value="2" aria-label="Dvalin's Claw">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/dvalins_sigh.png" alt=""></div>
+        <input type="number" min="0" value="3" aria-label="Dvalin's Sigh">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/cornerstone.png" alt=""></div>
+        <input type="number" min="0" value="99" aria-label="Cornerstone">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/tail_of_boreas.png" alt=""></div>
+        <input type="number" min="0" value="4" aria-label="Tail of Boreas">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/ring_of_boreas.png" alt=""></div>
+        <input type="number" min="0" value="5" aria-label="Ring of Boreas">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/spirit_locket_of_boreas.png" alt=""></div>
+        <input type="number" min="0" value="6" aria-label="Spirit Locket of Boreas">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/tusk_of_monoceros_caeli.png" alt=""></div>
+        <input type="number" min="0" value="7" aria-label="Tusk of Monoceros Caeli">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/shard_of_a_foul_legacy.png" alt=""></div>
+        <input type="number" min="0" value="8" aria-label="Shard of a Foul Legacy">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/shadow_of_the_warrior.png" alt=""></div>
+        <input type="number" min="0" value="9" aria-label="Shadow of the Warrior">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/boss/basalt_pillar.png" alt=""></div>
+        <input type="number" min="0" value="200" aria-label="Basalt Pillar">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common/apple.png" alt=""></div>
+        <input type="number" min="0" value="100" aria-label="Apple">
+      </div>
+    </div>
+  </div>
+  <script>
+    document.addEventListener('keydown', event => {
+      if (!(event.target instanceof HTMLInputElement) || event.target.type !== 'number') {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key !== 'w' && key !== 's') {
+        return;
+      }
+      event.preventDefault();
+      const value = Number(event.target.value) + (key === 'w' ? 1 : -1);
+      event.target.value = String(value);
+    });
+  </script>
+</body>
+</html>
