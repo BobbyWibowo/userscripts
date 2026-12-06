@@ -6256,7 +6256,9 @@
 
   :not(#higher_specificity) {
     /* expanded view's artist bottom bar */
-    ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
+    ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED},
+    /* expanded view's artist sidebar */
+    aside > section > nav:not([style]) > div[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
       border-radius: 4px;
     }
 
