@@ -6133,10 +6133,6 @@
   }
 
   /* Artist pill */
-  :not(#higher_specificity) :is(li, div):has(> .pixiv_utils_image_artist_container) {
-    position: relative !important;
-  }
-
   .pixiv_utils_image_artist_container {
     position: absolute;
     padding: 5px;
@@ -6196,18 +6192,6 @@
   }
 
 
-  :not(#higher_specificity) {
-    /* non-works-item cards (desktop) */
-    :not(.works-item)[data-pixiv_utils_toggle_bookmarked_hide] {
-      display: none !important;
-    }
-
-    /* mobile images */
-    .works-item[data-pixiv_utils_toggle_bookmarked_hide] > * {
-      visibility: hidden !important;
-    }
-  }
-
   /* Pixiv can leave an inline visibility lock on a blocked card after a toggle
      filter is released during SPA navigation. Do not let it keep a visible card
      hidden once it is no longer filtered by the toggle section. */
@@ -6254,7 +6238,25 @@
     box-shadow: inset 0 0 0 2px var(--pixiv_utils_highlight_color, ${CONFIG.PIXIV_HIGHLIGHTED_COLOR});
   }
 
+  /* Rules that must outrank other selectors. */
   :not(#higher_specificity) {
+    /* artist pill needs a positioned card */
+    :is(li, div):has(> .pixiv_utils_image_artist_container) {
+      position: relative !important;
+    }
+
+    /* toggle-bookmarked visibility */
+    /* non-works-item cards (desktop) */
+    :not(.works-item)[data-pixiv_utils_toggle_bookmarked_hide] {
+      display: none !important;
+    }
+
+    /* mobile images */
+    .works-item[data-pixiv_utils_toggle_bookmarked_hide] > * {
+      visibility: hidden !important;
+    }
+
+    /* highlight outer corners */
     /* expanded view's artist bottom bar */
     ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED},
     /* expanded view's artist sidebar */
