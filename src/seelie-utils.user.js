@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Seelie.me Utils
 // @namespace    https://github.com/BobbyWibowo
-// @version      1.0.1
+// @version      1.0.2
 // @description  Utilities for Seelie.me.
 // @author       Bobby Wibowo
 // @license      MIT
