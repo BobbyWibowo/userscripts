@@ -525,6 +525,18 @@ describe('Share Tweet Copy', () => {
     );
   });
 
+  it('avoids blank separators for missing default-template blocks', async () => {
+    const api = await loadShareTweetCopy();
+    const button = await openTweet(api, {
+      media: false,
+      statusHref: '/testuser/status/1234567890'
+    });
+    await clickCopy(button);
+    expect(api.copiedText()).toBe(
+      'Test User (@testuser)\n\nHello\n\nhttps://x.com/testuser/status/1234567890'
+    );
+  });
+
   it('counts unique gallery media for the focal post in the photo overlay', async () => {
     const api = await loadShareTweetCopy();
     buildTweet({ media: true, userHandle: 'background', statusHref: '/background/status/111' });
@@ -758,6 +770,46 @@ describe('Share Tweet Copy', () => {
     const api = await loadShareTweetCopy({ settings: { ENV_USER_TEMPLATE: '{{userId}} :: {{link}}' } });
     await clickCopy(await openTweet(api));
     expect(api.copiedText()).toBe('@testuser :: https://x.com/testuser/status/1234567890');
+  });
+
+  it('supports conditional template sections with exact whitespace', async () => {
+    const api = await loadShareTweetCopy({
+      settings: {
+        ENV_USER_TEMPLATE: '  {{#quote}}<{{quote}}>{{/quote}}{{username}}  \n\n\n'
+      }
+    });
+    await clickCopy(await openTweet(api));
+    expect(api.copiedText()).toBe('  Test User  \n\n\n');
+  });
+
+  it('omits empty template sections without leaving separators', async () => {
+    const api = await loadShareTweetCopy({
+      settings: {
+        ENV_USER_TEMPLATE: 'A{{#quote}}Q{{/quote}}B'
+      }
+    });
+    await clickCopy(await openTweet(api));
+    expect(api.copiedText()).toBe('AB');
+  });
+
+  it('keeps legacy compact whitespace for templates without sections', async () => {
+    const api = await loadShareTweetCopy({
+      settings: {
+        ENV_USER_TEMPLATE: '{{quote}}\n\n\n{{username}}'
+      }
+    });
+    await clickCopy(await openTweet(api));
+    expect(api.copiedText()).toBe('Test User');
+  });
+
+  it('preserves intentional template boundary whitespace', async () => {
+    const api = await loadShareTweetCopy({
+      settings: {
+        ENV_USER_TEMPLATE: '  {{username}}  \n\n\n'
+      }
+    });
+    await clickCopy(await openTweet(api));
+    expect(api.copiedText()).toBe('  Test User  \n\n\n');
   });
 
   it('finds username and user ID in a single query per tweet', async () => {
