@@ -380,18 +380,13 @@
    * User-defined template for formatting tweet data.
    */
   const defaultTemplate = [
-    '{{reply}}',
-    '',
+    '{{#reply}}{{reply}}\n\n{{/reply}}',
     '{{replyTo}}{{username}} ({{userId}})',
-    '',
-    '{{tweetText}}',
-    '',
-    '{{mediaCount}}',
-    '',
-    '{{link}}',
-    '',
-    '{{quote}}'
-  ].join('\n');
+    '{{#tweetText}}\n\n{{tweetText}}{{/tweetText}}',
+    '{{#mediaCount}}\n\n{{mediaCount}}{{/mediaCount}}',
+    '{{#link}}\n\n{{link}}{{/link}}',
+    '{{#quote}}\n\n{{quote}}{{/quote}}'
+  ].join('');
   const UserTemplate = typeof ENV.USER_TEMPLATE === 'string' && ENV.USER_TEMPLATE
     ? ENV.USER_TEMPLATE
     : defaultTemplate;
@@ -1328,21 +1323,54 @@
   }
 
   /**
+   * Renders a template, including optional {{#key}}...{{/key}} sections.
+   * Section templates preserve their whitespace exactly; legacy templates
+   * without sections keep the compact missing-block behavior.
+   * @param {string} template - Template source.
+   * @param {Element} tweetElement - The tweet element.
+   * @returns {{ text: string, hasSections: boolean }} Rendered template.
+   */
+  function renderTemplate (template, tweetElement) {
+    let rendered = template
+      .replace(/\\{{/g, '\uE000')
+      .replace(/\\}}/g, '\uE001');
+    const hasSections = /{{#\w+}}/.test(rendered);
+    const sectionPattern = /{{#(\w+)}}([\s\S]*?){{\/\1}}/g;
+
+    let previous;
+    do {
+      previous = rendered;
+      rendered = rendered.replace(sectionPattern, (match, key, body) => {
+        const extractor = tweetDataExtractors[key];
+        if (!extractor) return match;
+        return extractor({ tweetElement }) ? renderTemplate(body, tweetElement).text : '';
+      });
+    } while (rendered !== previous);
+
+    rendered = rendered.replace(/{{(\w+)}}/g, (match, key) => {
+      const extractor = tweetDataExtractors[key];
+      return extractor ? extractor({ tweetElement }) : match;
+    });
+    rendered = rendered.replace(/\uE000/g, '{{').replace(/\uE001/g, '}}');
+    return { text: rendered, hasSections };
+  }
+
+  /**
    * Formats the tweet data according to the user-defined template.
    * @param {Object} param - Object containing the tweet element.
    * @param {Element} param.tweetElement - The tweet element.
    * @returns {string} Formatted tweet data.
    */
   function formatTweet ({ tweetElement }) {
-    let formatted = UserTemplate.replace(/\\{{/g, '{').replace(/\\}}/g, '}');
-    formatted = formatted.replace(/{{(\w+)}}/g, (match, key) => {
-      if (tweetDataExtractors[key]) {
-        return tweetDataExtractors[key]({ tweetElement });
-      }
-      return match;
-    });
-    formatted = formatted.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
-    return formatted;
+    const leading = UserTemplate.match(/^\s*/)?.[0] ?? '';
+    const trailing = UserTemplate.match(/\s*$/)?.[0] ?? '';
+    const { text, hasSections } = renderTemplate(UserTemplate, tweetElement);
+    if (hasSections) {
+      return text;
+    }
+    return leading +
+      text.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() +
+      trailing;
   }
 
   /**
