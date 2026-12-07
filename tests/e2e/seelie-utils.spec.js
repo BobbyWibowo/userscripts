@@ -68,12 +68,12 @@ test('renders weekly totals, positions the overlay, and updates live', async ({ 
     .evaluate(element => getComputedStyle(element).position);
   expect(overlayPosition).toBe('absolute');
 
-  const itemBox = await page.locator('#weekly-grid > .inventory-item').first().boundingBox();
   const badgeBox = await badges.first().boundingBox();
-  expect(badgeBox.x).toBeGreaterThan(itemBox.x);
-  expect(badgeBox.y).toBeGreaterThan(itemBox.y);
-  expect(badgeBox.x).toBeLessThan(itemBox.x + 24);
-  expect(badgeBox.y).toBeLessThan(itemBox.y + 24);
+  const tileBox = await page.locator('#weekly-grid > .inventory-item').first()
+    .locator('.inventory-image').boundingBox();
+  expect(badgeBox.height).toBeCloseTo(17, 0);
+  expect(Math.abs(badgeBox.x - (tileBox.x + 3))).toBeLessThan(2);
+  expect(Math.abs(badgeBox.y - (tileBox.y + 3))).toBeLessThan(2);
 
   await page.locator('#weekly-grid input[type="number"]').nth(0).fill('10');
   await expect(badges.nth(0)).toHaveText('15');

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT_SPECIFIER = '../../src/seelie-utils.user.js';
 const FIXTURE_HTML = readFileSync(join(ROOT, 'tests', 'fixtures', 'seelie-inventory.html'), 'utf8');
+const CRAFTABLE_FIXTURE_HTML = readFileSync(join(ROOT, 'tests', 'fixtures', 'seelie-inventory-craftable.html'), 'utf8');
 
 export const addedStyles = [];
 
@@ -35,11 +36,19 @@ export const flush = async (turns = 4) => {
   }
 };
 
-export const loadInventoryFixture = () => {
-  setInventoryOrder(WEEKLY_ORDER);
-  const parsed = new DOMParser().parseFromString(FIXTURE_HTML, 'text/html');
+export const loadFixtureHtml = html => {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
   document.head.innerHTML = parsed.head.innerHTML;
   document.body.innerHTML = parsed.body.innerHTML;
+};
+
+export const loadInventoryFixture = () => {
+  setInventoryOrder(WEEKLY_ORDER);
+  loadFixtureHtml(FIXTURE_HTML);
+};
+
+export const loadCraftableFixture = () => {
+  loadFixtureHtml(CRAFTABLE_FIXTURE_HTML);
 };
 
 export const loadSeelieUtils = async () => {

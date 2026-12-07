@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Seelie Craftable Materials Fixture</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #111827;
+      color: #f9fafb;
+      font-family: system-ui, sans-serif;
+    }
+    .inventory-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 16px;
+    }
+    .inventory-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 96px;
+      padding: 6px 4px 8px;
+      border: 0;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: #8fa4bc;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .inventory-tab.text-purple-200 {
+      color: #ddd6fe;
+      background: linear-gradient(rgb(139 92 246 / 0.18), rgb(139 92 246 / 0.03));
+    }
+    .inventory-tab img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+    }
+    .inventory-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      margin: 16px;
+      margin-right: 6px;
+    }
+    .inventory-item {
+      position: relative;
+      flex-shrink: 0;
+      width: 76px;
+      margin-right: 10px;
+      margin-bottom: 10px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgb(31 41 55 / 0.6);
+      opacity: 0.5;
+      transition: opacity 150ms;
+    }
+    .inventory-item:focus-within {
+      opacity: 1;
+    }
+    .inventory-image {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 64px;
+      overflow: hidden;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6d28d9, #a21caf);
+    }
+    .inventory-image img {
+      max-width: 48px;
+      max-height: 48px;
+    }
+    .inventory-item input {
+      width: 100%;
+      height: 28px;
+      border: 1px solid rgb(255 255 255 / 0.05);
+      border-radius: 6px;
+      background: rgb(0 0 0 / 0.25);
+      color: #fff;
+      text-align: center;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="inventory">
+    <div class="inventory-tabs">
+      <button class="inventory-tab text-purple-200" type="button" id="all-tab">
+        <img src="/img/inventory-filters/all.png" alt="">
+        <span>All</span>
+      </button>
+      <button class="inventory-tab" type="button" id="common-tab">
+        <img src="/img/inventory-filters/common.png" alt="">
+        <span>Common</span>
+      </button>
+      <button class="inventory-tab" type="button" id="elite-tab">
+        <img src="/img/inventory-filters/common_rare.png" alt="">
+        <span>Elite</span>
+      </button>
+      <button class="inventory-tab" type="button" id="domain-tab">
+        <img src="/img/inventory-filters/wam.png" alt="">
+        <span>Domain</span>
+      </button>
+      <button class="inventory-tab" type="button" id="talent-tab">
+        <img src="/img/inventory-filters/talent.png" alt="">
+        <span>Talent</span>
+      </button>
+      <button class="inventory-tab" type="button" id="gemstone-tab">
+        <img src="/img/inventory-filters/element_1.png" alt="">
+        <span>Gemstone</span>
+      </button>
+      <button class="inventory-tab" type="button" id="weekly-tab">
+        <img src="/img/inventory-filters/boss.png" alt="">
+        <span>Weekly</span>
+      </button>
+    </div>
+    <div class="inventory-grid" id="craft-grid">
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common/slime_2.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Slime Concentrate">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common/slime_1.png" alt=""></div>
+        <input type="number" min="0" value="3" aria-label="Slime Secretions">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common/slime_0.png" alt=""></div>
+        <input type="number" min="0" value="27" aria-label="Slime Condensate">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common_rare/horn_2.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Black Bronze Horn">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common_rare/horn_1.png" alt=""></div>
+        <input type="number" min="0" value="3" aria-label="Black Crystal Horn">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/common_rare/horn_0.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Heavy Horn">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/wam/decarabian_3.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Dream of Scorching Might">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/wam/decarabian_2.png" alt=""></div>
+        <input type="number" min="0" value="3" aria-label="Piece of Aerosiderite">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/wam/decarabian_1.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Bit of Aerosiderite">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/wam/decarabian_0.png" alt=""></div>
+        <input type="number" min="0" value="27" aria-label="Tile of Decarabian's Tower">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/talent/freedom_2.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Philosophies of Freedom">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/talent/freedom_1.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Guide to Freedom">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/talent/freedom_0.png" alt=""></div>
+        <input type="number" min="0" value="27" aria-label="Teachings of Freedom">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/agnidus_agate_3.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Agnidus Agate Gemstone">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/agnidus_agate_2.png" alt=""></div>
+        <input type="number" min="0" value="3" aria-label="Agnidus Agate Chunk">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/agnidus_agate_1.png" alt=""></div>
+        <input type="number" min="0" value="0" aria-label="Agnidus Agate Fragment">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/agnidus_agate_0.png" alt=""></div>
+        <input type="number" min="0" value="27" aria-label="Agnidus Agate Sliver">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/brilliant_diamond_3.png" alt=""></div>
+        <input type="number" min="0" value="10" aria-label="Brilliant Diamond Gemstone">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/brilliant_diamond_2.png" alt=""></div>
+        <input type="number" min="0" value="10" aria-label="Brilliant Diamond Chunk">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/brilliant_diamond_1.png" alt=""></div>
+        <input type="number" min="0" value="10" aria-label="Brilliant Diamond Fragment">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/element_1/brilliant_diamond_0.png" alt=""></div>
+        <input type="number" min="0" value="10" aria-label="Brilliant Diamond Sliver">
+      </div>
+      <div class="inventory-item">
+        <div class="inventory-image"><img src="/img/items/local/apple.png" alt=""></div>
+        <input type="number" min="0" value="100" aria-label="Apple">
+      </div>
+    </div>
+  </div>
+  <script>
+    document.addEventListener('keydown', event => {
+      if (!(event.target instanceof HTMLInputElement) || event.target.type !== 'number') {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key !== 'w' && key !== 's') {
+        return;
+      }
+      event.preventDefault();
+      const value = Number(event.target.value) + (key === 'w' ? 1 : -1);
+      event.target.value = String(value);
+    });
+  </script>
+</body>
+</html>
