@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.2
+// @version            1.1.3
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,12 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.3 (2026-12-07)
+   *  - Add optional {{#key}}...{{/key}} template sections; missing sections are omitted together with their separators.
+   *  - Preserve exact whitespace for templates using sections, including multiple blank lines and trailing newlines.
+   *  - Keep compact spacing for templates without sections while preserving intentional leading/trailing whitespace.
+   *  - Migrate the built-in template to sections.
    *
    * Version 1.1.2 (2026-12-03)
    *  - Remove X's trailing ellipsis from shortened external-link labels when expanding them for copied text.
