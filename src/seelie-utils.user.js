@@ -82,36 +82,36 @@
   const ALL_TAB_ICON = '/img/inventory-filters/all.png';
   const WEEKLY_TAB_ICON = '/img/inventory-filters/boss.png';
 
-  const WEEKLY_TOTALS_STYLE = `
-[data-seelie-weekly-totals] {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-[data-seelie-weekly-total] {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.125rem;
-  height: 1.0625rem;
-  padding: 0 0.25rem;
-  border-radius: 9999px;
-  background-color: rgb(17 24 39 / 0.9);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.5);
-  color: #e9d5ff;
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-[data-seelie-weekly-total][data-zero] {
-  color: rgb(156 163 175 / 0.95);
-  opacity: 0.75;
-}
-`;
+  const WEEKLY_TOTALS_STYLE = /*css*/`
+  [data-seelie-weekly-totals] {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  [data-seelie-weekly-total] {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.125rem;
+    height: 1.0625rem;
+    padding: 0 0.25rem;
+    border-radius: 9999px;
+    background-color: rgb(17 24 39 / 0.9);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.5);
+    color: #e9d5ff;
+    font-size: 0.625rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  [data-seelie-weekly-total][data-zero] {
+    color: rgb(156 163 175 / 0.95);
+    opacity: 0.75;
+  }
+  `;
 
   const initWeeklyTotals = () => {
     GM_addStyle(WEEKLY_TOTALS_STYLE);
@@ -538,37 +538,37 @@
     .join(', ');
   const CRAFTABLE_TIER_PATTERN = /^(.*)_(\d+)$/;
 
-  const CRAFTABLE_STYLE = `
-[data-seelie-craftables] {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-[data-seelie-craftable] {
-  position: absolute;
-  transform: translate(-100%, -100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.125rem;
-  height: 1.0625rem;
-  padding: 0 0.25rem;
-  border-radius: 9999px;
-  background-color: rgb(17 24 39 / 0.9);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.5);
-  color: #e9d5ff;
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-[data-seelie-craftable][data-zero] {
-  color: rgb(156 163 175 / 0.95);
-  opacity: 0.75;
-}
-`;
+  const CRAFTABLE_STYLE = /*css*/`
+  [data-seelie-craftables] {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  [data-seelie-craftable] {
+    position: absolute;
+    transform: translate(-100%, -100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.125rem;
+    height: 1.0625rem;
+    padding: 0 0.25rem;
+    border-radius: 9999px;
+    background-color: rgb(17 24 39 / 0.9);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.5);
+    color: #e9d5ff;
+    font-size: 0.625rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  [data-seelie-craftable][data-zero] {
+    color: rgb(156 163 175 / 0.95);
+    opacity: 0.75;
+  }
+  `;
 
   const initCraftableMaterials = () => {
     GM_addStyle(CRAFTABLE_STYLE);
