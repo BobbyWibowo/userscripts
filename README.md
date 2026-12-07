@@ -187,7 +187,7 @@ Details:
 
 - Tweet text follows X's twitter-text v3 weights: URLs count as 23, emoji graphemes as 2, keycaps are handled, and trailing URL punctuation is weighted separately. The default budget is 440 weight units and 15 non-empty lines.
 - Cuts prefer line, sentence, and word boundaries. Sentence detection uses `Intl.Segmenter` when available, supports non-Latin terminal punctuation, and falls back to code points.
-- The ellipsis appears only when text was cut or folded. Line breaks and shortened link labels are preserved, and CJK text after URLs is counted correctly. The legacy layout's Show more control is detected even though it sits outside the tweet text element.
+- The ellipsis appears only when text was cut or folded. Line breaks are preserved, X's trailing shortened-link ellipsis is removed, and CJK text after URLs is counted correctly. The legacy layout's Show more control is detected even though it sits outside the tweet text element.
 
 ### Copy feedback and appearance
 
@@ -203,7 +203,7 @@ The script has no settings panel. Settings are userscript-manager values read wi
 | --- | --- | --- |
 | `ENV_MAX_TWEET_WEIGHT` | `440` | Maximum weighted tweet length. Negative disables the limit. Invalid values use the default. |
 | `ENV_MAX_TWEET_LINES` | `15` | Maximum non-empty lines. Negative disables the limit. Invalid values use the default. |
-| `ENV_USER_TEMPLATE` | built-in template | Custom output template using the placeholders below. |
+| `ENV_USER_TEMPLATE` | built-in template | Custom output template using placeholders and optional sections below. |
 
 Available placeholders:
 
@@ -217,6 +217,8 @@ Available placeholders:
 - `{{link}}`
 
 `{{mediaCount}}` expands to the typed multi-line media summary. `{{reply}}` and `{{quote}}` expand to their context blocks, and `{{replyTo}}` expands to the `↩️` marker when a parent is present.
+
+Optional sections are written as `{{#key}}...{{/key}}`, for example `{{#quote}}{{quote}}{{/quote}}`. When the value is empty, the entire section is omitted, including any separators inside it. Templates that contain at least one section preserve whitespace exactly, including extra blank lines and trailing newlines. Templates without sections keep the compact spacing behavior.
 
 ### Installation and usage
 
