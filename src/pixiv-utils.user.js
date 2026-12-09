@@ -9406,6 +9406,29 @@
     const container = element.querySelector('div[class*="Comment_commentContentWrapper_"] > div:first-child');
     if (!container) return false;
 
+    // Current comments wrap the name in a titled span so Pixiv can truncate it.
+    const username = container.querySelector('span[title]');
+    if (username) {
+      if (username.querySelector('a[href*="users/"]')) return false;
+
+      const link = document.createElement('a');
+      link.href = artistLink.href;
+      link.textContent = username.textContent.trim();
+      if (!link.textContent) return false;
+      addSpaNavigation(link);
+
+      const text = username.querySelector('span');
+      if (text) {
+        link.className = text.className;
+        text.replaceWith(link);
+      } else {
+        username.textContent = '';
+        username.append(link);
+      }
+      return true;
+    }
+
+    // Older markup stores the name as a direct text node.
     for (const node of [...container.childNodes]) {
       if (node.nodeType !== Node.TEXT_NODE || !node.nodeValue.trim()) {
         continue;
