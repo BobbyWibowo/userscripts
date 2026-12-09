@@ -156,6 +156,34 @@ describe('pixiv-utils comment usernames', () => {
     expect(li.querySelectorAll('a')).toHaveLength(2);
   });
 
+  it('links a wrapped username span without absorbing its badge', async () => {
+    const pixiv = await loadPixivUtils();
+    const li = renderComment({
+      content: '<div class="text-text1 typography-14 font-bold flow-root">' +
+        '<div class="flex items-baseline">' +
+        '<span class="grid grid-cols-[minmax(0,max-content)]" title="Bobby">' +
+        '<span class="truncate">Bobby</span></span>' +
+        '<span class="Comment_badge__pGPe1 Comment_own__8hMF2">You</span>' +
+        '</div></div>'
+    });
+
+    await pixiv.fireListener(commentListener(pixiv), li);
+    await pixiv.fireListener(commentListener(pixiv), li);
+    await flush(4);
+
+    const username = wrapperOf(li).querySelector('span[title]');
+    const link = username.querySelector('a');
+    const badge = wrapperOf(li).querySelector('[class*="Comment_badge"]');
+
+    expect(link).not.toBeNull();
+    expect(link.textContent).toBe('Bobby');
+    expect(link.className).toContain('truncate');
+    expect(badge.textContent).toBe('You');
+    expect(badge.closest('a')).toBeNull();
+    // Re-processing the same comment must not create a second link.
+    expect(wrapperOf(li).querySelectorAll('a')).toHaveLength(1);
+  });
+
   it('keeps the Author badge outside the username link', async () => {
     const pixiv = await loadPixivUtils();
     const li = renderComment({
