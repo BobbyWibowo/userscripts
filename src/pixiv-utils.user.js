@@ -160,6 +160,13 @@
     WAIT_FOR_POLL: 1000 // ms
   };
 
+  // Mobile React hashed class names that change per deploy; keep the stable
+  // prefixes in one place for selectors, CSS, and placement logic.
+  const MOBILE_REACT_EXPANDED_VIEW_IMAGE = '[class*="style_illust-details-view_"]';
+  const MOBILE_REACT_EXPANDED_VIEW_CONTROLS = '[class*="style_work-interactions_"]';
+  const MOBILE_REACT_SWIPE_DETECTOR = '[class*="style_swipe-detector_"]';
+  const MOBILE_REACT_NATIVE_BOOKMARK = '[class*="style_works-bookmark-button_"]';
+
   /* Hard-coded preset values.
    * Specifying custom values will extend instead of replacing them.
    */
@@ -306,15 +313,19 @@
     SELECTORS_EXPANDED_VIEW_IMAGE: /*css*/`
       /* desktop */
       main > section:has(figure) > div:first-of-type,
-      /* mobile */
-      .illust-details-view
+      /* mobile Vue */
+      .illust-details-view,
+      /* mobile React */
+      ${MOBILE_REACT_EXPANDED_VIEW_IMAGE}
     `,
 
     SELECTORS_EXPANDED_VIEW_CONTROLS: /*css*/`
       /* desktop */
       main div[style*="translateY"] section,
-      /* mobile */
-      .work-interactions
+      /* mobile Vue */
+      .work-interactions,
+      /* mobile React */
+      ${MOBILE_REACT_EXPANDED_VIEW_CONTROLS}
     `,
 
     SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE: /*css*/`
@@ -6112,6 +6123,10 @@
     margin-right: 7px;
   }
 
+  ${MOBILE_REACT_EXPANDED_VIEW_CONTROLS} .pixiv_utils_edit_bookmark {
+    margin-top: 0 !important;
+  }
+
   ${CONFIG.SELECTORS_MULTI_VIEW_CONTROLS} .pixiv_utils_edit_bookmark {
     margin-right: 0 !important;
   }
@@ -6485,12 +6500,20 @@
     width: 0;
   }
 
-  [data-pixiv_utils_expanded_view_blocked] :is([role="presentation"], .swipe-detector) :is(img, canvas) {
-    filter: blur(32px);
-  }
+  [data-pixiv_utils_expanded_view_blocked] {
+    :is(
+      [role="presentation"],
+      .swipe-detector,
+      ${MOBILE_REACT_SWIPE_DETECTOR}
+    ) {
+      :is(img, canvas) {
+        filter: blur(32px);
+      }
 
-  [data-pixiv_utils_expanded_view_blocked] :is([role="presentation"], .swipe-detector):hover :is(img, canvas) {
-    filter: unset;
+      &:hover :is(img, canvas) {
+        filter: unset;
+      }
+    }
   }
 
   /* Misc Pixiv tweaks */
@@ -7694,7 +7717,13 @@
       button.href === editBookmarkHref(id, isNovel));
   };
 
-  const ensureEditBookmarkButton = (controls, id, isNovel, placement = 'prepend') => {
+  const ensureEditBookmarkButton = (
+    controls,
+    id,
+    isNovel,
+    placement = 'prepend',
+    before = null
+  ) => {
     const existing = controls.querySelector('.pixiv_utils_edit_bookmark_container');
     if (!CONFIG.ENABLE_EDIT_BOOKMARK) {
       existing?.remove();
@@ -7703,7 +7732,8 @@
     if (hasEditBookmarkButton(controls, id, isNovel)) return false;
     existing?.remove();
     const created = editBookmarkButton(id, isNovel);
-    if (placement === 'beforeLast' && controls.lastChild) controls.lastChild.before(created);
+    if (before?.parentElement === controls) before.before(created);
+    else if (placement === 'beforeLast' && controls.lastChild) controls.lastChild.before(created);
     else if (placement === 'append') controls.append(created);
     else controls.prepend(created);
     return true;
@@ -7786,7 +7816,15 @@
   // children are transparent: a card may hand the artwork down to a child
   // instead of holding it. So the shape is described by two rules instead of
   // one rule per place the data was ever seen.
-  const REACT_SOURCE_KEYS = ['thumbnail', 'rawThumbnail', 'content', 'work', 'collection', 'item'];
+  const REACT_SOURCE_KEYS = [
+    'thumbnail',
+    'rawThumbnail',
+    'content',
+    'work',
+    'collection',
+    'item',
+    'illustDetails'
+  ];
 
   const reactSourceIdentity = source =>
     source?.id ?? source?.illust_id ?? source?.workId ?? null;
@@ -8622,6 +8660,7 @@
       if (!element.isConnected) continue;
       const eligible = CONFIG.ADD_IMAGE_ARTIST &&
         !element.closest('.user-details-card ~ div .works-horizontal-list') &&
+        !element.closest('[class*="style_user-details-card_"] ~ div [class*="style_works-horizontal-list_"]') &&
         (currentUrl.pathname.includes('/users/') === false || currentUrl.pathname.includes('/bookmarks/'));
       const artistTag = element.querySelector('a[href*="users/"]:not(.pixiv_utils_image_artist)');
       const ownArtist = element.querySelector('.pixiv_utils_image_artist_container');
@@ -8885,7 +8924,8 @@
 
   const EXPANDED_VIEW_TITLE_TARGET = normalizeSelectorList(/*css*/`
     figure:not([style*="width"], [style*="width"]),
-    .swipe-detector
+    .swipe-detector,
+    ${MOBILE_REACT_SWIPE_DETECTOR}
   `);
 
   const doExpandedViewControls = async (element, options = {}) => {
@@ -8968,7 +9008,12 @@
     }
 
     if (id !== null) {
-      ensureEditBookmarkButton(element, id, isNovel, 'append');
+      // React mobile places the edit control immediately before its native
+      // bookmark button; Vue and desktop append it after the existing controls.
+      const nativeBookmark = element.matches(MOBILE_REACT_EXPANDED_VIEW_CONTROLS)
+        ? element.querySelector(MOBILE_REACT_NATIVE_BOOKMARK)
+        : null;
+      ensureEditBookmarkButton(element, id, isNovel, 'append', nativeBookmark);
 
       // The artist bottom bar is covered by the shared observer: its cards are
       // reused across artwork navigation and lose their injected buttons, so
