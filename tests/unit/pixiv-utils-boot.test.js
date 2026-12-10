@@ -23,6 +23,7 @@ const BASE_SELECTORS = [
   '[data-ga4-label="page_root"]:not([data-ga4-entity-id])',
   'a[href*="settings/profile"], .ui-button[href*="setting_profile.php"]',
   'main div[style*="translateY"] section, .work-interactions',
+  'style_work-interactions_',
   '[data-ga4-label="scroll_loader"] [data-ga4-label="work_content"]:has(a[href])'
 ];
 

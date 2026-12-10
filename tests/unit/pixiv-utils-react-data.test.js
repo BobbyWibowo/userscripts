@@ -585,6 +585,59 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(figure.title).toContain('Blocked by:');
   });
 
+  it('blocks a mobile React expanded view through an ancestor illustDetails prop', async () => {
+    const pixiv = await loadPixivUtils({
+      url: '/artworks/151616953',
+      settings: { PIXIV_BLOCKED_TAGS: ['原神'] }
+    });
+    document.body.innerHTML = `
+      <main>
+        <div id="mobile-expanded-image" class="style_illust-details-view__fixture">
+          <div class="style_swipe-detector__fixture">
+            <figure><img src="https://i.pximg.net/artwork.jpg" alt=""></figure>
+            <div id="mobile-expanded-controls" class="style_work-interactions__fixture">
+              <div id="native-like"></div>
+              <div id="native-bookmark" class="style_works-bookmark-button__fixture"></div>
+              <div id="native-share"></div>
+            </div>
+          </div>
+        </div>
+      </main>`;
+
+    const image = document.getElementById('mobile-expanded-image');
+    const controls = document.getElementById('mobile-expanded-controls');
+    const ancestor = {
+      memoizedProps: {
+        illustDetails: {
+          id: '151616953',
+          type: 'illust',
+          title: 'Mobile expanded artwork',
+          userId: '743604',
+          userName: '幸永',
+          tags: ['原神'],
+          aiType: 1,
+          upload_timestamp: 1762100700
+        }
+      },
+      return: null
+    };
+    image[REACT_FIBER_KEY] = { memoizedProps: {}, child: null, return: ancestor };
+
+    await pixiv.fireListener(expandedViewListener(pixiv), controls);
+    await flush(6);
+
+    expect(image.hasAttribute(EXPANDED_VIEW_BLOCKED_ATTRIBUTE)).toBe(true);
+    const titled = [image.querySelector('figure'), image.querySelector('[class*="style_swipe-detector__"]'), image]
+      .map(element => element?.title || '')
+      .find(title => title.includes('原神'));
+    expect(titled).toBeTruthy();
+    const edit = controls.querySelector('.pixiv_utils_edit_bookmark');
+    const bookmark = document.getElementById('native-bookmark');
+    expect(edit).not.toBeNull();
+    expect(edit.parentElement.nextElementSibling).toBe(bookmark);
+    expect(edit.parentElement.previousElementSibling).toBe(document.getElementById('native-like'));
+  });
+
   it('reads novel cards that carry the workId and workType pair', async () => {
     const pixiv = await loadPixivUtils({ settings: { PIXIV_BLOCKED_USERS: ['60612096'] } });
     const [card] = renderNovelCards(['29527945']);
