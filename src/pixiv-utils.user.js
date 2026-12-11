@@ -928,7 +928,7 @@
     },
     ja: {
       // App and language.
-      settingsTitle: 'Pixiv Utils',
+      settingsTitle: 'Pixiv Utils 設定',
       'tab.General': '一般',
       'tab.Bookmarks': 'ブックマーク',
       'tab.Filtering': 'フィルタリング',
@@ -1185,7 +1185,7 @@
     },
     zh: {
       // App and language.
-      settingsTitle: 'Pixiv Utils',
+      settingsTitle: 'Pixiv Utils 设置',
       'tab.General': '常规',
       'tab.Bookmarks': '收藏',
       'tab.Filtering': '内容过滤',
@@ -1442,7 +1442,7 @@
     },
     'zh-HK': {
       // App and language.
-      settingsTitle: 'Pixiv Utils',
+      settingsTitle: 'Pixiv Utils 設定',
       'tab.General': '一般',
       'tab.Bookmarks': '收藏',
       'tab.Filtering': '內容過濾',
@@ -1699,7 +1699,7 @@
     },
     'zh-TW': {
       // App and language.
-      settingsTitle: 'Pixiv Utils',
+      settingsTitle: 'Pixiv Utils 設定',
       'tab.General': '一般',
       'tab.Bookmarks': '收藏',
       'tab.Filtering': '內容篩選',
@@ -4479,7 +4479,6 @@
     body: 'gc-b',
     actions: 'gc-f',
     tabs: 'gc-tb',
-    tab: 'gc-ta',
     close: 'gc-ib',
     field: 'gc-g',
     row: 'gc-r',
@@ -4982,6 +4981,11 @@
     color: var(--pixiv-utils-ui-text);
     background: var(--pixiv-utils-ui-surface);
   }
+  .gc-p.gc-p > form {
+    border: 0;
+    border-radius: inherit;
+    box-shadow: none;
+  }
   .gc-p .gc-hd, .gc-p .gc-f {
     border-color: var(--pixiv-utils-ui-border);
   }
@@ -5048,6 +5052,7 @@
     background: color-mix(in srgb, var(--pixiv-utils-ui-accent) 84%, black);
   }
   .gc-p .gc-f > .gc-h {
+    margin-right: auto;
     color: var(--pixiv-utils-ui-muted);
   }
   .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button {
@@ -5084,6 +5089,33 @@
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select) {
     min-height: var(--pixiv-utils-ui-control-height, 36px);
+  }
+  .gc-p select,
+  .gc-p .us-settings-field select {
+    cursor: pointer;
+  }
+  .gc-p .us-settings-field input[type="checkbox"],
+  .gc-p .us-settings-field input[type="radio"] {
+    cursor: pointer;
+  }
+  .gc-p .gc-li-h > .gc-ib,
+  .gc-p .gc-li-h > .gc-bd {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 2px 5px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--pixiv-utils-ui-muted);
+    cursor: pointer;
+  }
+  .gc-p .gc-li-h > .gc-ib:hover,
+  .gc-p .gc-li-h > .gc-bd:hover {
+    background: var(--pixiv-utils-ui-subtle);
+    color: var(--pixiv-utils-ui-text);
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), select) {
     appearance: none;
@@ -5163,6 +5195,16 @@
   .gc-p :is(.gc-li, .gc-list, .gc-li-b) {
     border-radius: 6px;
   }
+  .gc-p .gc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .gc-p .gc-list-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
   .gc-p .gc-li {
     border: 1px solid var(--pixiv-utils-ui-border);
     background: var(--pixiv-utils-ui-raised);
@@ -5225,6 +5267,8 @@
     padding: 7px 12px;
     border: 0 !important;
     border-radius: var(--pixiv-utils-ui-control-radius, 6px);
+    background-color: transparent !important;
+    color: var(--pixiv-utils-ui-muted);
     font-weight: 400 !important;
     white-space: nowrap;
     box-shadow: none !important;
@@ -5232,7 +5276,8 @@
   }
   @media (hover: hover) {
     .gc-p .gc-tb > button:hover {
-      background-color: var(--pixiv-utils-ui-subtle);
+      background-color: var(--pixiv-utils-ui-subtle) !important;
+      color: var(--pixiv-utils-ui-text);
     }
   }
   .gc-p .gc-tb > button:is([aria-selected="true"], [data-active="true"], .active, .gc-a, .gc-ta) {
@@ -5268,8 +5313,15 @@
     min-width: 0;
     max-width: 100%;
   }
+  .gc-p .us-settings-pane {
+    gap: 10px;
+  }
+  .gc-p .us-settings-section {
+    gap: 6px;
+  }
+  .gc-p .us-settings-field,
   .gc-p .gc-g {
-    margin-bottom: 4px;
+    margin-bottom: 0;
   }
   .gc-p .gc-li-b > .gc-r .gc-g:has(input[id$="_regex"]) .gc-ck {
     /* Match the label height of neighboring textboxes before the checkbox. */
@@ -5483,10 +5535,16 @@
     min-width: 0;
   }
   /* Sortable list controls */
-  .gc-p .pixiv-utils-list-position {
-    width: 60px; min-width: 0; padding: 3px 2px;
+  .gc-p .us-settings-field input.pixiv-utils-list-position {
+    flex: 0 0 60px;
+    width: 60px !important;
+    min-width: 60px;
+    max-width: 60px;
+    padding: 3px 2px;
     margin-right: 6px;
-    font: inherit; font-size: 12px; text-align: center;
+    font: inherit;
+    font-size: 12px;
+    text-align: center;
   }
   .gc-p .pixiv-utils-drag-handle {
     flex: 0 0 auto; font: inherit; font-size: 20px; line-height: 1;
@@ -5519,10 +5577,26 @@
   }
   .gc-p .pixiv-utils-backup textarea {
     width: 100%; min-height: 260px; box-sizing: border-box;
-    font: 12px/1.5 monospace; resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
+    resize: vertical;
   }
+  .gc-p .us-settings-field textarea:is(
+    [id="FLOATING_TOOLTIPS_OPTIONS"],
+    [id^="SELECTORS_"]
+  ),
   .gc-p textarea[id="FLOATING_TOOLTIPS_OPTIONS"] {
-    font: 12px/1.5 monospace; resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
+    resize: vertical;
+  }
+  .gc-p .us-settings-field input:is(
+    [id="PIXIV_HIGHLIGHTED_COLOR"],
+    [id$="_color"]
+  ) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
   }
   .gc-p[data-pixiv_utils_locale="en"] .pixiv-utils-settings-count,
   .gc-p[data-pixiv_utils_locale="en"] input[type="number"] {
