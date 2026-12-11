@@ -197,10 +197,11 @@ Details:
 
 ### Configuration
 
-The script has no settings panel. Settings are userscript-manager values read with `GM_getValue`:
+Open **Settings** from the userscript manager menu. The panel uses the same per-key storage as the manual settings below and shows a reload notice after saving. Changes take effect after reloading the page.
 
 | Setting | Default | Description |
 | --- | --- | --- |
+| `ENV_MODE` | `PROD` | Set to `DEV` to log copied output to the console. |
 | `ENV_MAX_TWEET_WEIGHT` | `440` | Maximum weighted tweet length. Negative disables the limit. Invalid values use the default. |
 | `ENV_MAX_TWEET_LINES` | `15` | Maximum non-empty lines. Negative disables the limit. Invalid values use the default. |
 | `ENV_USER_TEMPLATE` | built-in template | Custom output template using placeholders and optional sections below. |
@@ -250,7 +251,7 @@ Maintained in [BobbyWibowo/userscripts](https://github.com/BobbyWibowo/userscrip
 
 - X changes its DOM frequently and is still rolling out its redesign; selector updates may be required for either layout. Legacy support depends on the old layout's current structural markers, so it may need updates if X changes that UI again.
 - `🔗` counts link-preview cards only; bare URLs are not counted. Reply context stops at the immediate parent, and quoted media and links are omitted.
-- Tooltips and labels are currently English. Configuration uses userscript-manager storage values, with no settings panel.
+- Tooltips and labels are currently English. Settings are available from the userscript manager menu; direct userscript-manager values remain supported.
 
 ## TweetXer
 
