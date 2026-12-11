@@ -834,6 +834,22 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toBe('Test User (@testuser) Test User @testuser');
   });
 
+  it.each([
+    ['vxtwitter.com', 'https://vxtwitter.com/testuser/status/123'],
+    ['https://fxtwitter.com/', 'https://fxtwitter.com/testuser/status/123'],
+    ['unfurlx.com', 'https://unfurlx.com/testuser/status/123']
+  ])('replaces the canonical status host with %s', async (linkHost, expected) => {
+    const api = await loadShareTweetCopy({ settings: { ENV_LINK_HOST: linkHost } });
+    await clickCopy(await openTweet(api, { statusHref: '/testuser/status/123?s=20' }));
+    expect(api.copiedText().trimEnd().split('\n').at(-1)).toBe(expected);
+  });
+
+  it('falls back to the original host for an invalid link host', async () => {
+    const api = await loadShareTweetCopy({ settings: { ENV_LINK_HOST: 'not a valid host' } });
+    await clickCopy(await openTweet(api, { statusHref: '/testuser/status/123' }));
+    expect(api.copiedText().trimEnd().split('\n').at(-1)).toBe('https://x.com/testuser/status/123');
+  });
+
   it('rejects external status lookalike links', async () => {
     const api = await loadShareTweetCopy();
     const article = buildTweet({
