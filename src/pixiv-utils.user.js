@@ -576,7 +576,11 @@
       if (isStoredTagRule(entry)) {
         sanitized.push(entry);
       } else if (isPlainStoredObject(entry) && Array.isArray(entry.tags) && entry.tags.every(isStoredTagRule)) {
-        sanitized.push({ tags: entry.tags, ...(typeof entry.color === 'string' ? { color: entry.color } : {}) });
+        sanitized.push({
+          tags: entry.tags,
+          ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
+          ...(typeof entry.color === 'string' ? { color: entry.color } : {})
+        });
       } else {
         malformed.push(`item ${index}`);
       }
@@ -738,6 +742,7 @@
       'rule.type': 'Type',
       'rule.single': 'Tag or regex',
       'rule.colored': 'Colored group',
+      'rule.groupName': 'Group name',
       'rule.groupColor': 'Group color',
       'rule.groupTags': 'Group tags',
       'rule.collapse': 'Collapse tags',
@@ -994,6 +999,7 @@
       'rule.type': '種類',
       'rule.single': 'タグまたは正規表現',
       'rule.colored': '色付きグループ',
+      'rule.groupName': '',
       'rule.groupColor': 'グループの色',
       'rule.groupTags': 'グループ内のタグ',
       'rule.collapse': 'タグを折りたたむ',
@@ -1250,6 +1256,7 @@
       'rule.type': '类型',
       'rule.single': '标签或正则表达式',
       'rule.colored': '颜色分组',
+      'rule.groupName': '',
       'rule.groupColor': '分组颜色',
       'rule.groupTags': '分组内的标签',
       'rule.collapse': '收起标签',
@@ -1506,6 +1513,7 @@
       'rule.type': '類型',
       'rule.single': '標籤或正則表達式',
       'rule.colored': '顏色群組',
+      'rule.groupName': '',
       'rule.groupColor': '群組顏色',
       'rule.groupTags': '群組標籤',
       'rule.collapse': '摺疊標籤',
@@ -1762,6 +1770,7 @@
       'rule.type': '類型',
       'rule.single': '標籤或正規表示式',
       'rule.colored': '色彩群組',
+      'rule.groupName': '',
       'rule.groupColor': '群組顏色',
       'rule.groupTags': '群組內標籤',
       'rule.collapse': '收合標籤',
@@ -2956,6 +2965,7 @@
           value: '',
           regex: false,
           flags: '',
+          name: typeof entry.name === 'string' ? entry.name : '',
           color: entry.color || '',
           tags: Array.isArray(entry.tags) ? entry.tags.map(editorTag) : []
         }
@@ -2968,6 +2978,9 @@
     return value.map(entry => entry.type === 'group'
       ? {
           tags: (entry.tags || []).map(storedTag),
+          ...(typeof entry.name === 'string' && entry.name.trim()
+            ? { name: entry.name.trim() }
+            : {}),
           ...(entry.color ? { color: entry.color } : {})
         }
       : storedTag(entry));
@@ -3625,7 +3638,9 @@
         field.type = 'list';
         field.addLabel = tr(highlighted ? 'rule.addGroup' : 'rule.add');
         field.reorder = true;
-        field.itemTitle = r => r.type === 'group' ? tr('rule.colored') : regexRuleTitle(r);
+        field.itemTitle = r => r.type === 'group'
+          ? (r.name?.trim() || tr('rule.colored'))
+          : regexRuleTitle(r);
         field.item = highlighted
           ? {
               type: {
@@ -3637,6 +3652,12 @@
               value: { ...tagRuleSchema().value, depends: r => r.type !== 'group' },
               regex: { ...tagRuleSchema().regex, depends: r => r.type !== 'group' },
               flags: { ...tagRuleSchema().flags, depends: r => r.type !== 'group' && r.regex },
+              name: {
+                type: 'text',
+                label: tr('rule.groupName'),
+                default: '',
+                depends: r => r.type === 'group'
+              },
               color: {
                 type: 'text',
                 label: tr('rule.groupColor'),
@@ -3802,6 +3823,7 @@
       for (const entry of value) {
         if (highlighted && isPlainObject(entry)) {
           if (!Array.isArray(entry.tags) || !entry.tags.every(textRuleValid) ||
+            (entry.name !== undefined && typeof entry.name !== 'string') ||
             (entry.color !== undefined && typeof entry.color !== 'string')) {
             throw new TypeError(`${key}: invalid colored group.`);
           }
