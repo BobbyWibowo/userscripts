@@ -29,11 +29,11 @@
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/core@1.8.0/dist/floating-ui.core.umd.min.js#sha256-ZZQNhmprbYMTlKS77ZntCjkzC6yYtkM4bZovh6Gh1do=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/dom@1.8.0/dist/floating-ui.dom.umd.min.js#sha256-YaRvlDxOmTeerwc0R4Ea7H6LjxINL2RjFuAbdpS8kKM=
-// @require            https://cdn.jsdelivr.net/npm/@kobzi/gmconfig@1.0.0/dist/gmConfig.iife.js#sha256-90flNl94y5/N3x9hsSqMvtK2Al5MCONYvD9PGiFDDtg=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@bb8f415/src/lib/settings-panel.js#sha256=vykXnDi+4QZJyyWhymBF4jy6bIFQKBOBmWseto+0iu4=
 // @noframes
 // ==/UserScript==
 
-/* global sentinel, FloatingUIDOM, gmConfig, unsafeWindow */
+/* global sentinel, FloatingUIDOM, unsafeWindow */
 
 (function () {
   'use strict';
@@ -2936,11 +2936,8 @@
     return modes[(index + direction + modes.length) % modes.length];
   };
 
-  /** SETTINGS PANEL (gmConfig 1.0.0, existing per-key GM storage) **/
+  /** SETTINGS PANEL (shared per-key storage panel) **/
 
-  // The library has no public storage adapter. Its TypeScript-private _load method and
-  // public save method can be overridden without changing the distributed library.
-  // Keep @kobzi/gmconfig pinned to 1.0.0: these method names are not public API.
   const settingsJson = value => JSON.stringify(value, null, 2);
   const regexRuleTitle = rule => rule.regex
     ? `/${String(rule.value || '').replace(/(^|[^\\])\//g, '$1\\/')}/${rule.flags || ''}`
@@ -3031,7 +3028,7 @@
       checkbox.addEventListener('change', () => {
         if (checkbox.checked) input.value = '';
         input.disabled = checkbox.checked;
-        // A change on the checkbox still needs to update gmConfig's dirty state.
+        // A change on the checkbox still needs to update the panel's dirty state.
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
       root.append(input, label);
@@ -3135,10 +3132,10 @@
     }
   });
 
-  // Shared collapsible renderer for every gmConfig list field. Large lists
+  // Shared collapsible renderer for every list field. Large lists
   // start as summary rows; a row's schema fields are built only when expanded.
-  // IDs and classes intentionally mirror gmConfig's own list markup so the
-  // existing list-order, count, highlight, and responsive CSS continue to work.
+  // Legacy list classes are retained so existing list-order, count, highlight,
+  // and responsive CSS continue to work.
   const createCollapsibleList = (s, key, options = {}) => {
     const root = document.createElement('div');
     root.className = 'gc-list';
@@ -3388,7 +3385,7 @@
       row._refresh();
       sync();
     });
-    root._writeCollapsibleList(options.value || []);
+    root._writeCollapsibleList(options.value ?? s.value ?? []);
     return root;
   };
 
@@ -3582,6 +3579,10 @@
     if (key.startsWith('UTAGS_')) return 'UTags';
     return 'Advanced';
   };
+  const settingsTabLabels = Object.fromEntries([
+    'General', 'Bookmarks', 'Filtering', 'Users', 'Highlights',
+    'Tooltips', 'UTags', 'Advanced', 'Backup'
+  ].map(tab => [tab, () => tr(`tab.${tab}`)]));
   const makeSettingsDefinitions = () => {
     const definitions = {};
     const tabOrder = ['General', 'Bookmarks', 'Filtering', 'Users', 'Highlights', 'Tooltips', 'UTags', 'Advanced'];
@@ -3603,7 +3604,16 @@
       tabOrder.indexOf(settingsTab(a)) - tabOrder.indexOf(settingsTab(b)) ||
       (priority[a] ?? 0) - (priority[b] ?? 0));
     for (const [key, fallback] of options) {
-      const field = { label: tr(`label.${key}`), tab: tr(`tab.${settingsTab(key)}`), default: settingToEditor(key, fallback) };
+      const field = {
+        label: () => tr(`label.${key}`),
+        tab: settingsTab(key),
+        default: fallback,
+        decode: value => settingToEditor(key, value),
+        encode: (value, previous) => editorToSetting(key, value, previous)
+      };
+      if (fallback === null && settingToEditor(key, null) === null) {
+        field.emptyValue = null;
+      }
       if (key === 'MODE') {
         field.type = 'checkbox';
         field.label = tr('label.MODE');
@@ -3618,14 +3628,14 @@
       } else if (key === 'SETTINGS_LANGUAGE') {
         field.type = 'select';
         field.options = {
-          auto: tr('language.auto'),
-          en: tr('language.en'),
-          ja: tr('language.ja'),
-          'zh-CN': tr('language.zh-CN'),
-          'zh-HK': tr('language.zh-HK'),
-          'zh-TW': tr('language.zh-TW')
+          auto: () => tr('language.auto'),
+          en: () => tr('language.en'),
+          ja: () => tr('language.ja'),
+          'zh-CN': () => tr('language.zh-CN'),
+          'zh-HK': () => tr('language.zh-HK'),
+          'zh-TW': () => tr('language.zh-TW')
         };
-        field.description = tr('field.languageInfo');
+        field.description = () => tr('field.languageInfo');
       } else if (key.startsWith('TEXT_')) {
         Object.assign(field, localizedTextField(key));
       } else if (typeof fallback === 'boolean') {
@@ -3787,8 +3797,8 @@
     }
     // Backup controls are managed locally and never persisted as configuration values.
     definitions.BACKUP_TOOLS = {
-      tab: tr('tab.Backup'),
-      label: tr('label.BACKUP_TOOLS'),
+      tab: 'Backup',
+      label: () => tr('label.BACKUP_TOOLS'),
       save: false,
       default: '',
       ...backupField
@@ -3922,15 +3932,10 @@
       for (const [key, value] of Object.entries(imported)) {
         if (key === _PREBUILT_KEY || key.startsWith('PREF_')) continue;
         GM_setValue(key, value);
-        if (panel?.isOpen && Object.hasOwn(ENV_DEFAULTS, key)) {
-          panel.set(key, settingToEditor(key, settingOrDefault(key, value)));
-        }
       }
       GM_setValue(_PREBUILT_KEY, null);
       if (panel?.isOpen) {
-        // Update the stored-value baseline, so Save doesn't undo imported values.
-        await panel._load();
-        panel._mark();
+        panel.reload();
         refreshSettingsEnhancements(panel, false);
       }
       showAlert(tr('backup.imported'));
@@ -4089,7 +4094,7 @@
     'SECTIONS_TOGGLE_BOOKMARKED'
   ]);
   const syncSettingsSectionCounts = (panel = settingsPanel) => {
-    const dialog = panel?._dlg;
+    const dialog = panel?.dialog;
     if (!dialog) return;
     for (const list of dialog.querySelectorAll('.gc-list')) {
       const id = list.id;
@@ -4114,9 +4119,11 @@
 
   // Shared notices and section dividers are rendered once per panel/reinit. The
   // underlying setting fields retain their original IDs and value adapters.
-  const syncSettingsDecorations = () => {
+  const syncSettingsDecorations = (panel = settingsPanel) => {
+    const dialog = panel?.dialog;
+    if (!dialog) return;
     const insertBefore = (key, className, content = '') => {
-      const group = document.getElementById(key)?.closest('.gc-g');
+      const group = dialog.querySelector(`[data-key="${key}"]`);
       if (!group || group.parentElement.querySelector(`:scope > .${className}[data-before="${key}"]`)) return;
       const node = document.createElement('div');
       node.className = className;
@@ -4137,13 +4144,13 @@
     insertBefore('SELECTORS_HOME', 'pixiv-utils-global-note', tr('field.selectorInfo'));
     insertBefore('TEXT_TOGGLE_BOOKMARKED_SHOW_ALL', 'pixiv-utils-section-heading', tr('bookmark.stateHeading'));
     insertBefore('TEXT_TOGGLE_BOOKMARKED_SHOW_ALL', 'pixiv-utils-global-note', tr('bookmark.stateInfo'));
-    const mainColor = document.querySelector('.gc-p input[id="PIXIV_HIGHLIGHTED_COLOR"]');
+    const mainColor = dialog.querySelector('input[id="PIXIV_HIGHLIGHTED_COLOR"]');
     if (mainColor) {
       if (!mainColor.dataset.pixivUtilsColorListener) {
         mainColor.addEventListener('input', () => {
           updateColorInputBorder(mainColor, ENV_DEFAULTS.PIXIV_HIGHLIGHTED_COLOR);
           // Empty group colors inherit the actively edited main highlight color.
-          for (const groupColor of document.querySelectorAll('.gc-p input[id$="_color"]')) {
+          for (const groupColor of dialog.querySelectorAll('input[id$="_color"]')) {
             groupColor.placeholder = getSettingsHighlightColor();
             if (!groupColor.value.trim()) updateColorInputBorder(groupColor, getSettingsHighlightColor());
           }
@@ -4154,11 +4161,11 @@
     }
   };
 
-  // List ordering is a UI-only enhancement. gmConfig reads records from the
+  // List ordering is a UI-only enhancement. The panel reads records from the
   // actual .gc-list-items DOM order; moving existing nodes preserves all live
   // input values, nested editors and their original storage serialization.
   const initListOrderControls = panel => {
-    const dialog = panel._dlg;
+    const dialog = panel.dialog;
     if (!dialog) return;
 
     let state = panel._pixivListOrderState;
@@ -4218,7 +4225,7 @@
         // highlight, even when the scrollport nudges to uncover the item.
         if (Math.abs(destination - from) > 1) highlightMovedItem(item);
         keepMovedItemVisible(item);
-        // gmConfig's own list-item input listener calls _onListChange() for
+        // The panel's own list-item input listener updates the correct field,
         // the correct field, including parent records for nested lists.
         item.dispatchEvent(new Event('input', { bubbles: true }));
       };
@@ -4296,7 +4303,7 @@
         state.dragging = null;
         clearDropTarget();
       };
-      // gmConfig's own ↑/↓ buttons reorder with insertBefore, bypassing
+      // The legacy list ↑/↓ buttons reorder with insertBefore, bypassing
       // moveItem. Capture the click so the observer can reveal the item after.
       const onListArrowClick = event => {
         const button = event.target.closest?.('.gc-li-h > .gc-ib');
@@ -4365,7 +4372,7 @@
         position.className = 'pixiv-utils-list-position';
         position.addEventListener('focus', () => position.select());
         // Index typing is purely navigation; don't send intermediate digits
-        // through gmConfig's own form/list input listeners.
+        // through the panel's form/list input listeners.
         position.addEventListener('input', event => event.stopPropagation());
         position.addEventListener('keydown', event => {
           if (event.key === 'Enter') { event.preventDefault(); position.blur(); }
@@ -4458,117 +4465,27 @@
     return changed;
   };
 
-  const createPixivUtilsConfig = BaseConfig => class PixivUtilsConfig extends BaseConfig {
-    _cachedBody = null;
-
-    // gmConfig destroys its controls on close. Keep the body for the next open
-    // so a 1k+ tag list does not have to rebuild its large DOM tree. Pending
-    // values are reapplied by _overlay before the cached body is reused.
-    _close () {
-      const dialog = this._dlg;
-      if (!dialog) return super._close();
-
-      const liveValues = this._vals(true);
-      settingsPendingValues = hasUnsavedEditorValues(this, liveValues)
-        ? liveValues
-        : null;
-
-      const form = dialog.querySelector(':scope > form');
-      const body = form?.querySelector(':scope > .gc-b');
-      if (!body) return super._close();
-
-      // floatSettingsTabs moves the tablist out of the body; put it back before
-      // caching so _renderBody can return a complete body on the next open.
-      const tabs = form.querySelector(':scope > .gc-tb');
-      if (tabs) body.prepend(tabs);
-      body.remove();
-      this._cachedBody = body;
-      this._dlg = null;
-      this._ac?.abort();
-      this._ac = this._activate = null;
-      dialog.close();
-      dialog.remove();
+  const settingsChangedKeys = new Set();
+  const settingsStorage = {
+    get: (key, fallback) => GM_getValue(key, fallback),
+    set: (key, value) => {
+      settingsChangedKeys.add(key);
+      GM_setValue(key, value);
     }
-
-    _renderBody (...args) {
-      if (!this._cachedBody) return super._renderBody(...args);
-      const body = this._cachedBody;
-      this._cachedBody = null;
-      return body;
-    }
-
-    _dirty () {
-      // Real gmConfig rebases its own snapshot to pending values on reopen;
-      // the lightweight unit stand-in (no _overlay) keeps its _base behavior.
-      if (typeof this._overlay !== 'function') return super._dirty();
-      return hasUnsavedEditorValues(this, this._vals(true));
-    }
-
-    async _load () {
-      // gmConfig 1.0.0 originally loads a single JSON string. Directly read the
-      // exact same per-key values as the rest of this userscript instead.
-      this._storedOriginals = {};
-      this._initialEditorValues = {};
-      for (const [key, field] of Object.entries(this._fields)) {
-        if (!(key in ENV_DEFAULTS)) continue; // backup buttons have no storage key
-        const stored = GM_getValue(key, ENV_DEFAULTS[key]);
-        this._storedOriginals[key] = stored;
-        const persistedValue = settingToEditor(key, settingOrDefault(key, stored));
-        this._initialEditorValues[key] = JSON.stringify(persistedValue);
-        // Unsaved edits from a previous dismissal take precedence for this
-        // session. The persisted value stays above as the save baseline, so
-        // Save still commits them. init() renders controls from field.value,
-        // so restoring here needs no second pass after the panel is created.
-        field.value = Object.hasOwn(settingsPendingValues ?? {}, key)
-          ? settingsPendingValues[key]
-          : persistedValue;
-      }
-      this._clean = this._json();
-    }
-
-    async save () {
-      const current = this._vals();
-      const changedKeys = new Set();
-      for (const [key, fallback] of Object.entries(ENV_DEFAULTS)) {
-        if (!(key in current)) continue;
-        const currentJson = JSON.stringify(current[key]);
-        if (!this._resetting && currentJson === this._initialEditorValues[key]) continue;
-        const stored = this._resetting
-          ? fallback
-          : editorToSetting(key, current[key], this._storedOriginals[key]);
-        GM_setValue(key, stored);
-        this._storedOriginals[key] = stored;
-        this._initialEditorValues[key] = currentJson;
-        changedKeys.add(key);
-      }
-
-      if (this._resetting) {
-        GM_setValue(_PREBUILT_KEY, null);
-        log('Invalidated cached pre-built CSS selectors.');
-      } else if (invalidatePrebuiltForChangedSelectors(changedKeys)) {
-        log('Invalidated affected cached pre-built CSS selectors.');
-      }
-
-      this._mark();
-      this._clean = this._json();
-    }
-
-    async reset () {
-      if (!await showConfirm(tr('message.resetConfirm'))) return;
-      this._resetting = true;
-      try {
-        await super.reset();
-      } finally {
-        this._resetting = false;
-        GM_setValue(_PREBUILT_KEY, null);
-      }
-    }
-
-    // The library's footer import/export icon opens our Backup tab instead.
-    async importExport () {
-      this._activate?.(tr('tab.Backup'));
-      return false;
-    }
+  };
+  const settingsClassAliases = {
+    dialog: 'gc-p',
+    header: 'gc-hd',
+    body: 'gc-b',
+    actions: 'gc-f',
+    tabs: 'gc-tb',
+    tab: 'gc-ta',
+    close: 'gc-ib',
+    field: 'gc-g',
+    row: 'gc-r',
+    control: 'gc-c',
+    checkbox: 'gc-ck',
+    primary: 'gc-bp'
   };
 
   const settingsStyle = /*css*/`
@@ -5038,9 +4955,9 @@
     .pixiv-utils-edit-bookmark-tag { min-height: 44px; }
     .pixiv-utils-edit-bookmark-create textarea { min-height: 44px; }
   }
-  /* GM config shell. The .gc- classes come from gmConfig; keep these rules
+  /* Settings shell. The legacy .gc- classes are retained for compatibility
      scoped to .gc-p so they override the library without leaking elsewhere. */
-  /* gmConfig's .gc-c uses width:100%; account for padding and borders. */
+  /* The legacy .gc-c uses width:100%; account for padding and borders. */
   .gc-p, .gc-p * {
     box-sizing: border-box;
   }
@@ -5182,6 +5099,11 @@
     background-position: right 6px center;
     background-repeat: no-repeat;
   }
+  .gc-p :is(.us-settings-field, .gc-g) select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23808080' d='M4 6l4 4 4-4z'/%3E%3C/svg%3E") !important;
+    background-position: right 6px center !important;
+    background-repeat: no-repeat !important;
+  }
   .gc-p :is(input, select, textarea, button):focus-visible {
     outline: 2px solid var(--pixiv-utils-ui-accent);
     outline-offset: 2px;
@@ -5212,7 +5134,7 @@
     overflow-y: auto;
     overflow-x: hidden;
   }
-  /* GM config tabs and list cards */
+  /* Settings tabs and list cards */
   /* The tablist is placed above the scrolling settings body, visually
      separated from the header and fields like a floating toolbar. */
   .gc-p .gc-tb {
@@ -5249,6 +5171,8 @@
     padding: 2px 8px;
   }
   .gc-p .gc-li-h {
+    display: flex;
+    align-items: center;
     gap: 6px;
     padding: 4px 3px;
     border-bottom: 0;
@@ -5263,6 +5187,8 @@
     background: transparent;
   }
   .gc-p .gc-li-t {
+    flex: 1 1 auto;
+    min-width: 0;
     color: var(--pixiv-utils-ui-text);
     display: flex;
     align-items: center;
@@ -5292,7 +5218,7 @@
     min-width: 0;
   }
   /* Keep tab geometry stable; use a filled selected state instead of the
-     active bottom underline, which clashed with gmConfig's tab strip. */
+     active bottom underline, which clashed with the legacy tab strip. */
   .gc-p .gc-tb > button {
     flex: 0 0 auto;
     min-height: var(--pixiv-utils-ui-control-height, 36px);
@@ -5464,6 +5390,11 @@
     opacity: 0.65;
     cursor: not-allowed;
   }
+  .gc-p .us-settings-field input[type="checkbox"],
+  .gc-p .us-settings-field input[type="radio"] {
+    width: 18px;
+    height: 18px;
+  }
   /* Rule editors */
   /* Keep rule editors proportional when the flags field is hidden. */
   .gc-p .gc-li-b > .gc-r:has(> .gc-g input[id$="_value"]) {
@@ -5602,7 +5533,7 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  /* Responsive GM config layout */
+  /* Responsive settings layout */
   @media (max-width: 480px) {
     .gc-p {
       position: fixed; inset: 0; margin: 0;
@@ -5695,159 +5626,98 @@
   `;
 
   const setSettingsLocaleAttribute = panel => {
-    const dialog = panel?._dlg;
-    if (!dialog) return;
-    const form = dialog.querySelector(':scope > form');
-    dialog.setAttribute('data-pixiv_utils_locale', settingsUiLocale);
-    form?.setAttribute('data-pixiv_utils_locale', settingsUiLocale);
+    panel?.setAttribute('data-pixiv_utils_locale', settingsUiLocale);
   };
 
   const localizePanelChrome = panel => {
-    const dialog = panel._dlg;
-    if (!dialog) return;
+    if (!panel?.dialog) return;
     setSettingsLocaleAttribute(panel);
-    const footer = dialog.querySelector('.gc-f');
-    const buttons = footer?.querySelectorAll(':scope > button');
-    if (buttons?.length >= 4) {
-      const actions = ['action.importExport', 'action.reset', 'action.cancel', 'action.save'];
-      for (let i = 0; i < 4; i++) {
-        if (i === 0) buttons[i].title = tr(actions[i]);
-        else if (i < 3) buttons[i].textContent = tr(actions[i]);
-        else {
-          const saved = buttons[i].textContent.startsWith('Saved') ||
-            buttons[i].textContent === tr('action.saved');
-          const translated = tr(saved ? 'action.saved' : actions[i]);
-          if (buttons[i].textContent !== translated) buttons[i].textContent = translated;
-        }
-      }
+    panel.refreshText();
+    const reload = panel.dialog.querySelector('.pixiv-utils-reload-button');
+    if (reload && reload.textContent !== tr('action.reload')) {
+      reload.textContent = tr('action.reload');
     }
-    dialog.querySelector('.gc-hd > button')?.setAttribute('title', tr('action.close'));
-    const reload = footer?.querySelector('.gc-h button');
-    if (reload && reload.textContent !== tr('action.reload')) reload.textContent = tr('action.reload');
-  };
-
-  // The gmConfig IIFE is loaded via @require; the settings panel is
-  // constructed on demand.
-  const loadSettingsConstructor = async () => {
-    if (typeof gmConfig !== 'function') throw new Error('gmConfig IIFE not loaded.');
-    return createPixivUtilsConfig(gmConfig);
   };
 
   let settingsPanel = null;
+  let settingsPanelLocale = null;
   let settingsOpening = false;
-  // Editor values kept after a dismissal, restored (without saving) on reopen.
-  let settingsPendingValues = null;
-  // A panel's _initialEditorValues is the persisted value per key (updated on
-  // save). Reverting live values to that state means there is nothing pending.
-  const stableJson = value => {
-    if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-    if (value && typeof value === 'object') {
-      return `{${Object.keys(value).sort().map(key =>
-        `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
-    }
-    return JSON.stringify(value);
-  };
-  const hasUnsavedEditorValues = (panel, values) =>
-    Object.entries(panel?._initialEditorValues ?? {}).some(([key, persistedJson]) =>
-      stableJson(values?.[key]) !== stableJson(JSON.parse(persistedJson)));
-  const hasUnsavedSettingsChanges = () => {
-    if (!settingsPanel) return false;
-    if (settingsPanel.isOpen) {
-      return hasUnsavedEditorValues(settingsPanel, settingsPanel._vals?.(true));
-    }
-    return Boolean(settingsPendingValues &&
-      hasUnsavedEditorValues(settingsPanel, settingsPendingValues));
-  };
   // Session-only memory of the settings panel view: the tab that was active
   // when it was last closed and each tab's scroll offset. Module-level so a
   // fresh panel instance restores the previous view instead of resetting it.
   const settingsTabScrollPositions = new Map();
   let settingsActiveTabIndex = null;
-  const floatSettingsTabs = panel => {
-    const form = panel._dlg?.querySelector(':scope > form');
-    const body = form?.querySelector(':scope > .gc-b');
-    const tabs = body?.querySelector(':scope > .gc-tb');
-    if (!tabs) return;
 
-    // gmConfig renders tabs inside its scrollable body. Move the same tablist
-    // above the body, retaining its event listeners and active-tab state.
-    // reinit() replaces only the body, so discard its previous floating tablist.
-    form.querySelector(':scope > .gc-tb')?.remove();
-    body.before(tabs);
+  const bindSettingsView = panel => {
+    const dialog = panel?.dialog;
+    const body = panel?.body;
+    const tabs = dialog?.querySelector('.us-settings-tabs');
+    if (!dialog || !body || !tabs || panel._pixivScrollBound === tabs) return;
+    panel._pixivScrollBound = tabs;
 
-    // All tabs share one scroll container. Remember its scrollTop by stable tab
-    // index so switching to a shorter tab cannot lose the previous tab's offset.
-    const positions = settingsTabScrollPositions;
-    const buttons = () => [...tabs.querySelectorAll(':scope > button')];
-    const activeIndex = list => {
-      const index = list.findIndex(button =>
-        button.matches('[aria-selected="true"], [data-active="true"], .active, .gc-a, .gc-ta'));
-      return index >= 0 ? index : -1;
-    };
-    let currentIndex = activeIndex(buttons());
-    if (currentIndex < 0) currentIndex = 0;
-    if (settingsActiveTabIndex === null) settingsActiveTabIndex = currentIndex;
+    body.addEventListener('scroll', () => {
+      settingsTabScrollPositions.set(panel.activeTabIndex, body.scrollTop);
+    });
 
-    // A cached body reuses the same tablist and body across opens. Bind these
-    // listeners once, but still run the restore logic below on every open.
-    let restoring = false;
-    if (!tabs._pixivScrollRestoreBound) {
-      tabs._pixivScrollRestoreBound = true;
-
-      // Capture continuously so closing the panel mid-scroll keeps the offset.
-      body.addEventListener('scroll', () => {
-        positions.set(currentIndex, body.scrollTop);
-      });
-
-      // Capture before gmConfig's own click handler changes the active tab.
-      // Restore on the next frame, after the destination tab's layout is applied.
-      tabs.addEventListener('click', event => {
-        const target = event.target instanceof Element ? event.target.closest('button') : null;
-        if (!target || target.parentElement !== tabs) return;
-
-        const list = buttons();
-        const targetIndex = list.indexOf(target);
-        if (targetIndex < 0) return;
-
-        const outgoingIndex = activeIndex(list);
-        // A synthetic restore click lands on a freshly rendered panel whose
-        // outgoing tab is still at offset 0; keep the remembered offset intact.
-        if (!restoring) positions.set(outgoingIndex >= 0 ? outgoingIndex : currentIndex, body.scrollTop);
-        currentIndex = targetIndex;
-        settingsActiveTabIndex = targetIndex;
-
-        requestAnimationFrame(() => {
-          if (!panel.isOpen || !body.isConnected || !tabs.isConnected) return;
-          body.scrollTop = positions.get(targetIndex) ?? 0;
-        });
-      }, true);
-    }
-
-    // Restore the view from the last time the panel was open: activate the
-    // remembered tab (gmConfig toggles the active pane on click), then put the
-    // scroll container back at its offset on the next frame.
-    const remembered = settingsActiveTabIndex;
-    const tabList = buttons();
-    if (remembered !== null && remembered < tabList.length) {
-      if (remembered !== currentIndex) {
-        restoring = true;
-        try { tabList[remembered].click(); } finally { restoring = false; }
-      }
+    // Capture before the panel's own click handler changes the active tab.
+    tabs.addEventListener('click', event => {
+      const target = event.target instanceof Element
+        ? event.target.closest('.us-settings-tab')
+        : null;
+      if (!target || target.parentElement !== tabs) return;
+      const buttons = [...tabs.querySelectorAll(':scope > .us-settings-tab')];
+      const targetIndex = buttons.indexOf(target);
+      if (targetIndex < 0) return;
+      settingsTabScrollPositions.set(panel.activeTabIndex, body.scrollTop);
+      settingsActiveTabIndex = targetIndex;
       requestAnimationFrame(() => {
-        if (!panel.isOpen || !body.isConnected || !tabs.isConnected) return;
-        body.scrollTop = positions.get(remembered) ?? 0;
+        if (!panel.isOpen || !panel.body) return;
+        panel.body.scrollTop = settingsTabScrollPositions.get(targetIndex) ?? 0;
       });
-    }
+    }, true);
+  };
+
+  const restoreSettingsView = panel => {
+    const dialog = panel?.dialog;
+    const buttons = dialog
+      ? [...dialog.querySelectorAll('.us-settings-tab')]
+      : [];
+    if (!buttons.length) return;
+    if (settingsActiveTabIndex === null) settingsActiveTabIndex = panel.activeTabIndex;
+    const remembered = Math.min(settingsActiveTabIndex, buttons.length - 1);
+    if (remembered !== panel.activeTabIndex) buttons[remembered].click();
+    requestAnimationFrame(() => {
+      if (!panel.isOpen || !panel.body) return;
+      panel.body.scrollTop = settingsTabScrollPositions.get(remembered) ?? 0;
+    });
   };
 
   const refreshSettingsEnhancements = (panel, localize = true) => {
-    floatSettingsTabs(panel);
+    bindSettingsView(panel);
     setSettingsLocaleAttribute(panel);
+    if (localize) localizePanelChrome(panel);
     syncColoredGroupToggles();
-    syncSettingsDecorations();
+    syncSettingsDecorations(panel);
     initListOrderControls(panel);
     syncSettingsSectionCounts(panel);
-    if (localize) localizePanelChrome(panel);
+    restoreSettingsView(panel);
+  };
+
+  const setupSettingsPanelListeners = panel => {
+    if (!panel.dialog || panel._pixivBoundDialog === panel.dialog) return;
+    panel._pixivBoundDialog = panel.dialog;
+    panel.dialog.addEventListener('click', event => {
+      if (!event.target.closest('.gc-list-add, .gc-bd')) return;
+      const group = event.target.closest('.gc-g:has(> .gc-list[id$="_tags"])');
+      const highlighted = group ||
+        panel.dialog.querySelector('.gc-list[id="PIXIV_HIGHLIGHTED_TAGS"]');
+      if (highlighted) queueMicrotask(() => syncColoredGroupToggles(highlighted));
+    });
+    panel.dialog?.addEventListener('change', event => {
+      if (!event.target.matches('select[id$="_type"]')) return;
+      const item = event.target.closest('.gc-li');
+      if (item) queueMicrotask(() => syncColoredGroupToggles(item));
+    });
   };
 
   const openSettingsPanel = async () => {
@@ -5859,30 +5729,42 @@
     try {
       settingsUiLocale = resolveSettingsLocale(getSetting('SETTINGS_LANGUAGE'));
       await waitPageLoaded();
-      const SettingsConstructor = await loadSettingsConstructor();
-      // The lightweight gmConfig stand-in used by unit tests does not expose
-      // these lifecycle hooks, so keep its fresh-instance behavior. Real
-      // gmConfig can safely reuse the initialized panel and cached clean body.
-      const canReuse = settingsPanel &&
-        typeof settingsPanel._overlay === 'function' &&
-        typeof settingsPanel._renderBody === 'function';
-      const panel = canReuse ? settingsPanel : new SettingsConstructor();
-      if (canReuse) {
-        // gmConfig destroys the dialog body on close but keeps the field
-        // definitions. Reusing the instance avoids rebuilding the 1k+ tag
-        // editors and re-reading storage; only the dialog DOM is rendered again.
-        if (settingsPendingValues) panel._overlay(settingsPendingValues);
-      } else {
-        await panel.init(makeSettingsDefinitions(), {
-          title: settingsPanelTitle(),
+      if (!globalThis.UserscriptSettings) {
+        throw new Error('Shared settings panel library not loaded.');
+      }
+      const fields = makeSettingsDefinitions();
+      if (!settingsPanel) {
+        settingsPanel = globalThis.UserscriptSettings.createSettingsPanel({
+          title: settingsPanelTitle,
           width: 'min(900px, 96vw)',
-          closeOnSave: false, // Keep the Reload page button available after Save.
-          onBeforeClose: values => {
-          // Dismissing is always allowed. Keep live values only when they
-          // really differ from what is persisted, so reverting an edit to its
-          // original state does not leave a stale pending snapshot.
-            settingsPendingValues = hasUnsavedEditorValues(panel, values) ? values : null;
+          height: 'min(740px, calc(100dvh - 40px))',
+          classes: settingsClassAliases,
+          tabLabels: settingsTabLabels,
+          fieldId: key => key,
+          labels: {
+            save: () => tr('action.save'),
+            cancel: () => tr('action.cancel'),
+            close: () => tr('action.close'),
+            reset: () => tr('action.reset')
           },
+          storage: settingsStorage,
+          fields,
+          cacheBody: true,
+          showReset: true,
+          retainPending: true,
+          closeOnSave: false,
+          footerContent: () => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'gc-h';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'us-settings-button pixiv-utils-reload-button';
+            button.textContent = tr('action.reload');
+            button.addEventListener('click', () => location.reload());
+            wrapper.append(button);
+            return wrapper;
+          },
+          onBeforeReset: () => showConfirm(tr('message.resetConfirm')),
           onBeforeSave: values => {
             for (const [key, highlighted] of [
               ['PIXIV_BLOCKED_TAGS', false],
@@ -5903,79 +5785,57 @@
               try { editorToSetting(key, values[key], ENV[key]); } catch (error) { showAlert(tr('message.validation', { key, error: error.message })); return false; }
             }
           },
-          onOpen: () => {
-            refreshSettingsEnhancements(panel, false);
-            // Adding or removing nested list items does not fire top-level onChange.
-            // Refresh only the affected highlighted group (or the highlighted list
-            // for top-level changes).
-            panel._dlg?.addEventListener('click', event => {
-              if (!event.target.closest('.gc-list-add, .gc-bd')) return;
-              const group = event.target.closest('.gc-g:has(> .gc-list[id$="_tags"])');
-              const highlighted = group || document.querySelector('.gc-p .gc-list[id="PIXIV_HIGHLIGHTED_TAGS"]');
-              if (highlighted) queueMicrotask(() => syncColoredGroupToggles(highlighted));
-            });
-            panel._dlg?.addEventListener('change', event => {
-              if (!event.target.matches('select[id$="_type"]')) return;
-              const item = event.target.closest('.gc-li');
-              if (item) queueMicrotask(() => syncColoredGroupToggles(item));
-            });
-            localizePanelChrome(panel);
-            // The library temporarily displays "Saved ✓" after Save.
-            // Keep that internal label translated without changing save behavior.
-            const saveButton = panel._dlg?.querySelector('.gc-f > button.gc-bp');
-            if (saveButton) {
-              const observer = new MutationObserver(() => localizePanelChrome(panel));
-              observer.observe(saveButton, { childList: true, characterData: true, subtree: true });
-              panel._chromeObserver = observer;
-            }
+          onOpen: panel => {
+            refreshSettingsEnhancements(panel);
+            setupSettingsPanelListeners(panel);
           },
-          onClose: save => {
-            observedSettingsActive = false;
-            if (save) settingsPendingValues = null;
-            else if (settingsPendingValues) showToast(tr('toast.settingsUnsaved'), { warning: true });
-            panel._chromeObserver?.disconnect();
-            panel._chromeObserver = null;
+          onReinit: panel => {
             disposeListOrderControls(panel);
+            refreshSettingsEnhancements(panel);
+            setupSettingsPanelListeners(panel);
+          },
+          onClose: ({ saved, hasPending }) => {
+            observedSettingsActive = false;
+            if (!saved && hasPending) showToast(tr('toast.settingsUnsaved'), { warning: true });
+            disposeListOrderControls(settingsPanel);
           },
           onChange: (key, value) => {
-            if (key === 'SETTINGS_LANGUAGE') {
-              const locale = resolveSettingsLocale(value);
-              if (locale !== settingsUiLocale) {
-                settingsUiLocale = locale;
-                queueMicrotask(() => {
-                  if (!panel.isOpen) return;
-                  panel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
-                  refreshSettingsEnhancements(panel);
-                });
-              }
-            }
-          },
-          footerContent: () => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'pixiv-utils-reload-button';
-            button.textContent = tr('action.reload');
-            // gmConfig already supplies a beforeunload warning for unsaved edits.
-            button.addEventListener('click', () => location.reload());
-            return button;
+            if (key !== 'SETTINGS_LANGUAGE') return;
+            const locale = resolveSettingsLocale(value);
+            if (locale === settingsUiLocale) return;
+            settingsUiLocale = locale;
+            queueMicrotask(() => {
+              if (!settingsPanel?.isOpen) return;
+              settingsPanel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
+              settingsPanelLocale = locale;
+            });
           },
           onSave: () => {
-            settingsPendingValues = null;
+            if (invalidatePrebuiltForChangedSelectors(settingsChangedKeys)) {
+              log('Invalidated affected cached pre-built CSS selectors.');
+            }
+            settingsChangedKeys.clear();
             showAlert(tr('message.save'));
           },
           onReset: () => {
+            GM_setValue(_PREBUILT_KEY, null);
+            settingsChangedKeys.clear();
+            log('Invalidated cached pre-built CSS selectors.');
             const locale = resolveSettingsLocale(ENV_DEFAULTS.SETTINGS_LANGUAGE);
             if (locale !== settingsUiLocale) {
               settingsUiLocale = locale;
-              panel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
-              refreshSettingsEnhancements(panel);
+              settingsPanel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
+              settingsPanelLocale = locale;
             }
             showAlert(tr('message.reset'));
           }
         });
-        settingsPanel = panel;
+        settingsPanelLocale = settingsUiLocale;
+      } else if (settingsPanelLocale !== settingsUiLocale) {
+        settingsPanel.reinit(fields, settingsPanelTitle());
+        settingsPanelLocale = settingsUiLocale;
       }
-      await panel.open();
+      await settingsPanel.open();
     } catch (error) {
       observedSettingsActive = false;
       console.error('[Pixiv Utils]: Failed to open settings:', error);
@@ -10134,7 +9994,7 @@
 
   // Script-generated UI roots (declared near the top of the IIFE) are skipped so
   // the observer never scans them with the full SELECTORS_IMAGE preset list.
-  // Settings is class-based because gmConfig builds the dialog internally.
+  // Settings is class-based because the shared library builds the dialog internally.
   const isObservedSkipNode = node => {
     if (!node || node.nodeType !== 1) return false;
     if (observedSkipRoots.size) {
@@ -11182,14 +11042,6 @@
     GM_registerMenuCommand(`⚙️ ${tr('action.settings')}`, openSettingsPanel);
     registerCacheMenuCommand();
     updateToggleBlockedMenuCommand();
-
-    // gmConfig only installs its warning while the dialog is open. Cover a
-    // dismissed panel's pending edits too, and use the same value comparison.
-    window.addEventListener('beforeunload', event => {
-      if (!hasUnsavedSettingsChanges()) return;
-      event.preventDefault();
-      event.returnValue = '';
-    });
 
     if (selectorsCacheRebuiltNeedsToast) {
       selectorsCacheRebuiltNeedsToast = false;
