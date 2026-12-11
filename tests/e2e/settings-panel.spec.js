@@ -27,6 +27,17 @@ test('opens, switches tabs, validates, and saves per-key values', async ({ page 
   expect(stored).toMatchObject({ MODE: 'prod', ENABLED: true, LIMIT: 10, NAME: 'Bobby' });
 });
 
+test('centers the dialog in the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto(FIXTURE_PATH);
+  await page.locator('#open-settings').click();
+
+  const box = await page.locator('dialog.us-settings').boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.abs((box.x + box.width / 2) - 600)).toBeLessThan(2);
+  expect(Math.abs((box.y + box.height / 2) - 400)).toBeLessThan(2);
+});
+
 test('retains dismissed edits and warns before unload', async ({ page }) => {
   await page.goto(FIXTURE_PATH);
   await page.locator('#open-settings').click();
