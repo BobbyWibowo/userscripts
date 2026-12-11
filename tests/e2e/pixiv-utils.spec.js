@@ -1119,3 +1119,30 @@ test('warns about edits made after a save in the same session', async ({ page })
   await openSettings(page);
   await expect(page.locator('.gc-p input[type="number"]:visible').first()).toHaveValue('2600');
 });
+
+test('restores the settings scroll position when reopening a cached panel', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_BLOCKED_TAGS: Array.from({ length: 40 }, (_, index) => `tag-${index}`)
+  });
+  await openSettings(page);
+
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+  await page.waitForFunction(() => {
+    const body = document.querySelector('.gc-p > form > .gc-b');
+    return body && body.scrollHeight > body.clientHeight;
+  });
+  await page.evaluate(() => {
+    const body = document.querySelector('.gc-p > form > .gc-b');
+    body.scrollTop = 320;
+  });
+  await page.waitForTimeout(50);
+
+  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  await expect(page.locator('.gc-p')).toHaveCount(0);
+
+  await openSettings(page);
+  await expect.poll(() => page.evaluate(() =>
+    document.querySelector('.gc-p > form > .gc-b')?.scrollTop ?? 0
+  )).toBe(320);
+});
