@@ -22,6 +22,9 @@ test('opens, switches tabs, validates, and saves per-key values', async ({ page 
   await page.locator('[data-key="NAME"] input').fill('Bobby');
   await page.locator('.us-settings-button-primary').click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.us-alert-message')).toContainText('Reload the page');
+  await page.locator('.us-alert .us-settings-button-primary').click();
+  await expect(page.locator('.us-alert')).toHaveCount(0);
 
   const stored = await page.evaluate(() => window.__settingsStorage);
   expect(stored).toMatchObject({ MODE: 'prod', ENABLED: true, LIMIT: 10, NAME: 'Bobby' });

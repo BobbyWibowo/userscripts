@@ -302,4 +302,71 @@ describe('shared settings panel', () => {
     expect(panel._tabs[1].pane.hidden).toBe(false);
     panel.close();
   });
+
+  it('resolves text factories and refreshes them in place', async () => {
+    let language = 'en';
+    const panel = await createPanel({
+      title: () => language === 'en' ? 'Settings' : '設定',
+      labels: {
+        save: () => language === 'en' ? 'Save' : '保存',
+        cancel: () => language === 'en' ? 'Cancel' : 'キャンセル'
+      },
+      storage: createStorage(),
+      closeOnSave: false,
+      fields: {
+        MODE: {
+          type: 'select',
+          label: () => language === 'en' ? 'Mode' : 'モード',
+          default: 'prod',
+          options: {
+            prod: () => language === 'en' ? 'Production' : '本番',
+            debug: () => language === 'en' ? 'Debug' : 'デバッグ'
+          }
+        }
+      }
+    });
+
+    panel.open();
+    expect(document.querySelector('.us-settings-title').textContent).toBe('Settings');
+    expect(document.querySelector('[data-key="MODE"] .us-settings-label').textContent).toBe('Mode');
+    expect(document.querySelector('[data-key="MODE"] option').textContent).toBe('Production');
+
+    language = 'ja';
+    panel.refreshText();
+    expect(document.querySelector('.us-settings-title').textContent).toBe('設定');
+    expect(document.querySelector('[data-key="MODE"] .us-settings-label').textContent).toBe('モード');
+    expect(document.querySelector('[data-key="MODE"] option').textContent).toBe('本番');
+    expect(document.querySelector('.us-settings-button').textContent).toBe('キャンセル');
+    expect(document.querySelector('.us-settings-button-primary').textContent).toBe('保存');
+    panel.close();
+  });
+
+  it('shows a reload notice after saving when reloadOnSave is set', async () => {
+    const panel = await createPanel({
+      title: 'Notice',
+      storage: createStorage({ NAME: 'before' }),
+      reloadOnSave: true,
+      fields: {
+        NAME: { type: 'text', default: 'before' }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="NAME"] input');
+    input.value = 'after';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const saving = panel.save();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const alert = document.querySelector('.us-alert');
+    expect(alert).not.toBeNull();
+    expect(alert.querySelector('.us-alert-title').textContent).toBe('Settings saved');
+    expect(alert.querySelector('.us-alert-message').textContent)
+      .toBe('Reload the page to apply your changes.');
+    expect(panel.isOpen).toBe(false);
+
+    alert.querySelector('.us-settings-button-primary').click();
+    expect(await saving).toBe(true);
+    expect(document.querySelector('.us-alert')).toBeNull();
+  });
 });
