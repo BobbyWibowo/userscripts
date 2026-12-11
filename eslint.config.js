@@ -75,6 +75,7 @@ export default [
   },
   {
     files: [
+      'src/lib/**/*.js',
       'tests/**/*.js'
     ],
     rules: {

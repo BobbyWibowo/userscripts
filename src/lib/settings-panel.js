@@ -1,0 +1,943 @@
+/**
+ * UserscriptSettings 0.1.0
+ *
+ * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
+ * Loaded as a classic script; exposes globalThis.UserscriptSettings.
+ *
+ *   const panel = UserscriptSettings.createSettingsPanel({
+ *     title: 'Settings',
+ *     storage: {
+ *       get: (key, fallback) => GM_getValue(key, fallback),
+ *       set: (key, value) => GM_setValue(key, value)
+ *     },
+ *     fields: {
+ *       MODE: { type: 'select', default: 'PROD', options: { PROD: 'Production', DEV: 'Debug' } }
+ *     }
+ *   });
+ *   GM_registerMenuCommand('Settings', () => panel.open());
+ *
+ * Field options: type, label, default, tab, section, row, description,
+ * placeholder, required, disabled, readOnly, options, min, max, step, rows,
+ * attrs, depends(values), validate(value, values), decode, encode, render,
+ * get, set, and save.
+ */
+(function (root) {
+  'use strict';
+
+  if (root.UserscriptSettings) return;
+
+  const VERSION = '0.1.0';
+  let uid = 0;
+
+  const cloneValue = value => {
+    if (value === null || typeof value !== 'object') return value;
+    if (typeof structuredClone === 'function') return structuredClone(value);
+    return JSON.parse(JSON.stringify(value));
+  };
+
+  const stableJson = value => {
+    if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+    if (value && typeof value === 'object') {
+      return `{${Object.keys(value).sort().map(key =>
+        `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+    }
+    return JSON.stringify(value);
+  };
+
+  const css = /*css*/`
+  /** USERSCTIPT SETTINGS PANEL **/
+  .us-settings {
+    width: var(--us-settings-width, min(780px, 96vw));
+    max-width: 96vw;
+    max-height: 92vh;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: CanvasText;
+    color-scheme: light dark;
+  }
+  .us-settings::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+  .us-settings-form {
+    display: flex;
+    flex-direction: column;
+    max-height: 92vh;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+    border-radius: 12px;
+    background: Canvas;
+    box-shadow: 0 18px 60px rgb(0 0 0 / 0.38);
+  }
+  .us-settings-header,
+  .us-settings-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background: color-mix(in srgb, CanvasText 5%, Canvas);
+  }
+  .us-settings-header {
+    border-bottom: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+  }
+  .us-settings-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font: 600 1rem/1.3 system-ui, sans-serif;
+  }
+  .us-settings-close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font: 400 1.35rem/1 system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .us-settings-close:hover {
+    border-color: color-mix(in srgb, CanvasText 18%, transparent);
+    background: color-mix(in srgb, CanvasText 8%, Canvas);
+  }
+  .us-settings-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0 12px;
+    overflow-x: auto;
+    border-bottom: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+    background: Canvas;
+  }
+  .us-settings-tab {
+    flex: 0 0 auto;
+    padding: 10px 12px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: color-mix(in srgb, CanvasText 68%, transparent);
+    font: 500 0.875rem/1.2 system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .us-settings-tab[aria-selected="true"] {
+    border-bottom-color: var(--us-settings-accent, #0096fa);
+    color: CanvasText;
+  }
+  .us-settings-tab:focus-visible,
+  .us-settings-close:focus-visible,
+  .us-settings-button:focus-visible,
+  .us-settings-field :is(input, select, textarea, button, [tabindex]):focus-visible {
+    outline: 2px solid var(--us-settings-accent, #0096fa);
+    outline-offset: 2px;
+  }
+  .us-settings-body {
+    min-height: 0;
+    padding: 16px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .us-settings-pane[hidden] {
+    display: none;
+  }
+  .us-settings-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .us-settings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .us-settings-section-title {
+    margin: 0;
+    color: color-mix(in srgb, CanvasText 62%, transparent);
+    font: 600 0.72rem/1.3 system-ui, sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .us-settings-row {
+    display: grid;
+    grid-template-columns: repeat(var(--us-settings-row-columns, 3), minmax(0, 1fr));
+    gap: 10px;
+  }
+  .us-settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .us-settings-field[hidden] {
+    display: none;
+  }
+  .us-settings-label {
+    color: color-mix(in srgb, CanvasText 78%, transparent);
+    font: 500 0.875rem/1.3 system-ui, sans-serif;
+  }
+  .us-settings-field :is(input:not([type="checkbox"]), select, textarea) {
+    width: 100%;
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
+    border-radius: 6px;
+    background: Canvas;
+    color: CanvasText;
+    font: 400 0.875rem/1.35 system-ui, sans-serif;
+  }
+  .us-settings-field textarea {
+    resize: vertical;
+  }
+  .us-settings-field input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--us-settings-accent, #0096fa);
+  }
+  .us-settings-check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    color: color-mix(in srgb, CanvasText 82%, transparent);
+    font: 400 0.875rem/1.35 system-ui, sans-serif;
+  }
+  .us-settings-description {
+    color: color-mix(in srgb, CanvasText 62%, transparent);
+    font: 400 0.78rem/1.4 system-ui, sans-serif;
+  }
+  .us-settings-error {
+    color: #d33;
+    font: 500 0.78rem/1.35 system-ui, sans-serif;
+  }
+  .us-settings-error:empty {
+    display: none;
+  }
+  .us-settings-field[data-invalid="true"] :is(input, select, textarea) {
+    border-color: #d33;
+  }
+  .us-settings-actions {
+    justify-content: flex-end;
+    border-top: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+  }
+  .us-settings-button {
+    min-height: 34px;
+    padding: 6px 14px;
+    border: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
+    border-radius: 6px;
+    background: Canvas;
+    color: CanvasText;
+    font: 600 0.875rem/1.2 system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .us-settings-button:hover {
+    background: color-mix(in srgb, CanvasText 7%, Canvas);
+  }
+  .us-settings-button-primary {
+    border-color: var(--us-settings-accent, #0096fa);
+    background: var(--us-settings-accent, #0096fa);
+    color: #fff;
+  }
+  .us-settings-button-primary:hover {
+    filter: brightness(1.06);
+  }
+  .us-settings-button:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  @media (max-width: 600px) {
+    .us-settings {
+      width: 100vw;
+      max-width: 100vw;
+      max-height: 100vh;
+      border-radius: 0;
+    }
+    .us-settings-form {
+      max-height: 100vh;
+      border-radius: 0;
+    }
+    .us-settings-row {
+      grid-template-columns: 1fr;
+    }
+    .us-settings-field :is(input:not([type="checkbox"]), select, textarea) {
+      min-height: 44px;
+    }
+    .us-settings-check,
+    .us-settings-button,
+    .us-settings-close {
+      min-height: 44px;
+    }
+  }
+  `;
+
+  const ensureStyles = () => {
+    if (document.querySelector('style[data-userscript-settings]')) return;
+    const style = document.createElement('style');
+    style.dataset.userscriptSettings = '';
+    style.textContent = css;
+    if (document.head) document.head.append(style);
+    else document.documentElement.append(style);
+  };
+
+  const makeElement = (tag, props = {}, children = []) => {
+    const element = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key === 'class') element.className = value;
+      else if (key === 'text') element.textContent = value;
+      else if (key === 'dataset') Object.assign(element.dataset, value);
+      else if (key === 'style') Object.assign(element.style, value);
+      else if (key in element) element[key] = value;
+      else element.setAttribute(key, value);
+    }
+    for (const child of [].concat(children)) {
+      if (child == null) continue;
+      element.append(child.nodeType ? child : document.createTextNode(String(child)));
+    }
+    return element;
+  };
+
+  const defaultLabels = {
+    save: 'Save',
+    cancel: 'Cancel',
+    close: 'Close'
+  };
+
+  const valueFromControl = (state, panel) => {
+    const { field, control } = state;
+    if (field.get) return field.get(control, panel);
+    if (field.type === 'checkbox') return control.checked;
+    if (field.type === 'number' || field.type === 'range') {
+      return control.value === '' ? null : control.valueAsNumber;
+    }
+    if (field.type === 'select') return control.value;
+    return control.value;
+  };
+
+  const writeControl = (state, value, panel) => {
+    const { field, control } = state;
+    if (field.set) {
+      field.set(control, value, panel);
+      return;
+    }
+    if (field.type === 'checkbox') control.checked = Boolean(value);
+    else control.value = value == null ? '' : String(value);
+  };
+
+  const fieldOptions = options => {
+    if (Array.isArray(options)) {
+      return options.map(value => ({ value, label: value }));
+    }
+    return Object.entries(options || {}).map(([value, label]) => ({ value, label }));
+  };
+
+  class SettingsPanel {
+    constructor (options = {}) {
+      if (!options.storage || typeof options.storage.get !== 'function' ||
+        typeof options.storage.set !== 'function') {
+        throw new TypeError('SettingsPanel requires a storage adapter with get() and set().');
+      }
+      this._options = options;
+      this._fields = options.fields || {};
+      this._storage = options.storage;
+      this._labels = { ...defaultLabels, ...(options.labels || {}) };
+      this._retainPending = Boolean(options.retainPending);
+      this._title = options.title || '';
+      this._width = options.width || null;
+      this._accent = options.accent || null;
+      this._dialog = null;
+      this._form = null;
+      this._tabs = [];
+      this._states = new Map();
+      this._activeTab = 0;
+      this._baseline = {};
+      this._baselineValues = {};
+      this._stored = {};
+      this._pending = null;
+      this._resolveOpen = null;
+      this._destroyed = false;
+      this._returnFocus = null;
+      this._boundUnload = event => {
+        if (!this._hasUnsavedChanges()) return;
+        event.preventDefault();
+        event.returnValue = '';
+      };
+      window.addEventListener('beforeunload', this._boundUnload);
+      ensureStyles();
+    }
+
+    get isOpen () {
+      return Boolean(this._dialog && this._dialog.open);
+    }
+
+    get title () {
+      return this._title;
+    }
+
+    _defaultEditor (field) {
+      return field.decode ? field.decode(field.default, field, this) : cloneValue(field.default);
+    }
+
+    _decode (field, stored) {
+      return field.decode ? field.decode(stored, field, this) : stored;
+    }
+
+    _encode (field, value, previous) {
+      return field.encode ? field.encode(value, previous, field, this) : value;
+    }
+
+    _load () {
+      this._baseline = {};
+      this._baselineValues = {};
+      this._stored = {};
+      for (const [key, field] of Object.entries(this._fields)) {
+        const stored = field.save === false
+          ? undefined
+          : this._storage.get(key, field.default);
+        const defaultValue = this._defaultEditor(field);
+        const value = stored === undefined
+          ? cloneValue(defaultValue)
+          : cloneValue(this._decode(field, stored));
+        const pending = this._pending && Object.hasOwn(this._pending, key)
+          ? this._pending[key]
+          : value;
+        this._stored[key] = stored === undefined ? cloneValue(field.default) : stored;
+        this._baseline[key] = stableJson(value);
+        this._baselineValues[key] = value;
+        this._states.set(key, { field, key, value: pending, pending });
+      }
+      for (const state of this._states.values()) {
+        state.value = state.pending;
+      }
+    }
+
+    _values () {
+      if (!this.isOpen) return this._pending || cloneValue(this._baselineValues);
+      const values = {};
+      for (const [key, state] of this._states) {
+        values[key] = valueFromControl(state, this);
+      }
+      return values;
+    }
+
+    _hasUnsavedChanges () {
+      const values = this.isOpen ? this._values() : this._pending;
+      if (!values) return false;
+      return Object.entries(this._baseline).some(([key, baseline]) =>
+        stableJson(values[key]) !== baseline);
+    }
+
+    _fieldLabel (field, key) {
+      return field.label == null ? key : field.label;
+    }
+
+    _setFieldError (state, message) {
+      state.error.textContent = message || '';
+      state.wrap.dataset.invalid = message ? 'true' : 'false';
+    }
+
+    _refreshDescriptions () {
+      const values = this._values();
+      for (const state of this._states.values()) {
+        if (!state.desc) continue;
+        state.desc.textContent = typeof state.field.description === 'function'
+          ? state.field.description(values, this)
+          : state.field.description || '';
+      }
+    }
+
+    _refreshVisibility () {
+      const values = this._values();
+      let activeHidden = false;
+      for (const state of this._states.values()) {
+        const visible = !state.field.depends || Boolean(state.field.depends(values, this));
+        state.wrap.hidden = !visible;
+        state.wrap.disabled = !visible || Boolean(state.field.disabled);
+        if (!visible && state.tabIndex === this._activeTab) activeHidden = true;
+      }
+      if (activeHidden) {
+        const next = this._tabs.findIndex((tab, index) =>
+          index !== this._activeTab && tab.fields.some(key => !this._states.get(key).wrap.hidden));
+        if (next >= 0) this._activateTab(next);
+      }
+    }
+
+    _notifyChange (key, value) {
+      this._refreshDescriptions();
+      this._refreshVisibility();
+      this._options.onChange?.(key, value, this);
+    }
+
+    _activateTab (index, focus = false) {
+      if (!this._tabs.length) return;
+      const safe = Math.max(0, Math.min(index, this._tabs.length - 1));
+      this._activeTab = safe;
+      for (const [tabIndex, tab] of this._tabs.entries()) {
+        const active = tabIndex === safe;
+        if (tab.button) {
+          tab.button.setAttribute('aria-selected', String(active));
+          tab.button.tabIndex = active ? 0 : -1;
+        }
+        tab.pane.hidden = !active;
+      }
+      if (focus) this._tabs[safe].button?.focus();
+    }
+
+    _tokenizeTabs () {
+      const names = [];
+      for (const field of Object.values(this._fields)) {
+        if (!field.tab || names.includes(field.tab)) continue;
+        names.push(field.tab);
+      }
+      return names;
+    }
+
+    _makeControl (state, id) {
+      const { field, value } = state;
+      if (field.render) {
+        const control = field.render({
+          ...field,
+          key: state.key,
+          value,
+          panel: this
+        });
+        if (!control.id) control.id = id;
+        return control;
+      }
+      const type = field.type || 'text';
+      if (type === 'textarea') {
+        const control = makeElement('textarea', {
+          id,
+          rows: field.rows || 3,
+          placeholder: field.placeholder || '',
+          required: Boolean(field.required),
+          readOnly: Boolean(field.readOnly),
+          disabled: Boolean(field.disabled)
+        });
+        control.value = value == null ? '' : String(value);
+        return control;
+      }
+      if (type === 'select') {
+        const control = makeElement('select', {
+          id,
+          required: Boolean(field.required),
+          disabled: Boolean(field.disabled)
+        });
+        for (const option of fieldOptions(field.options)) {
+          control.append(makeElement('option', {
+            value: option.value,
+            text: option.label
+          }));
+        }
+        control.value = value == null ? '' : String(value);
+        return control;
+      }
+      const inputType = type === 'checkbox'
+        ? 'checkbox'
+        : type === 'number' || type === 'range'
+          ? type
+          : type === 'color' ? 'color' : type;
+      const control = makeElement('input', {
+        id,
+        type: inputType,
+        placeholder: field.placeholder || '',
+        required: Boolean(field.required),
+        readOnly: Boolean(field.readOnly),
+        disabled: Boolean(field.disabled)
+      });
+      for (const [name, value] of Object.entries(field.attrs || {})) {
+        control.setAttribute(name, value);
+      }
+      if (field.min != null && inputType !== 'color') control.min = field.min;
+      if (field.max != null && inputType !== 'color') control.max = field.max;
+      if (field.step != null) control.step = field.step;
+      if (inputType === 'checkbox') control.checked = Boolean(value);
+      else control.value = value == null ? '' : String(value);
+      return control;
+    }
+
+    _makeField (state) {
+      const { field, key } = state;
+      const id = `us-settings-field-${uid}-${key}`;
+      const wrap = makeElement('fieldset', {
+        class: 'us-settings-field',
+        dataset: { key }
+      });
+      const control = this._makeControl(state, id);
+      state.control = control;
+      state.wrap = wrap;
+      state.tabIndex = this._tabIndexFor(key);
+      if (field.description) {
+        state.desc = makeElement('div', { class: 'us-settings-description' });
+        state.desc.textContent = typeof field.description === 'function'
+          ? field.description(this._values(), this)
+          : field.description;
+      }
+      state.error = makeElement('div', { class: 'us-settings-error', role: 'alert' });
+      if ((field.type || 'text') === 'checkbox' && !field.render) {
+        const label = makeElement('label', { class: 'us-settings-check' });
+        label.append(control, makeElement('span', { text: this._fieldLabel(field, key) }));
+        wrap.append(label);
+      } else {
+        const label = makeElement('label', {
+          class: 'us-settings-label',
+          for: control.id || id,
+          text: this._fieldLabel(field, key)
+        });
+        wrap.append(label, control);
+      }
+      if (state.desc) wrap.append(state.desc);
+      wrap.append(state.error);
+      wrap.disabled = Boolean(field.disabled);
+      return wrap;
+    }
+
+    _tabIndexFor (key) {
+      const field = this._fields[key];
+      if (!field.tab) return 0;
+      return Math.max(0, this._tabNames.indexOf(field.tab));
+    }
+
+    _build () {
+      this._tabs = [];
+      this._tabNames = this._tokenizeTabs();
+      const titleId = `us-settings-title-${++uid}`;
+      const dialog = makeElement('dialog', {
+        class: 'us-settings',
+        'aria-labelledby': titleId
+      });
+      if (this._width) dialog.style.setProperty('--us-settings-width', this._width);
+      if (this._accent) dialog.style.setProperty('--us-settings-accent', this._accent);
+      const form = makeElement('form', { class: 'us-settings-form', method: 'dialog' });
+      const title = makeElement('h2', {
+        id: titleId,
+        class: 'us-settings-title',
+        text: this._title
+      });
+      const closeButton = makeElement('button', {
+        type: 'button',
+        class: 'us-settings-close',
+        'aria-label': this._labels.close,
+        title: this._labels.close,
+        text: '×'
+      });
+      closeButton.addEventListener('click', () => this.close(false));
+      form.append(makeElement('header', { class: 'us-settings-header' }, [title, closeButton]));
+
+      const tabsHost = makeElement('div', { class: 'us-settings-tabs', role: 'tablist' });
+      const body = makeElement('div', { class: 'us-settings-body' });
+      const tabNames = this._tabNames;
+      const hasTabs = tabNames.length > 1;
+      if (hasTabs) {
+        for (const [index, name] of tabNames.entries()) {
+          const button = makeElement('button', {
+            type: 'button',
+            class: 'us-settings-tab',
+            role: 'tab',
+            text: name
+          });
+          button.addEventListener('click', () => this._activateTab(index));
+          button.addEventListener('keydown', event => {
+            const last = tabNames.length - 1;
+            let next = null;
+            if (event.key === 'ArrowRight') next = index === last ? 0 : index + 1;
+            else if (event.key === 'ArrowLeft') next = index === 0 ? last : index - 1;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = last;
+            if (next == null) return;
+            event.preventDefault();
+            this._activateTab(next, true);
+          });
+          tabsHost.append(button);
+          const pane = makeElement('section', {
+            class: 'us-settings-pane',
+            role: 'tabpanel',
+            'aria-labelledby': button.id
+          });
+          const stateTab = { name, button, pane, fields: [] };
+          this._tabs.push(stateTab);
+          pane.hidden = index !== 0;
+          body.append(pane);
+        }
+        form.append(tabsHost);
+      } else {
+        const pane = makeElement('section', { class: 'us-settings-pane' });
+        this._tabs.push({ name: tabNames[0] || '', button: null, pane, fields: [] });
+        body.append(pane);
+      }
+
+      let currentTab = null;
+      let currentSection = null;
+      let currentRow = null;
+      let sectionHost = null;
+      let rowHost = null;
+      for (const [key, field] of Object.entries(this._fields)) {
+        const state = this._states.get(key);
+        const tabIndex = hasTabs ? this._tabIndexFor(key) : 0;
+        const tab = this._tabs[tabIndex] || this._tabs[0];
+        tab.fields.push(key);
+        if (tab !== currentTab) {
+          currentTab = tab;
+          currentSection = null;
+          currentRow = null;
+          sectionHost = null;
+          rowHost = null;
+        }
+        if (field.section !== currentSection) {
+          currentSection = field.section;
+          currentRow = null;
+          sectionHost = makeElement('div', { class: 'us-settings-section' });
+          if (currentSection) {
+            sectionHost.append(makeElement('h3', {
+              class: 'us-settings-section-title',
+              text: currentSection
+            }));
+          }
+          tab.pane.append(sectionHost);
+        }
+        const fieldElement = this._makeField(state);
+        if (field.row != null) {
+          if (field.row !== currentRow) {
+            currentRow = field.row;
+            rowHost = makeElement('div', { class: 'us-settings-row' });
+            sectionHost.append(rowHost);
+          }
+          rowHost.append(fieldElement);
+        } else {
+          currentRow = null;
+          rowHost = null;
+          sectionHost.append(fieldElement);
+        }
+      }
+
+      const bodyHost = body;
+      const actions = makeElement('footer', { class: 'us-settings-actions' });
+      const cancelButton = makeElement('button', {
+        type: 'button',
+        class: 'us-settings-button',
+        text: this._labels.cancel
+      });
+      cancelButton.addEventListener('click', () => this.close(false));
+      const saveButton = makeElement('button', {
+        type: 'button',
+        class: 'us-settings-button us-settings-button-primary',
+        text: this._labels.save
+      });
+      saveButton.addEventListener('click', () => this.save());
+      actions.append(cancelButton, saveButton);
+      form.append(bodyHost, actions);
+      dialog.append(form);
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        this.close(false);
+      });
+      dialog.addEventListener('click', event => {
+        if (event.target === dialog) this.close(false);
+      });
+      form.addEventListener('input', event => this._onEdit(event));
+      form.addEventListener('change', event => this._onEdit(event));
+
+      this._dialog = dialog;
+      this._form = form;
+      this._saveButton = saveButton;
+      if (this._tabs.length > 1) {
+        this._tabs[0].button.id = `us-settings-tab-${uid}-0`;
+        for (const [index, tab] of this._tabs.entries()) {
+          tab.button.id = `us-settings-tab-${uid}-${index}`;
+          tab.button.setAttribute('aria-controls', `us-settings-pane-${uid}-${index}`);
+          tab.pane.id = `us-settings-pane-${uid}-${index}`;
+        }
+      }
+      this._activateTab(0);
+      this._refreshVisibility();
+      return dialog;
+    }
+
+    _onEdit (event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const state = target.closest('[data-key]');
+      if (!state) return;
+      const fieldState = this._states.get(state.dataset.key);
+      if (!fieldState) return;
+      fieldState.value = valueFromControl(fieldState, this);
+      this._setFieldError(fieldState, '');
+      this._notifyChange(fieldState.key, fieldState.value);
+    }
+
+    _clearErrors () {
+      for (const state of this._states.values()) this._setFieldError(state, '');
+    }
+
+    async _validate () {
+      this._clearErrors();
+      const values = this._values();
+      let firstInvalid = null;
+      for (const state of this._states.values()) {
+        if (state.wrap.hidden || state.wrap.disabled) continue;
+        const { field, control, key } = state;
+        let error = '';
+        if (control && typeof control.checkValidity === 'function' && !field.render) {
+          if (!control.checkValidity()) error = control.validationMessage || 'Invalid value.';
+        }
+        if (!error && field.validate) {
+          error = await field.validate(values[key], values, this) || '';
+        }
+        if (!error) continue;
+        this._setFieldError(state, error);
+        if (!firstInvalid) firstInvalid = state;
+      }
+      if (firstInvalid) {
+        this._activateTab(firstInvalid.tabIndex);
+        firstInvalid.control?.focus?.();
+        return false;
+      }
+      return true;
+    }
+
+    _persist (values) {
+      for (const [key, field] of Object.entries(this._fields)) {
+        if (field.save === false) continue;
+        const previous = this._stored[key];
+        const next = this._encode(field, values[key], previous);
+        if (stableJson(next) !== stableJson(previous)) {
+          this._storage.set(key, next);
+          this._stored[key] = next;
+        }
+        this._baseline[key] = stableJson(values[key]);
+        this._baselineValues[key] = cloneValue(values[key]);
+      }
+    }
+
+    async _save () {
+      if (!this.isOpen || this._saving) return false;
+      this._saving = true;
+      try {
+        if (this._options.onBeforeSave &&
+          await this._options.onBeforeSave(this._values(), this) === false) return false;
+        if (!await this._validate()) return false;
+        const values = this._values();
+        this._persist(values);
+        this._pending = null;
+        await this._options.onSave?.(values, this);
+        return true;
+      } finally {
+        this._saving = false;
+      }
+    }
+
+    async save () {
+      const saved = await this._save();
+      if (!saved) return false;
+      if (this._options.closeOnSave !== false) this.close(true);
+      return true;
+    }
+
+    async open (tab) {
+      if (this._destroyed) throw new Error('SettingsPanel has been destroyed.');
+      if (this.isOpen) return false;
+      this._returnFocus = document.activeElement;
+      this._load();
+      const dialog = this._build();
+      document.body.append(dialog);
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      if (tab) {
+        const index = this._tabs.findIndex(state => state.name === tab);
+        if (index >= 0) this._activateTab(index);
+      }
+      const firstControl = this._tabs[this._activeTab]?.pane.querySelector('input, select, textarea, button');
+      firstControl?.focus?.();
+      this._options.onOpen?.(this);
+      return new Promise(resolve => {
+        this._resolveOpen = resolve;
+      });
+    }
+
+    close (saved = false) {
+      if (!this._dialog) return;
+      const values = this._values();
+      const pending = !saved && this._hasUnsavedChanges() ? values : null;
+      if (!saved) {
+        this._pending = this._retainPending ? pending : null;
+        for (const [key, state] of this._states) {
+          if (state.control) writeControl(state, this._baselineValues[key], this);
+        }
+      } else {
+        this._pending = null;
+      }
+      const dialog = this._dialog;
+      const resolve = this._resolveOpen;
+      this._dialog = null;
+      this._form = null;
+      this._saveButton = null;
+      this._tabs = [];
+      this._states.clear();
+      this._resolveOpen = null;
+      if (dialog.open && typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+      dialog.remove();
+      this._returnFocus?.focus?.();
+      this._returnFocus = null;
+      this._options.onClose?.({
+        saved,
+        hasPending: Boolean(this._pending)
+      }, this);
+      resolve?.(saved);
+    }
+
+    async reset ({ save = true } = {}) {
+      if (!this.isOpen) return false;
+      for (const [key, state] of this._states) {
+        const value = this._defaultEditor(this._fields[key]);
+        state.value = value;
+        writeControl(state, value, this);
+      }
+      this._refreshDescriptions();
+      this._refreshVisibility();
+      if (!save) return true;
+      return this._save();
+    }
+
+    get (key) {
+      return this._values()[key];
+    }
+
+    getValues () {
+      return this._values();
+    }
+
+    set (key, value) {
+      const state = this._states.get(key);
+      if (!state || !this.isOpen) return false;
+      state.value = value;
+      writeControl(state, value, this);
+      this._notifyChange(key, value);
+      return true;
+    }
+
+    destroy () {
+      if (this._destroyed) return;
+      this.close(false);
+      this._destroyed = true;
+      window.removeEventListener('beforeunload', this._boundUnload);
+    }
+  }
+
+  const api = {
+    VERSION,
+    css,
+    ensureStyles,
+    createSettingsPanel: options => new SettingsPanel(options)
+  };
+  Object.defineProperty(root, 'UserscriptSettings', {
+    configurable: true,
+    enumerable: false,
+    value: api
+  });
+})(typeof globalThis !== 'undefined' ? globalThis : this);
