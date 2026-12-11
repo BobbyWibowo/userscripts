@@ -2,9 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const FIXTURE_PATH = '/tests/fixtures/pixiv-grid.html';
 const SCRIPT_PATH = 'src/pixiv-utils.user.js';
-// Loaded like the @require it replaces: the pinned devDependency copy is
-// byte-identical to the SRI-checked CDN file the userscript fetches.
-const GMCONFIG_PATH = 'node_modules/@kobzi/gmconfig/dist/gmConfig.iife.js';
+const SETTINGS_PANEL_PATH = 'src/lib/settings-panel.js';
 
 /**
  * Stand-ins for the granted GM APIs and the `@require`d sentinel-js, installed
@@ -65,7 +63,7 @@ const installStubs = settings => {
 
 const openFixture = async (page, settings = {}, fixturePath = FIXTURE_PATH, afterInit = null) => {
   await page.addInitScript(installStubs, settings);
-  await page.addInitScript({ path: GMCONFIG_PATH });
+  await page.addInitScript({ path: SETTINGS_PANEL_PATH });
   await page.addInitScript({ path: SCRIPT_PATH });
   if (afterInit) await page.addInitScript(afterInit);
   await page.goto(fixturePath);
@@ -79,9 +77,8 @@ const openSettings = async page => {
   await page.evaluate(() => {
     const command = window.__gmMenuCommands?.find(entry => entry.label.includes('⚙️'));
     if (!command) throw new Error('Settings menu command not registered');
-    // The callback resolves only once the dialog closes (gmConfig's open()
-    // returns a save/cancel promise), so it must not be awaited here; the
-    // callback handles its own errors internally.
+    // The callback resolves only once the dialog closes, so it must not be
+    // awaited here; the callback handles its own errors internally.
     command.callback();
   });
   await expect(page.locator('.gc-p')).toBeVisible();
@@ -1109,7 +1106,7 @@ test('fades the settings dialog open and closes it on cancel', async ({ page }) 
     getComputedStyle(document.querySelector('.gc-p')).transitionDuration);
   expect(duration.split(',').map(entry => entry.trim())).toContain('0.18s');
 
-  // Cancel tears the dialog down through gmConfig's synchronous close path.
+  // Cancel tears the dialog down through the settings panel close path.
   await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
   await expect(page.locator('.gc-p')).toHaveCount(0);
 });

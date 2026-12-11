@@ -588,7 +588,7 @@ describe('pixiv-utils edit bookmark', () => {
     expect(refreshButton.disabled).toBe(true);
     expect(applyButton.disabled).toBe(true);
 
-    // gmConfig-style disabled treatment, mirroring the settings panel buttons.
+    // Disabled treatment mirroring the settings panel buttons.
     const css = pixiv.styles.join('\n');
     expect(css).toContain('.pixiv-utils-edit-bookmark-panel .pixiv-utils-reload-button:disabled');
     expect(css).toContain('.pixiv-utils-edit-bookmark-panel .pixiv-utils-edit-bookmark-apply:disabled');

@@ -526,12 +526,16 @@ export const loadPixivUtils = async (options = {}) => {
     for (const observer of browser.mutationInstances) observer.disconnect();
     browser.restore();
     removeGmApis();
+    delete globalThis.UserscriptSettings;
 
     for (const restore of restoreConsole) restore();
   };
 
   activeCleanups.push(cleanup);
 
+  vi.resetModules();
+  delete globalThis.UserscriptSettings;
+  await import('../../src/lib/settings-panel.js');
   vi.resetModules();
   await import(SCRIPT_SPECIFIER);
   await flush();
