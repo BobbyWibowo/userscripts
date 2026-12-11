@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.4
+// @version            1.1.5
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -16,7 +16,10 @@
 // @match              https://x.com/*
 // @grant              GM_addStyle
 // @grant              GM_getValue
+// @grant              GM_registerMenuCommand
+// @grant              GM_setValue
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@9d50fc7/src/lib/settings-panel.js#sha256=YSqMkYY7jHYjqS3V/kXJD481fW9abrThKSNHt6dd/Ro=
 // ==/UserScript==
 
 /* global sentinel */
@@ -26,6 +29,10 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.5 (2026-12-11)
+   *  - Add a Settings panel for mode, link host, tweet limits, and the output template.
+   *  - Show a reload reminder after saving settings.
    *
    * Version 1.1.4 (2026-12-11)
    *  - Add the disabled-by-default ENV_LINK_HOST setting for replacing the canonical status-link host.
@@ -403,6 +410,71 @@
   const UserTemplate = typeof ENV.USER_TEMPLATE === 'string' && ENV.USER_TEMPLATE
     ? ENV.USER_TEMPLATE
     : defaultTemplate;
+
+  const settingsFields = {
+    ENV_MODE: {
+      label: 'Mode',
+      type: 'select',
+      default: 'PROD',
+      options: { PROD: 'Production', DEV: 'Development' },
+      tab: 'General'
+    },
+    ENV_LINK_HOST: {
+      label: 'Status link host',
+      type: 'text',
+      default: '',
+      tab: 'General',
+      placeholder: 'x.com',
+      description: 'Leave empty to keep the original host.'
+    },
+    ENV_MAX_TWEET_WEIGHT: {
+      label: 'Maximum tweet weight',
+      type: 'number',
+      default: null,
+      step: 1,
+      tab: 'Limits',
+      description: 'Leave empty for the built-in limit of 440. A negative value disables the limit.'
+    },
+    ENV_MAX_TWEET_LINES: {
+      label: 'Maximum tweet lines',
+      type: 'number',
+      default: null,
+      step: 1,
+      tab: 'Limits',
+      description: 'Leave empty for the built-in limit of 15. A negative value disables the limit.'
+    },
+    ENV_USER_TEMPLATE: {
+      label: 'User template',
+      type: 'textarea',
+      default: defaultTemplate,
+      rows: 10,
+      tab: 'Template',
+      description: 'Use {{placeholder}} values and optional {{#section}}...{{/section}} blocks.'
+    }
+  };
+
+  let settingsPanel = null;
+  const openSettingsPanel = () => {
+    if (!globalThis.UserscriptSettings) return;
+    settingsPanel ??= globalThis.UserscriptSettings.createSettingsPanel({
+      title: 'Share Tweet Copy Settings',
+      height: 'min(70vh, 520px)',
+      storage: {
+        get: (key, fallback) => {
+          const value = GM_getValue(key);
+          return value == null ? fallback : value;
+        },
+        set: (key, value) => GM_setValue(key, value)
+      },
+      fields: settingsFields,
+      retainPending: true,
+      reloadOnSave: true
+    });
+    settingsPanel.open();
+  };
+  if (globalThis.UserscriptSettings) {
+    GM_registerMenuCommand('⚙️ Settings', openSettingsPanel);
+  }
 
   function positionTooltip (button) {
     const tooltip = button.querySelector('.tooltip');
