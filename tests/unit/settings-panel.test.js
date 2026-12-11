@@ -49,6 +49,7 @@ describe('shared settings panel', () => {
     const storage = createStorage();
     const panel = await createPanel({
       title: 'Test settings',
+      height: '500px',
       storage,
       fields: {
         MODE: {
@@ -66,6 +67,9 @@ describe('shared settings panel', () => {
     panel.open();
 
     expect(document.querySelector('.us-settings')).not.toBeNull();
+    expect(document.querySelector('.us-settings').style.getPropertyValue('--us-settings-height'))
+      .toBe('500px');
+    expect(document.querySelector('.us-settings-close svg')).not.toBeNull();
     expect(document.querySelector('.us-settings-title').textContent).toBe('Test settings');
     expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
       .toEqual(['General', 'Advanced']);

@@ -39,6 +39,25 @@ test('centers the dialog in the viewport', async ({ page }) => {
   expect(box).not.toBeNull();
   expect(Math.abs((box.x + box.width / 2) - 600)).toBeLessThan(2);
   expect(Math.abs((box.y + box.height / 2) - 400)).toBeLessThan(2);
+
+  const closeBox = await page.locator('.us-settings-close').boundingBox();
+  const iconBox = await page.locator('.us-settings-close svg').boundingBox();
+  expect(Math.abs((closeBox.x + closeBox.width / 2) - (iconBox.x + iconBox.width / 2)))
+    .toBeLessThan(1);
+  expect(Math.abs((closeBox.y + closeBox.height / 2) - (iconBox.y + iconBox.height / 2)))
+    .toBeLessThan(1);
+});
+
+test('keeps a stable height while switching tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto(FIXTURE_PATH);
+  await page.locator('#open-settings').click();
+  const dialog = page.locator('dialog.us-settings');
+
+  const before = await dialog.boundingBox();
+  await page.locator('.us-settings-tab', { hasText: 'Advanced' }).click();
+  const after = await dialog.boundingBox();
+  expect(Math.abs(after.height - before.height)).toBeLessThan(1);
 });
 
 test('retains dismissed edits and warns before unload', async ({ page }) => {
