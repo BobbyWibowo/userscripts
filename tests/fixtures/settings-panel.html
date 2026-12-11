@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared Settings Panel Fixture</title>
+</head>
+<body>
+  <main>
+    <h1>Shared Settings Panel</h1>
+    <button id="open-settings" type="button">Open settings</button>
+  </main>
+  <script src="/src/lib/settings-panel.js"></script>
+  <script>
+    const stored = {
+      MODE: 'prod',
+      ENABLED: true,
+      LIMIT: 10,
+      NAME: ''
+    };
+    window.__settingsStorage = stored;
+    window.__settingsPanel = globalThis.UserscriptSettings.createSettingsPanel({
+      title: 'Fixture settings',
+      storage: {
+        get: (key, fallback) => Object.hasOwn(stored, key) ? stored[key] : fallback,
+        set: (key, value) => { stored[key] = value; }
+      },
+      retainPending: true,
+      fields: {
+        MODE: {
+          label: 'Mode',
+          type: 'select',
+          default: 'prod',
+          options: { prod: 'Production', debug: 'Debug' },
+          tab: 'General'
+        },
+        ENABLED: {
+          label: 'Enabled',
+          type: 'checkbox',
+          default: true,
+          tab: 'General'
+        },
+        NAME: {
+          label: 'Name',
+          type: 'text',
+          default: '',
+          tab: 'Advanced',
+          validate: value => value.trim() ? '' : 'Name is required.'
+        },
+        LIMIT: {
+          label: 'Limit',
+          type: 'number',
+          default: 10,
+          min: 1,
+          tab: 'Advanced'
+        }
+      }
+    });
+    document.querySelector('#open-settings').addEventListener('click', () => {
+      void window.__settingsPanel.open();
+    });
+  </script>
+</body>
+</html>

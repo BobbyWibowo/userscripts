@@ -1,0 +1,305 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const loadLibrary = async () => {
+  vi.resetModules();
+  delete globalThis.UserscriptSettings;
+  await import('../../src/lib/settings-panel.js');
+  return globalThis.UserscriptSettings;
+};
+
+const createStorage = (initial = {}) => {
+  const values = new Map(Object.entries(initial));
+  return {
+    values,
+    get: vi.fn((key, fallback) => values.has(key) ? values.get(key) : fallback),
+    set: vi.fn((key, value) => values.set(key, value))
+  };
+};
+
+const dispatchBeforeUnload = () => {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+describe('shared settings panel', () => {
+  let panels;
+
+  beforeEach(() => {
+    panels = [];
+    document.body.innerHTML = '';
+    document.head.querySelector('[data-userscript-settings]')?.remove();
+  });
+
+  afterEach(() => {
+    for (const panel of panels) panel.destroy();
+    delete globalThis.UserscriptSettings;
+    document.body.innerHTML = '';
+    document.head.querySelector('[data-userscript-settings]')?.remove();
+  });
+
+  const createPanel = async options => {
+    const library = await loadLibrary();
+    const panel = library.createSettingsPanel(options);
+    panels.push(panel);
+    return panel;
+  };
+
+  it('renders fields, tabs, and defaults', async () => {
+    const storage = createStorage();
+    const panel = await createPanel({
+      title: 'Test settings',
+      storage,
+      fields: {
+        MODE: {
+          type: 'select',
+          label: 'Mode',
+          default: 'prod',
+          options: { prod: 'Production', debug: 'Debug' },
+          tab: 'General'
+        },
+        ENABLED: { type: 'checkbox', label: 'Enabled', default: true, tab: 'General' },
+        LIMIT: { type: 'number', label: 'Limit', default: 10, min: 1, tab: 'Advanced' }
+      }
+    });
+
+    panel.open();
+
+    expect(document.querySelector('.us-settings')).not.toBeNull();
+    expect(document.querySelector('.us-settings-title').textContent).toBe('Test settings');
+    expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
+      .toEqual(['General', 'Advanced']);
+    expect(document.querySelector('[data-key="MODE"] select').value).toBe('prod');
+    expect(document.querySelector('[data-key="ENABLED"] input[type="checkbox"]').checked).toBe(true);
+    expect(document.querySelector('[data-key="LIMIT"] input[type="number"]').value).toBe('10');
+
+    panel._tabs[1].button.click();
+    expect(panel._tabs[1].button.getAttribute('aria-selected')).toBe('true');
+    expect(panel._tabs[1].pane.hidden).toBe(false);
+    panel.close();
+  });
+
+  it('writes only changed values through per-key storage', async () => {
+    const storage = createStorage({ MODE: 'prod', LIMIT: 10 });
+    const panel = await createPanel({
+      title: 'Storage',
+      storage,
+      closeOnSave: false,
+      fields: {
+        MODE: {
+          type: 'select',
+          default: 'prod',
+          options: { prod: 'Production', debug: 'Debug' }
+        },
+        ENABLED: { type: 'checkbox', default: false },
+        LIMIT: { type: 'number', default: 10, min: 1 }
+      }
+    });
+
+    panel.open();
+    document.querySelector('[data-key="MODE"] select').value = 'debug';
+    document.querySelector('[data-key="MODE"] select').dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('[data-key="LIMIT"] input').value = '20';
+    document.querySelector('[data-key="LIMIT"] input').dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(await panel.save()).toBe(true);
+    expect(storage.set).toHaveBeenCalledWith('MODE', 'debug');
+    expect(storage.set).toHaveBeenCalledWith('LIMIT', 20);
+    expect(storage.set).not.toHaveBeenCalledWith('ENABLED', expect.anything());
+    expect(panel.getValues()).toEqual({ MODE: 'debug', ENABLED: false, LIMIT: 20 });
+    panel.close();
+  });
+
+  it('keeps dismissed edits when retainPending is enabled and warns before unload', async () => {
+    const storage = createStorage({ NAME: 'original' });
+    const panel = await createPanel({
+      title: 'Pending',
+      storage,
+      closeOnSave: false,
+      retainPending: true,
+      fields: {
+        NAME: { type: 'text', default: 'original' }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="NAME"] input');
+    input.value = 'edited';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(dispatchBeforeUnload()).toBe(true);
+
+    panel.close();
+    expect(document.querySelector('.us-settings')).toBeNull();
+    expect(dispatchBeforeUnload()).toBe(true);
+
+    panel.open();
+    expect(document.querySelector('[data-key="NAME"] input').value).toBe('edited');
+    const reopened = document.querySelector('[data-key="NAME"] input');
+    reopened.value = 'original';
+    reopened.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(dispatchBeforeUnload()).toBe(false);
+    panel.close();
+    expect(dispatchBeforeUnload()).toBe(false);
+  });
+
+  it('drops pending edits when retainPending is disabled', async () => {
+    const panel = await createPanel({
+      title: 'No pending',
+      storage: createStorage({ NAME: 'original' }),
+      fields: {
+        NAME: { type: 'text', default: 'original' }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="NAME"] input');
+    input.value = 'edited';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    panel.close();
+    expect(dispatchBeforeUnload()).toBe(false);
+
+    panel.open();
+    expect(document.querySelector('[data-key="NAME"] input').value).toBe('original');
+    panel.close();
+  });
+
+  it('honors depends(), validation, and tab activation', async () => {
+    const panel = await createPanel({
+      title: 'Validation',
+      storage: createStorage(),
+      closeOnSave: false,
+      fields: {
+        ENABLED: { type: 'checkbox', label: 'Enabled', default: false, tab: 'General' },
+        NAME: {
+          type: 'text',
+          label: 'Name',
+          default: '',
+          tab: 'General',
+          depends: values => !values.ENABLED,
+          validate: value => value.trim() ? '' : 'Name is required.'
+        },
+        LIMIT: { type: 'number', label: 'Limit', default: 1, min: 1, tab: 'Advanced' }
+      }
+    });
+
+    panel.open();
+    const nameWrap = document.querySelector('[data-key="NAME"]');
+    expect(nameWrap.hidden).toBe(false);
+
+    const enabled = document.querySelector('[data-key="ENABLED"] input');
+    enabled.checked = true;
+    enabled.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(nameWrap.hidden).toBe(true);
+    expect(nameWrap.disabled).toBe(true);
+
+    enabled.checked = false;
+    enabled.dispatchEvent(new Event('change', { bubbles: true }));
+    const name = document.querySelector('[data-key="NAME"] input');
+    name.value = '';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(await panel.save()).toBe(false);
+    expect(document.querySelector('[data-key="NAME"] .us-settings-error').textContent)
+      .toContain('required');
+    expect(panel._tabs[0].button.getAttribute('aria-selected')).toBe('true');
+
+    name.value = 'ok';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(await panel.save()).toBe(true);
+    panel.close();
+  });
+
+  it('applies field encode/decode conversions around storage', async () => {
+    const storage = createStorage({ KEY: 'STORED' });
+    const panel = await createPanel({
+      title: 'Conversion',
+      storage,
+      closeOnSave: false,
+      fields: {
+        KEY: {
+          type: 'text',
+          default: 'default',
+          decode: value => value.toLowerCase(),
+          encode: value => value.toUpperCase()
+        }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="KEY"] input');
+    expect(input.value).toBe('stored');
+    input.value = 'edited';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(await panel.save()).toBe(true);
+    expect(storage.set).toHaveBeenCalledWith('KEY', 'EDITED');
+    panel.close();
+  });
+
+  it('supports custom render/get/set controls and reset', async () => {
+    const storage = createStorage({ CUSTOM: 'initial' });
+    const panel = await createPanel({
+      title: 'Custom',
+      storage,
+      closeOnSave: false,
+      fields: {
+        CUSTOM: {
+          default: 'reset',
+          render: field => {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.dataset.custom = 'yes';
+            input.value = field.value;
+            return input;
+          },
+          get: element => element.value.toUpperCase(),
+          set: (element, value) => { element.value = String(value).toLowerCase(); }
+        }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="CUSTOM"] input');
+    expect(input.value).toBe('initial');
+    input.value = 'changed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(panel.getValues().CUSTOM).toBe('CHANGED');
+
+    await panel.reset();
+    expect(input.value).toBe('reset');
+    expect(storage.set).toHaveBeenCalledWith('CUSTOM', 'RESET');
+    panel.close();
+  });
+
+  it('does not treat reordered object keys as an unsaved change', async () => {
+    const panel = await createPanel({
+      title: 'Object values',
+      storage: createStorage({ OPTIONS: { b: 2, a: 1 } }),
+      fields: {
+        OPTIONS: {
+          default: { a: 1, b: 2 },
+          render: () => document.createElement('span'),
+          get: () => ({ b: 2, a: 1 })
+        }
+      }
+    });
+
+    panel.open();
+    expect(dispatchBeforeUnload()).toBe(false);
+    panel.close();
+  });
+
+  it('opens directly on a requested tab', async () => {
+    const panel = await createPanel({
+      title: 'Tabs',
+      storage: createStorage(),
+      fields: {
+        A: { type: 'text', default: '', tab: 'First' },
+        B: { type: 'text', default: '', tab: 'Second' }
+      }
+    });
+
+    panel.open('Second');
+    expect(panel._tabs[1].button.getAttribute('aria-selected')).toBe('true');
+    expect(panel._tabs[1].pane.hidden).toBe(false);
+    panel.close();
+  });
+});

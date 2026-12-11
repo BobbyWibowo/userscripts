@@ -1,0 +1,55 @@
+import { expect, test } from '@playwright/test';
+
+const FIXTURE_PATH = '/tests/fixtures/settings-panel.html';
+
+test('opens, switches tabs, validates, and saves per-key values', async ({ page }) => {
+  await page.goto(FIXTURE_PATH);
+  await page.locator('#open-settings').click();
+
+  const dialog = page.locator('dialog.us-settings');
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('.us-settings-title')).toHaveText('Fixture settings');
+  await expect(page.locator('.us-settings-tab[aria-selected="true"]')).toHaveText('General');
+
+  await page.locator('.us-settings-tab', { hasText: 'Advanced' }).click();
+  await expect(page.locator('[data-key="NAME"]')).toBeVisible();
+  await page.locator('[data-key="NAME"] input').fill('');
+  await page.locator('.us-settings-button-primary').click();
+  await expect(page.locator('[data-key="NAME"] .us-settings-error'))
+    .toHaveText('Name is required.');
+  await expect(dialog).toBeVisible();
+
+  await page.locator('[data-key="NAME"] input').fill('Bobby');
+  await page.locator('.us-settings-button-primary').click();
+  await expect(dialog).toHaveCount(0);
+
+  const stored = await page.evaluate(() => window.__settingsStorage);
+  expect(stored).toMatchObject({ MODE: 'prod', ENABLED: true, LIMIT: 10, NAME: 'Bobby' });
+});
+
+test('retains dismissed edits and warns before unload', async ({ page }) => {
+  await page.goto(FIXTURE_PATH);
+  await page.locator('#open-settings').click();
+  await page.locator('.us-settings-tab', { hasText: 'Advanced' }).click();
+  const name = page.locator('[data-key="NAME"] input');
+  await name.fill('Pending');
+
+  const beforeUnload = () => page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+
+  expect(await beforeUnload()).toBe(true);
+  await page.locator('.us-settings-button', { hasText: 'Cancel' }).click();
+  await expect(page.locator('dialog.us-settings')).toHaveCount(0);
+  expect(await beforeUnload()).toBe(true);
+
+  await page.locator('#open-settings').click();
+  await page.locator('.us-settings-tab', { hasText: 'Advanced' }).click();
+  await expect(name).toHaveValue('Pending');
+  await name.fill('');
+  expect(await beforeUnload()).toBe(false);
+  await page.locator('.us-settings-button', { hasText: 'Cancel' }).click();
+  expect(await beforeUnload()).toBe(false);
+});
