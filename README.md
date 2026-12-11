@@ -204,6 +204,7 @@ The script has no settings panel. Settings are userscript-manager values read wi
 | `ENV_MAX_TWEET_WEIGHT` | `440` | Maximum weighted tweet length. Negative disables the limit. Invalid values use the default. |
 | `ENV_MAX_TWEET_LINES` | `15` | Maximum non-empty lines. Negative disables the limit. Invalid values use the default. |
 | `ENV_USER_TEMPLATE` | built-in template | Custom output template using placeholders and optional sections below. |
+| `ENV_LINK_HOST` | disabled | Optional host override for copied status permalinks, such as `vxtwitter.com`, `fxtwitter.com`, or `unfurlx.com`. Accepts a hostname or URL; copied links use `https://`. |
 
 Available placeholders:
 
@@ -219,6 +220,8 @@ Available placeholders:
 `{{mediaCount}}` expands to the typed multi-line media summary. `{{reply}}` and `{{quote}}` expand to their context blocks, and `{{replyTo}}` expands to the `↩️` marker when a parent is present.
 
 Optional sections are written as `{{#key}}...{{/key}}`, for example `{{#quote}}{{quote}}{{/quote}}`. When the value is empty, the entire section is omitted, including any separators inside it. Templates that contain at least one section preserve whitespace exactly, including extra blank lines and trailing newlines. Templates without sections keep the compact spacing behavior.
+
+`ENV_LINK_HOST` only changes the canonical status permalink; links in tweet text, media, and link cards are untouched. It is disabled by default. Common choices are `vxtwitter.com`, `fxtwitter.com`, and `unfurlx.com`. Reload X after changing the setting.
 
 ### Installation and usage
 
