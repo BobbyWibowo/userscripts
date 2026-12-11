@@ -19,7 +19,14 @@
  * Field options: type, label, default, tab, section, row, description,
  * placeholder, required, disabled, readOnly, options, min, max, step, rows,
  * attrs, depends(values), validate(value, values), decode, encode, render,
- * get, set, and save.
+ * get, set, and save. Text values such as title, labels, field.label, option
+ * labels, descriptions and saveNotice may also be functions that receive the
+ * panel, so a host can resolve translations at render time and call
+ * panel.refreshText() after changing locale.
+ *
+ * Set reloadOnSave to show the built-in reload notice after a successful save.
+ * UserscriptSettings.alert() and UserscriptSettings.confirm() expose the same
+ * lightweight dialog primitives for host-specific messages.
  */
 (function (root) {
   'use strict';
@@ -255,6 +262,46 @@
     cursor: default;
     opacity: 0.55;
   }
+  .us-alert {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(430px, 92vw);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: CanvasText;
+    color-scheme: light dark;
+  }
+  .us-alert::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+  .us-alert-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+    border-radius: 12px;
+    background: Canvas;
+    box-shadow: 0 18px 60px rgb(0 0 0 / 0.38);
+  }
+  .us-alert-title {
+    margin: 0;
+    font: 600 1rem/1.3 system-ui, sans-serif;
+  }
+  .us-alert-message {
+    color: color-mix(in srgb, CanvasText 78%, transparent);
+    font: 400 0.875rem/1.45 system-ui, sans-serif;
+    white-space: pre-line;
+  }
+  .us-alert-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 2px;
+  }
   @media (max-width: 600px) {
     .us-settings {
       width: 100vw;
@@ -309,8 +356,14 @@
   const defaultLabels = {
     save: 'Save',
     cancel: 'Cancel',
-    close: 'Close'
+    close: 'Close',
+    ok: 'OK',
+    saved: 'Settings saved',
+    saveNotice: 'Reload the page to apply your changes.'
   };
+
+  const resolveText = (value, panel) =>
+    typeof value === 'function' ? value(panel) : value ?? '';
 
   const valueFromControl = (state, panel) => {
     const { field, control } = state;
@@ -351,11 +404,17 @@
       this._storage = options.storage;
       this._labels = { ...defaultLabels, ...(options.labels || {}) };
       this._retainPending = Boolean(options.retainPending);
+      this._reloadOnSave = Boolean(options.reloadOnSave);
+      this._saveNotice = options.saveNotice;
       this._title = options.title || '';
       this._width = options.width || null;
       this._accent = options.accent || null;
       this._dialog = null;
       this._form = null;
+      this._titleElement = null;
+      this._closeButton = null;
+      this._saveButton = null;
+      this._cancelButton = null;
       this._tabs = [];
       this._states = new Map();
       this._activeTab = 0;
@@ -436,8 +495,12 @@
         stableJson(values[key]) !== baseline);
     }
 
+    _text (value) {
+      return resolveText(value, this);
+    }
+
     _fieldLabel (field, key) {
-      return field.label == null ? key : field.label;
+      return field.label == null ? key : this._text(field.label);
     }
 
     _setFieldError (state, message) {
@@ -453,6 +516,25 @@
           ? state.field.description(values, this)
           : state.field.description || '';
       }
+    }
+
+    refreshText () {
+      if (!this.isOpen) return;
+      this._titleElement.textContent = this._text(this._title);
+      this._closeButton.setAttribute('aria-label', this._text(this._labels.close));
+      this._closeButton.title = this._text(this._labels.close);
+      this._cancelButton.textContent = this._text(this._labels.cancel);
+      this._saveButton.textContent = this._text(this._labels.save);
+      for (const tab of this._tabs) {
+        if (tab.button) tab.button.textContent = this._text(tab.name);
+      }
+      for (const state of this._states.values()) {
+        if (state.labelNode) state.labelNode.textContent = this._fieldLabel(state.field, state.key);
+        for (const option of state.optionNodes || []) {
+          option.element.textContent = this._text(option.label);
+        }
+      }
+      this._refreshDescriptions();
     }
 
     _refreshVisibility () {
@@ -532,11 +614,14 @@
           required: Boolean(field.required),
           disabled: Boolean(field.disabled)
         });
+        state.optionNodes = [];
         for (const option of fieldOptions(field.options)) {
-          control.append(makeElement('option', {
+          const optionElement = makeElement('option', {
             value: option.value,
-            text: option.label
-          }));
+            text: resolveText(option.label, this)
+          });
+          state.optionNodes.push({ element: optionElement, label: option.label });
+          control.append(optionElement);
         }
         control.value = value == null ? '' : String(value);
         return control;
@@ -585,14 +670,17 @@
       state.error = makeElement('div', { class: 'us-settings-error', role: 'alert' });
       if ((field.type || 'text') === 'checkbox' && !field.render) {
         const label = makeElement('label', { class: 'us-settings-check' });
-        label.append(control, makeElement('span', { text: this._fieldLabel(field, key) }));
+        state.labelNode = makeElement('span');
+        state.labelNode.textContent = this._fieldLabel(field, key);
+        label.append(control, state.labelNode);
         wrap.append(label);
       } else {
         const label = makeElement('label', {
           class: 'us-settings-label',
-          for: control.id || id,
-          text: this._fieldLabel(field, key)
+          for: control.id || id
         });
+        label.textContent = this._fieldLabel(field, key);
+        state.labelNode = label;
         wrap.append(label, control);
       }
       if (state.desc) wrap.append(state.desc);
@@ -621,16 +709,18 @@
       const title = makeElement('h2', {
         id: titleId,
         class: 'us-settings-title',
-        text: this._title
+        text: this._text(this._title)
       });
       const closeButton = makeElement('button', {
         type: 'button',
         class: 'us-settings-close',
-        'aria-label': this._labels.close,
-        title: this._labels.close,
         text: '×'
       });
+      closeButton.setAttribute('aria-label', this._text(this._labels.close));
+      closeButton.title = this._text(this._labels.close);
       closeButton.addEventListener('click', () => this.close(false));
+      this._titleElement = title;
+      this._closeButton = closeButton;
       form.append(makeElement('header', { class: 'us-settings-header' }, [title, closeButton]));
 
       const tabsHost = makeElement('div', { class: 'us-settings-tabs', role: 'tablist' });
@@ -724,15 +814,16 @@
       const cancelButton = makeElement('button', {
         type: 'button',
         class: 'us-settings-button',
-        text: this._labels.cancel
+        text: this._text(this._labels.cancel)
       });
       cancelButton.addEventListener('click', () => this.close(false));
       const saveButton = makeElement('button', {
         type: 'button',
         class: 'us-settings-button us-settings-button-primary',
-        text: this._labels.save
+        text: this._text(this._labels.save)
       });
       saveButton.addEventListener('click', () => this.save());
+      this._cancelButton = cancelButton;
       actions.append(cancelButton, saveButton);
       form.append(bodyHost, actions);
       dialog.append(form);
@@ -838,7 +929,15 @@
     async save () {
       const saved = await this._save();
       if (!saved) return false;
+      const notice = this._saveNotice ?? (this._reloadOnSave ? this._labels.saveNotice : null);
       if (this._options.closeOnSave !== false) this.close(true);
+      if (notice != null && notice !== '') {
+        await showAlert({
+          title: this._labels.saved,
+          message: notice,
+          okLabel: this._labels.ok
+        }, this);
+      }
       return true;
     }
 
@@ -933,10 +1032,85 @@
     }
   }
 
+  const runMessageDialog = (options = {}, panel = null, withCancel = false) => {
+    if (typeof options === 'string') options = { message: options };
+    ensureStyles();
+    const title = resolveText(options.title, panel) || (withCancel ? 'Confirm' : 'Notice');
+    const message = resolveText(options.message, panel);
+    const okLabel = resolveText(options.okLabel ?? defaultLabels.ok, panel);
+    const cancelLabel = resolveText(
+      options.cancelLabel ?? defaultLabels.cancel,
+      panel
+    );
+    return new Promise(resolve => {
+      const dialog = makeElement('dialog', {
+        class: 'us-alert',
+        'aria-labelledby': `us-alert-title-${++uid}`
+      });
+      const form = makeElement('div', { class: 'us-alert-form' });
+      const titleId = dialog.getAttribute('aria-labelledby');
+      form.append(
+        makeElement('h2', {
+          id: titleId,
+          class: 'us-alert-title',
+          text: title
+        }),
+        makeElement('div', {
+          class: 'us-alert-message',
+          text: message
+        })
+      );
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        if (dialog.open && typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+        dialog.remove();
+        resolve(value);
+      };
+      const actions = makeElement('div', { class: 'us-alert-actions' });
+      if (withCancel) {
+        const cancel = makeElement('button', {
+          type: 'button',
+          class: 'us-settings-button',
+          text: cancelLabel
+        });
+        cancel.addEventListener('click', () => finish(false));
+        actions.append(cancel);
+      }
+      const ok = makeElement('button', {
+        type: 'button',
+        class: 'us-settings-button us-settings-button-primary',
+        text: okLabel
+      });
+      ok.addEventListener('click', () => finish(true));
+      actions.append(ok);
+      form.append(actions);
+      dialog.append(form);
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        finish(false);
+      });
+      dialog.addEventListener('click', event => {
+        if (event.target === dialog) finish(false);
+      });
+      document.body.append(dialog);
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      ok.focus();
+    });
+  };
+
+  const showAlert = (options, panel) => runMessageDialog(options, panel, false);
+  const showConfirm = (options, panel) => runMessageDialog(options, panel, true);
+
   const api = {
     VERSION,
     css,
     ensureStyles,
+    alert: showAlert,
+    confirm: showConfirm,
     createSettingsPanel: options => new SettingsPanel(options)
   };
   Object.defineProperty(root, 'UserscriptSettings', {
