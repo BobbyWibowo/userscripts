@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLegacyQuotedCard,
   buildLegacyReplyThread,
@@ -27,6 +27,41 @@ describe('Share Tweet Copy', () => {
     api.fire(article);
     return article.querySelector('.copy-tweet-button');
   };
+
+  it('registers the shared settings panel with per-key storage', async () => {
+    const stored = {};
+    const options = [];
+    const panel = { open: vi.fn() };
+    const api = await loadShareTweetCopy({
+      settings: stored,
+      beforeImport: () => {
+        globalThis.UserscriptSettings = {
+          createSettingsPanel: vi.fn(config => {
+            options.push(config);
+            return panel;
+          })
+        };
+      }
+    });
+
+    const commands = api.menuCommands();
+    expect(commands).toHaveLength(1);
+    expect(commands[0].label).toContain('Settings');
+    commands[0].callback();
+    expect(options).toHaveLength(1);
+    expect(panel.open).toHaveBeenCalledTimes(1);
+    expect(options[0].title).toBe('Share Tweet Copy Settings');
+    expect(options[0].height).toBe('min(70vh, 520px)');
+    expect(options[0].reloadOnSave).toBe(true);
+    expect(options[0].fields.ENV_MODE.default).toBe('PROD');
+    expect(options[0].fields.ENV_USER_TEMPLATE.default).toContain('{{username}}');
+    options[0].storage.set('ENV_MODE', 'DEV');
+    expect(stored.ENV_MODE).toBe('DEV');
+
+    commands[0].callback();
+    expect(options).toHaveLength(1);
+    expect(panel.open).toHaveBeenCalledTimes(2);
+  });
 
   it('watches timeline articles with Sentinel and inserts one button per tweet', async () => {
     const api = await loadShareTweetCopy();

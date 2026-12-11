@@ -14,6 +14,7 @@ let sentinelCallbacks = [];
 let clipboardWrite = null;
 let consoleSpies = [];
 let capturedListeners = [];
+let menuCommands = [];
 
 const captureListeners = () => {
   const originalWindowAdd = window.addEventListener;
@@ -37,6 +38,7 @@ export const loadShareTweetCopy = async ({ settings = {}, failClipboard = false,
   document.body.innerHTML = '<div data-navigation-stop></div>';
   sentinelCallbacks = [];
   capturedListeners = [];
+  menuCommands = [];
   const styles = [];
   clipboardWrite = vi.fn(text => failClipboard
     ? Promise.reject(new Error('copy failed'))
@@ -44,6 +46,13 @@ export const loadShareTweetCopy = async ({ settings = {}, failClipboard = false,
 
   globalThis.GM_addStyle = css => styles.push(css);
   globalThis.GM_getValue = (key, fallback) => Object.hasOwn(settings, key) ? settings[key] : fallback;
+  globalThis.GM_registerMenuCommand = (label, callback) => {
+    menuCommands.push({ label, callback });
+    return menuCommands.length;
+  };
+  globalThis.GM_setValue = (key, value) => {
+    settings[key] = value;
+  };
   globalThis.sentinel = {
     on: (selector, callback) => {
       sentinelCallbacks.push({ selector, callback });
@@ -74,6 +83,7 @@ export const loadShareTweetCopy = async ({ settings = {}, failClipboard = false,
     errors: () => consoleSpies[1].mock.calls,
     setFailClipboard: value => { failClipboard = value; },
     selectors: () => sentinelCallbacks.map(entry => entry.selector),
+    menuCommands: () => menuCommands,
     fire: article => sentinelCallbacks.forEach(entry => entry.callback(article))
   };
 };
@@ -92,7 +102,10 @@ export const cleanupShareTweetCopy = () => {
   Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
   delete globalThis.GM_addStyle;
   delete globalThis.GM_getValue;
+  delete globalThis.GM_registerMenuCommand;
+  delete globalThis.GM_setValue;
   delete globalThis.sentinel;
+  delete globalThis.UserscriptSettings;
 };
 
 /**
