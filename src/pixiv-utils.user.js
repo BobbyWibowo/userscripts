@@ -4468,6 +4468,11 @@
       const dialog = this._dlg;
       if (!dialog) return super._close();
 
+      const liveValues = this._vals(true);
+      settingsPendingValues = hasUnsavedEditorValues(this, liveValues)
+        ? liveValues
+        : null;
+
       const form = dialog.querySelector(':scope > form');
       const body = form?.querySelector(':scope > .gc-b');
       if (!body) return super._close();
@@ -4490,6 +4495,13 @@
       const body = this._cachedBody;
       this._cachedBody = null;
       return body;
+    }
+
+    _dirty () {
+      // Real gmConfig rebases its own snapshot to pending values on reopen;
+      // the lightweight unit stand-in (no _overlay) keeps its _base behavior.
+      if (typeof this._overlay !== 'function') return super._dirty();
+      return hasUnsavedEditorValues(this, this._vals(true));
     }
 
     async _load () {
@@ -5727,9 +5739,25 @@
   let settingsPendingValues = null;
   // A panel's _initialEditorValues is the persisted value per key (updated on
   // save). Reverting live values to that state means there is nothing pending.
+  const stableJson = value => {
+    if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+    if (value && typeof value === 'object') {
+      return `{${Object.keys(value).sort().map(key =>
+        `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+    }
+    return JSON.stringify(value);
+  };
   const hasUnsavedEditorValues = (panel, values) =>
     Object.entries(panel?._initialEditorValues ?? {}).some(([key, persistedJson]) =>
-      JSON.stringify(values?.[key]) !== persistedJson);
+      stableJson(values?.[key]) !== stableJson(JSON.parse(persistedJson)));
+  const hasUnsavedSettingsChanges = () => {
+    if (!settingsPanel) return false;
+    if (settingsPanel.isOpen) {
+      return hasUnsavedEditorValues(settingsPanel, settingsPanel._vals?.(true));
+    }
+    return Boolean(settingsPendingValues &&
+      hasUnsavedEditorValues(settingsPanel, settingsPendingValues));
+  };
   // Session-only memory of the settings panel view: the tab that was active
   // when it was last closed and each tab's scroll offset. Module-level so a
   // fresh panel instance restores the previous view instead of resetting it.
@@ -11154,6 +11182,14 @@
     GM_registerMenuCommand(`⚙️ ${tr('action.settings')}`, openSettingsPanel);
     registerCacheMenuCommand();
     updateToggleBlockedMenuCommand();
+
+    // gmConfig only installs its warning while the dialog is open. Cover a
+    // dismissed panel's pending edits too, and use the same value comparison.
+    window.addEventListener('beforeunload', event => {
+      if (!hasUnsavedSettingsChanges()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
 
     if (selectorsCacheRebuiltNeedsToast) {
       selectorsCacheRebuiltNeedsToast = false;
