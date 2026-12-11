@@ -25,8 +25,9 @@
  * panel.refreshText() after changing locale.
  *
  * Set reloadOnSave to show the built-in reload notice after a successful save.
- * UserscriptSettings.alert() and UserscriptSettings.confirm() expose the same
- * lightweight dialog primitives for host-specific messages.
+ * The optional height (any CSS length) and width overrides the default panel
+ * dimensions. UserscriptSettings.alert() and UserscriptSettings.confirm()
+ * expose the same lightweight dialog primitives for host-specific messages.
  */
 (function (root) {
   'use strict';
@@ -59,6 +60,7 @@
     box-sizing: border-box;
     width: var(--us-settings-width, min(780px, 96vw));
     max-width: 96vw;
+    height: var(--us-settings-height, min(80vh, 720px));
     max-height: 92vh;
     margin: auto;
     padding: 0;
@@ -74,7 +76,9 @@
   .us-settings-form {
     display: flex;
     flex-direction: column;
-    max-height: 92vh;
+    box-sizing: border-box;
+    height: 100%;
+    max-height: 100%;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
     border-radius: 12px;
@@ -84,6 +88,7 @@
   .us-settings-header,
   .us-settings-actions {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 8px;
     padding: 12px 16px;
@@ -108,15 +113,24 @@
     border-radius: 7px;
     background: transparent;
     color: inherit;
-    font: 400 1.35rem/1 system-ui, sans-serif;
+    line-height: 0;
     cursor: pointer;
   }
   .us-settings-close:hover {
     border-color: color-mix(in srgb, CanvasText 18%, transparent);
     background: color-mix(in srgb, CanvasText 8%, Canvas);
   }
+  .us-settings-close svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 1.75;
+  }
   .us-settings-tabs {
     display: flex;
+    flex: 0 0 auto;
     gap: 2px;
     padding: 0 12px;
     overflow-x: auto;
@@ -145,6 +159,7 @@
     outline-offset: 2px;
   }
   .us-settings-body {
+    flex: 1 1 auto;
     min-height: 0;
     padding: 16px;
     overflow: auto;
@@ -306,11 +321,13 @@
     .us-settings {
       width: 100vw;
       max-width: 100vw;
-      max-height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
       border-radius: 0;
     }
     .us-settings-form {
-      max-height: 100vh;
+      height: 100%;
+      max-height: 100%;
       border-radius: 0;
     }
     .us-settings-row {
@@ -351,6 +368,18 @@
       element.append(child.nodeType ? child : document.createTextNode(String(child)));
     }
     return element;
+  };
+
+  const makeCloseIcon = () => {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(namespace, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', 'M4 4l8 8M12 4l-8 8');
+    svg.append(path);
+    return svg;
   };
 
   const defaultLabels = {
@@ -411,6 +440,7 @@
       this._saveNotice = options.saveNotice;
       this._title = options.title || '';
       this._width = options.width || null;
+      this._height = options.height || null;
       this._accent = options.accent || null;
       this._dialog = null;
       this._form = null;
@@ -719,6 +749,7 @@
         'aria-labelledby': titleId
       });
       if (this._width) dialog.style.setProperty('--us-settings-width', this._width);
+      if (this._height) dialog.style.setProperty('--us-settings-height', this._height);
       if (this._accent) dialog.style.setProperty('--us-settings-accent', this._accent);
       const form = makeElement('form', { class: 'us-settings-form', method: 'dialog' });
       const title = makeElement('h2', {
@@ -728,9 +759,9 @@
       });
       const closeButton = makeElement('button', {
         type: 'button',
-        class: 'us-settings-close',
-        text: '×'
+        class: 'us-settings-close'
       });
+      closeButton.append(makeCloseIcon());
       closeButton.setAttribute('aria-label', this._text(this._labels.close));
       closeButton.title = this._text(this._labels.close);
       closeButton.addEventListener('click', () => this.close(false));
