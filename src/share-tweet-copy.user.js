@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.3
+// @version            1.1.4
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -26,6 +26,11 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.4 (2026-12-11)
+   *  - Add the disabled-by-default ENV_LINK_HOST setting for replacing the canonical status-link host.
+   *  - Accept hostnames or URLs and normalize output to HTTPS, including options such as vxtwitter.com, fxtwitter.com, and unfurlx.com.
+   *  - Leave tweet-body, media, and link-card URLs unchanged; invalid or empty host settings fall back to the original X host.
    *
    * Version 1.1.3 (2026-12-07)
    *  - Add optional {{#key}}...{{/key}} template sections; missing sections are omitted together with their separators.
