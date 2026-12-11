@@ -875,12 +875,14 @@ test('raises settings controls to 44px in a mobile viewport', async ({ page }) =
 test('starts colored highlight groups collapsed', async ({ page }) => {
   await openFixture(page, {
     SETTINGS_LANGUAGE: 'en',
-    PIXIV_HIGHLIGHTED_TAGS: [{ tags: ['test-tag'], color: '#32cd32' }]
+    PIXIV_HIGHLIGHTED_TAGS: [{ name: 'Test group', tags: ['test-tag'], color: '#32cd32' }]
   });
   await openSettings(page);
   await page.locator('.gc-tb > button', { hasText: 'Highlights' }).click();
 
   await page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-li-t').first().click();
+  await expect(page.locator('#PIXIV_HIGHLIGHTED_TAGS input[id$="_name"]'))
+    .toHaveValue('Test group');
   const toggle = page.locator('.pixiv-utils-group-toggle').first();
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -904,6 +906,17 @@ test('opens a new group item when its type changes to group', async ({ page }) =
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(await toggle.evaluate(element =>
     element.parentElement.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
+
+  await page.locator('#PIXIV_HIGHLIGHTED_TAGS input[id$="_name"]').fill('My group');
+  await page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-li-t').first().click();
+  await expect(page.locator('#PIXIV_HIGHLIGHTED_TAGS .pixiv-utils-list-title').first())
+    .toHaveText('My group');
+
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_HIGHLIGHTED_TAGS[0].name))
+    .toBe('My group');
 });
 
 test('sets the resolved locale attribute when settings language is auto', async ({ page }) => {
