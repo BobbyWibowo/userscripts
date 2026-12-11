@@ -28,6 +28,12 @@
  * The optional height (any CSS length) and width overrides the default panel
  * dimensions. UserscriptSettings.alert() and UserscriptSettings.confirm()
  * expose the same lightweight dialog primitives for host-specific messages.
+ *
+ * Other options include field-specific emptyValue, classes for legacy class
+ * aliases, fieldId for host-defined control ids, showReset/footerContent,
+ * cacheBody for reusing an unchanged dialog tree, and onOpen/onReinit/onClose/
+ * onSave/onReset hooks. Panel methods include open, close, save, reset, reload,
+ * reinit, refreshText, getValues, getInitialValues, getChangedKeys, and set.
  */
 (function (root) {
   'use strict';
@@ -386,6 +392,7 @@
     save: 'Save',
     cancel: 'Cancel',
     close: 'Close',
+    reset: 'Reset',
     ok: 'OK',
     saved: 'Settings saved',
     saveNotice: 'Reload the page to apply your changes.'
@@ -397,11 +404,17 @@
   const valueFromControl = (state, panel) => {
     const { field, control } = state;
     if (field.get) return field.get(control, panel);
+    if (field.render && !field.get) return state.value;
     if (field.type === 'checkbox') return control.checked;
     if (field.type === 'number' || field.type === 'range') {
       return control.value === '' ? null : control.valueAsNumber;
     }
     if (field.type === 'select') return control.value;
+    if (field.type === 'text' || field.type === 'textarea' || !field.type) {
+      if (control.value === '' && Object.hasOwn(field, 'emptyValue')) {
+        return field.emptyValue;
+      }
+    }
     return control.value;
   };
 
@@ -432,18 +445,24 @@
       this._fields = options.fields || {};
       this._storage = options.storage;
       this._labels = { ...defaultLabels, ...(options.labels || {}) };
+      this._classes = options.classes || {};
       this._tabLabels = options.tabLabels || {};
       this._sectionLabels = options.sectionLabels || {};
       this._sectionNodes = [];
       this._retainPending = Boolean(options.retainPending);
       this._reloadOnSave = Boolean(options.reloadOnSave);
       this._saveNotice = options.saveNotice;
+      this._showReset = Boolean(options.showReset);
+      this._footerContent = options.footerContent;
+      this._cacheBody = Boolean(options.cacheBody);
+      this._cachedDialog = null;
       this._title = options.title || '';
       this._width = options.width || null;
       this._height = options.height || null;
       this._accent = options.accent || null;
       this._dialog = null;
       this._form = null;
+      this._body = null;
       this._titleElement = null;
       this._closeButton = null;
       this._saveButton = null;
@@ -475,6 +494,35 @@
       return this._title;
     }
 
+    get dialog () {
+      return this._dialog;
+    }
+
+    get form () {
+      return this._form;
+    }
+
+    get body () {
+      return this._body;
+    }
+
+    get activeTabIndex () {
+      return this._activeTab;
+    }
+
+    get tabNames () {
+      return this._tabs.map(tab => tab.name);
+    }
+
+    hasUnsavedChanges () {
+      return this._hasUnsavedChanges();
+    }
+
+    setAttribute (name, value) {
+      this._dialog?.setAttribute(name, value);
+      this._form?.setAttribute(name, value);
+    }
+
     _defaultEditor (field) {
       return field.decode ? field.decode(field.default, field, this) : cloneValue(field.default);
     }
@@ -488,6 +536,7 @@
     }
 
     _load () {
+      this._states.clear();
       this._baseline = {};
       this._baselineValues = {};
       this._stored = {};
@@ -532,6 +581,10 @@
       return resolveText(value, this);
     }
 
+    _class (name, base = '') {
+      return [base, this._classes[name]].filter(Boolean).join(' ');
+    }
+
     _fieldLabel (field, key) {
       return field.label == null ? key : this._text(field.label);
     }
@@ -565,6 +618,7 @@
       this._closeButton.setAttribute('aria-label', this._text(this._labels.close));
       this._closeButton.title = this._text(this._labels.close);
       this._cancelButton.textContent = this._text(this._labels.cancel);
+      if (this._resetButton) this._resetButton.textContent = this._text(this._labels.reset);
       this._saveButton.textContent = this._text(this._labels.save);
       for (const tab of this._tabs) {
         if (tab.button) tab.button.textContent = this._tabText(tab.name);
@@ -637,12 +691,15 @@
           panel: this
         });
         if (!control.id) control.id = id;
+        if (field.set) field.set(control, value, this);
         return control;
       }
       const type = field.type || 'text';
+      const controlClass = this._class('control');
       if (type === 'textarea') {
         const control = makeElement('textarea', {
           id,
+          class: controlClass,
           rows: field.rows || 3,
           placeholder: field.placeholder || '',
           required: Boolean(field.required),
@@ -655,6 +712,7 @@
       if (type === 'select') {
         const control = makeElement('select', {
           id,
+          class: controlClass,
           required: Boolean(field.required),
           disabled: Boolean(field.disabled)
         });
@@ -677,6 +735,7 @@
           : type === 'color' ? 'color' : type;
       const control = makeElement('input', {
         id,
+        class: controlClass,
         type: inputType,
         placeholder: field.placeholder || '',
         required: Boolean(field.required),
@@ -696,9 +755,9 @@
 
     _makeField (state) {
       const { field, key } = state;
-      const id = `us-settings-field-${uid}-${key}`;
+      const id = this._options.fieldId?.(key) || `us-settings-field-${uid}-${key}`;
       const wrap = makeElement('fieldset', {
-        class: 'us-settings-field',
+        class: this._class('field', 'us-settings-field'),
         dataset: { key }
       });
       const control = this._makeControl(state, id);
@@ -706,21 +765,28 @@
       state.wrap = wrap;
       state.tabIndex = this._tabIndexFor(key);
       if (field.description) {
-        state.desc = makeElement('div', { class: 'us-settings-description' });
+        state.desc = makeElement('div', {
+          class: this._class('description', 'us-settings-description')
+        });
         state.desc.textContent = typeof field.description === 'function'
           ? field.description(this._values(), this)
           : field.description;
       }
-      state.error = makeElement('div', { class: 'us-settings-error', role: 'alert' });
+      state.error = makeElement('div', {
+        class: this._class('error', 'us-settings-error'),
+        role: 'alert'
+      });
       if ((field.type || 'text') === 'checkbox' && !field.render) {
-        const label = makeElement('label', { class: 'us-settings-check' });
+        const label = makeElement('label', {
+          class: this._class('checkbox', 'us-settings-check')
+        });
         state.labelNode = makeElement('span');
         state.labelNode.textContent = this._fieldLabel(field, key);
         label.append(control, state.labelNode);
         wrap.append(label);
       } else {
         const label = makeElement('label', {
-          class: 'us-settings-label',
+          class: this._class('label', 'us-settings-label'),
           for: control.id || id
         });
         label.textContent = this._fieldLabel(field, key);
@@ -745,21 +811,24 @@
       this._tabNames = this._tokenizeTabs();
       const titleId = `us-settings-title-${++uid}`;
       const dialog = makeElement('dialog', {
-        class: 'us-settings',
+        class: this._class('dialog', 'us-settings'),
         'aria-labelledby': titleId
       });
       if (this._width) dialog.style.setProperty('--us-settings-width', this._width);
       if (this._height) dialog.style.setProperty('--us-settings-height', this._height);
       if (this._accent) dialog.style.setProperty('--us-settings-accent', this._accent);
-      const form = makeElement('form', { class: 'us-settings-form', method: 'dialog' });
+      const form = makeElement('form', {
+        class: this._class('form', 'us-settings-form'),
+        method: 'dialog'
+      });
       const title = makeElement('h2', {
         id: titleId,
-        class: 'us-settings-title',
+        class: this._class('title', 'us-settings-title'),
         text: this._text(this._title)
       });
       const closeButton = makeElement('button', {
         type: 'button',
-        class: 'us-settings-close'
+        class: this._class('close', 'us-settings-close')
       });
       closeButton.append(makeCloseIcon());
       closeButton.setAttribute('aria-label', this._text(this._labels.close));
@@ -767,17 +836,22 @@
       closeButton.addEventListener('click', () => this.close(false));
       this._titleElement = title;
       this._closeButton = closeButton;
-      form.append(makeElement('header', { class: 'us-settings-header' }, [title, closeButton]));
+      form.append(makeElement('header', {
+        class: this._class('header', 'us-settings-header')
+      }, [title, closeButton]));
 
-      const tabsHost = makeElement('div', { class: 'us-settings-tabs', role: 'tablist' });
-      const body = makeElement('div', { class: 'us-settings-body' });
+      const tabsHost = makeElement('div', {
+        class: this._class('tabs', 'us-settings-tabs'),
+        role: 'tablist'
+      });
+      const body = makeElement('div', { class: this._class('body', 'us-settings-body') });
       const tabNames = this._tabNames;
       const hasTabs = tabNames.length > 1;
       if (hasTabs) {
         for (const [index, name] of tabNames.entries()) {
           const button = makeElement('button', {
             type: 'button',
-            class: 'us-settings-tab',
+            class: this._class('tab', 'us-settings-tab'),
             role: 'tab',
             text: this._tabText(name)
           });
@@ -795,7 +869,7 @@
           });
           tabsHost.append(button);
           const pane = makeElement('section', {
-            class: 'us-settings-pane',
+            class: this._class('pane', 'us-settings-pane'),
             role: 'tabpanel',
             'aria-labelledby': button.id
           });
@@ -806,7 +880,9 @@
         }
         form.append(tabsHost);
       } else {
-        const pane = makeElement('section', { class: 'us-settings-pane' });
+        const pane = makeElement('section', {
+          class: this._class('pane', 'us-settings-pane')
+        });
         this._tabs.push({ name: tabNames[0] || '', button: null, pane, fields: [] });
         body.append(pane);
       }
@@ -831,10 +907,12 @@
         if (field.section !== currentSection) {
           currentSection = field.section;
           currentRow = null;
-          sectionHost = makeElement('div', { class: 'us-settings-section' });
+          sectionHost = makeElement('div', {
+            class: this._class('section', 'us-settings-section')
+          });
           if (currentSection) {
             const sectionTitle = makeElement('h3', {
-              class: 'us-settings-section-title',
+              class: this._class('sectionTitle', 'us-settings-section-title'),
               text: this._sectionText(currentSection)
             });
             this._sectionNodes.push({ key: currentSection, node: sectionTitle });
@@ -846,7 +924,9 @@
         if (field.row != null) {
           if (field.row !== currentRow) {
             currentRow = field.row;
-            rowHost = makeElement('div', { class: 'us-settings-row' });
+            rowHost = makeElement('div', {
+              class: this._class('row', 'us-settings-row')
+            });
             sectionHost.append(rowHost);
           }
           rowHost.append(fieldElement);
@@ -858,20 +938,37 @@
       }
 
       const bodyHost = body;
-      const actions = makeElement('footer', { class: 'us-settings-actions' });
+      const actions = makeElement('footer', {
+        class: this._class('actions', 'us-settings-actions')
+      });
+      const buttonClass = this._class('button', 'us-settings-button');
+      const primaryClass = `${buttonClass} ${this._class('primary', 'us-settings-button-primary')}`;
+      const footerContent = this._footerContent?.(this);
+      if (footerContent) actions.append(...[].concat(footerContent));
+      let resetButton = null;
+      if (this._showReset) {
+        resetButton = makeElement('button', {
+          type: 'button',
+          class: buttonClass,
+          text: this._text(this._labels.reset)
+        });
+        resetButton.addEventListener('click', () => this.reset());
+        actions.append(resetButton);
+      }
       const cancelButton = makeElement('button', {
         type: 'button',
-        class: 'us-settings-button',
+        class: buttonClass,
         text: this._text(this._labels.cancel)
       });
       cancelButton.addEventListener('click', () => this.close(false));
       const saveButton = makeElement('button', {
         type: 'button',
-        class: 'us-settings-button us-settings-button-primary',
+        class: primaryClass,
         text: this._text(this._labels.save)
       });
       saveButton.addEventListener('click', () => this.save());
       this._cancelButton = cancelButton;
+      this._resetButton = resetButton;
       actions.append(cancelButton, saveButton);
       form.append(bodyHost, actions);
       dialog.append(form);
@@ -887,6 +984,7 @@
 
       this._dialog = dialog;
       this._form = form;
+      this._body = body;
       this._saveButton = saveButton;
       if (this._tabs.length > 1) {
         this._tabs[0].button.id = `us-settings-tab-${uid}-0`;
@@ -946,18 +1044,21 @@
     _persist (values) {
       for (const [key, field] of Object.entries(this._fields)) {
         if (field.save === false) continue;
-        const previous = this._stored[key];
-        const next = this._encode(field, values[key], previous);
-        if (stableJson(next) !== stableJson(previous)) {
-          this._storage.set(key, next);
-          this._stored[key] = next;
+        const editorJson = stableJson(values[key]);
+        if (editorJson !== this._baseline[key]) {
+          const previous = this._stored[key];
+          const next = this._encode(field, values[key], previous);
+          if (stableJson(next) !== stableJson(previous)) {
+            this._storage.set(key, next);
+            this._stored[key] = next;
+          }
         }
-        this._baseline[key] = stableJson(values[key]);
+        this._baseline[key] = editorJson;
         this._baselineValues[key] = cloneValue(values[key]);
       }
     }
 
-    async _save () {
+    async _save ({ notify = true } = {}) {
       if (!this.isOpen || this._saving) return false;
       this._saving = true;
       try {
@@ -967,7 +1068,7 @@
         const values = this._values();
         this._persist(values);
         this._pending = null;
-        await this._options.onSave?.(values, this);
+        if (notify) await this._options.onSave?.(values, this);
         return true;
       } finally {
         this._saving = false;
@@ -993,8 +1094,21 @@
       if (this._destroyed) throw new Error('SettingsPanel has been destroyed.');
       if (this.isOpen) return false;
       this._returnFocus = document.activeElement;
-      this._load();
-      const dialog = this._build();
+      let dialog;
+      if (this._cachedDialog) {
+        dialog = this._cachedDialog;
+        this._dialog = dialog;
+        this._form = this._cachedForm;
+        this._body = this._cachedBody;
+        this._cachedDialog = null;
+        this._cachedForm = null;
+        this._cachedBody = null;
+        this._loadCachedValues();
+        this._activateTab(this._activeTab);
+      } else {
+        this._load();
+        dialog = this._build();
+      }
       document.body.append(dialog);
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
@@ -1016,23 +1130,30 @@
       const pending = !saved && this._hasUnsavedChanges() ? values : null;
       if (!saved) {
         this._pending = this._retainPending ? pending : null;
-        for (const [key, state] of this._states) {
-          if (state.control) writeControl(state, this._baselineValues[key], this);
-        }
       } else {
         this._pending = null;
       }
       const dialog = this._dialog;
       const resolve = this._resolveOpen;
-      this._dialog = null;
-      this._form = null;
-      this._saveButton = null;
-      this._tabs = [];
-      this._states.clear();
-      this._resolveOpen = null;
       if (dialog.open && typeof dialog.close === 'function') dialog.close();
       else dialog.removeAttribute('open');
       dialog.remove();
+      if (this._cacheBody) {
+        this._cachedDialog = dialog;
+        this._cachedForm = this._form;
+        this._cachedBody = this._body;
+      } else {
+        this._tabs = [];
+        this._states.clear();
+      }
+      this._dialog = null;
+      this._form = null;
+      this._body = null;
+      if (!this._cacheBody) {
+        this._saveButton = null;
+        this._resetButton = null;
+      }
+      this._resolveOpen = null;
       this._returnFocus?.focus?.();
       this._returnFocus = null;
       this._options.onClose?.({
@@ -1044,6 +1165,8 @@
 
     async reset ({ save = true } = {}) {
       if (!this.isOpen) return false;
+      if (this._options.onBeforeReset &&
+        await this._options.onBeforeReset(this) === false) return false;
       for (const [key, state] of this._states) {
         const value = this._defaultEditor(this._fields[key]);
         state.value = value;
@@ -1052,7 +1175,104 @@
       this._refreshDescriptions();
       this._refreshVisibility();
       if (!save) return true;
-      return this._save();
+      const saved = await this._save({ notify: false });
+      if (saved) await this._options.onReset?.(this);
+      return saved;
+    }
+
+    _loadCachedValues () {
+      this._baseline = {};
+      this._baselineValues = {};
+      this._stored = {};
+      for (const state of this._states.values()) {
+        const { field, key } = state;
+        const stored = field.save === false
+          ? undefined
+          : this._storage.get(key, field.default);
+        const persisted = stored === undefined
+          ? this._defaultEditor(field)
+          : this._decode(field, stored);
+        const value = this._pending && Object.hasOwn(this._pending, key)
+          ? this._pending[key]
+          : persisted;
+        if (stableJson(value) !== stableJson(state.value)) {
+          state.value = cloneValue(value);
+          if (state.control) writeControl(state, state.value, this);
+        } else {
+          state.value = cloneValue(value);
+        }
+        this._stored[key] = stored === undefined ? cloneValue(field.default) : stored;
+        this._baseline[key] = stableJson(persisted);
+        this._baselineValues[key] = cloneValue(persisted);
+      }
+      this._refreshDescriptions();
+      this._refreshVisibility();
+    }
+
+    reload () {
+      if (!this.isOpen) return false;
+      const active = this._activeTab;
+      const scrollTop = this._body?.scrollTop ?? 0;
+      this._pending = null;
+      this._baseline = {};
+      this._baselineValues = {};
+      this._stored = {};
+      for (const state of this._states.values()) {
+        const { field, key } = state;
+        const stored = field.save === false
+          ? undefined
+          : this._storage.get(key, field.default);
+        const value = stored === undefined
+          ? this._defaultEditor(field)
+          : this._decode(field, stored);
+        state.value = cloneValue(value);
+        if (state.control) writeControl(state, state.value, this);
+        this._stored[key] = stored === undefined ? cloneValue(field.default) : stored;
+        this._baseline[key] = stableJson(state.value);
+        this._baselineValues[key] = cloneValue(state.value);
+      }
+      this._refreshDescriptions();
+      this._refreshVisibility();
+      this._activateTab(active);
+      if (this._body) this._body.scrollTop = scrollTop;
+      return true;
+    }
+
+    reinit (fields = this._fields, title = this._title) {
+      this._fields = fields;
+      this._title = title;
+      if (!this.isOpen) {
+        this._cachedDialog?.remove();
+        this._cachedDialog = null;
+        this._cachedForm = null;
+        this._cachedBody = null;
+        this._tabs = [];
+        this._states.clear();
+        return false;
+      }
+      const values = this._values();
+      const activeName = this._tabs[this._activeTab]?.name;
+      const scrollTop = this._body?.scrollTop ?? 0;
+      const dialog = this._dialog;
+      this._pending = values;
+      this._tabs = [];
+      this._states.clear();
+      this._dialog = null;
+      this._form = null;
+      this._body = null;
+      if (dialog.open && typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+      dialog.remove();
+      this._load();
+      const next = this._build();
+      document.body.append(next);
+      if (typeof next.showModal === 'function') next.showModal();
+      else next.setAttribute('open', '');
+      const index = this._tabs.findIndex(tab => tab.name === activeName);
+      if (index >= 0) this._activateTab(index);
+      if (this._body) this._body.scrollTop = scrollTop;
+      this._options.onReinit?.(this);
+      return true;
     }
 
     get (key) {
@@ -1061,6 +1281,17 @@
 
     getValues () {
       return this._values();
+    }
+
+    getInitialValues () {
+      return cloneValue(this._baselineValues);
+    }
+
+    getChangedKeys () {
+      const values = this._values();
+      return Object.entries(this._baseline)
+        .filter(([key, baseline]) => stableJson(values[key]) !== baseline)
+        .map(([key]) => key);
     }
 
     set (key, value) {
@@ -1075,6 +1306,12 @@
     destroy () {
       if (this._destroyed) return;
       this.close(false);
+      this._cachedDialog?.remove();
+      this._cachedDialog = null;
+      this._cachedForm = null;
+      this._cachedBody = null;
+      this._tabs = [];
+      this._states.clear();
       this._destroyed = true;
       window.removeEventListener('beforeunload', this._boundUnload);
     }
