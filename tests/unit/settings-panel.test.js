@@ -404,4 +404,158 @@ describe('shared settings panel', () => {
     expect(await saving).toBe(true);
     expect(document.querySelector('.us-alert')).toBeNull();
   });
+
+  it('supports class aliases, field ids, footer content, and reset hooks', async () => {
+    const onBeforeReset = vi.fn(() => true);
+    const onReset = vi.fn();
+    const footer = document.createElement('button');
+    footer.textContent = 'Reload';
+    const panel = await createPanel({
+      title: 'Aliases',
+      storage: createStorage({ VALUE: 'before' }),
+      classes: {
+        dialog: 'legacy-panel',
+        field: 'legacy-field',
+        control: 'legacy-control',
+        primary: 'legacy-primary'
+      },
+      fieldId: key => key,
+      showReset: true,
+      footerContent: () => footer,
+      onBeforeReset,
+      onReset,
+      fields: {
+        VALUE: { type: 'text', default: 'before' }
+      }
+    });
+
+    panel.open();
+    expect(document.querySelector('dialog.legacy-panel')).not.toBeNull();
+    expect(document.querySelector('[data-key="VALUE"]').classList).toContain('legacy-field');
+    expect(document.querySelector('#VALUE').classList).toContain('legacy-control');
+    const actions = document.querySelector('.us-settings-actions');
+    expect(actions.firstElementChild).toBe(footer);
+    const primary = document.querySelector('.us-settings-button-primary');
+    expect(primary.classList).toContain('legacy-primary');
+
+    const input = document.querySelector('[data-key="VALUE"] input');
+    input.value = 'after';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const reset = [...actions.querySelectorAll('button')].find(button => button.textContent === 'Reset');
+    reset.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(onBeforeReset).toHaveBeenCalledOnce();
+    expect(onReset).toHaveBeenCalledOnce();
+    expect(input.value).toBe('before');
+    panel.close();
+  });
+
+  it('reinitializes fields while preserving values, active tab, and calling onReinit', async () => {
+    const onReinit = vi.fn();
+    const fields = {
+      A: { type: 'text', default: 'a', tab: 'First' },
+      B: { type: 'text', default: 'b', tab: 'Second' }
+    };
+    const panel = await createPanel({
+      title: 'Reinit',
+      storage: createStorage(),
+      fields,
+      onReinit
+    });
+
+    panel.open();
+    panel._tabs[1].button.click();
+    const input = document.querySelector('[data-key="B"] input');
+    input.value = 'changed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    panel.reinit({
+      ...fields,
+      B: { ...fields.B, label: 'Second field' }
+    }, 'Reinit');
+    expect(onReinit).toHaveBeenCalledOnce();
+    expect(panel.activeTabIndex).toBe(1);
+    expect(document.querySelector('[data-key="B"] input').value).toBe('changed');
+    expect(document.querySelector('[data-key="B"] .us-settings-label').textContent)
+      .toBe('Second field');
+    panel.close();
+  });
+
+  it('reloads changed storage values into the open panel', async () => {
+    const storage = createStorage({ VALUE: 'one' });
+    const panel = await createPanel({
+      title: 'Reload',
+      storage,
+      fields: { VALUE: { type: 'text', default: 'one' } }
+    });
+
+    panel.open();
+    storage.values.set('VALUE', 'two');
+    panel.reload();
+    expect(document.querySelector('[data-key="VALUE"] input').value).toBe('two');
+    expect(panel.hasUnsavedChanges()).toBe(false);
+    panel.close();
+  });
+
+  it('uses an explicit empty value for nullable text fields', async () => {
+    const panel = await createPanel({
+      title: 'Nullable',
+      storage: createStorage(),
+      fields: {
+        VALUE: { type: 'text', default: null, emptyValue: null }
+      }
+    });
+
+    panel.open();
+    expect(panel.get('VALUE')).toBeNull();
+    expect(dispatchBeforeUnload()).toBe(false);
+    panel.close();
+  });
+
+  it('reuses a cached dialog and applies pending values on reopen', async () => {
+    const panel = await createPanel({
+      title: 'Cached',
+      storage: createStorage({ VALUE: 'stored' }),
+      cacheBody: true,
+      retainPending: true,
+      fields: {
+        VALUE: { type: 'text', default: 'stored' }
+      }
+    });
+
+    panel.open();
+    const dialog = panel.dialog;
+    const input = document.querySelector('[data-key="VALUE"] input');
+    input.value = 'pending';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    panel.close();
+    expect(panel.dialog).toBeNull();
+
+    panel.open();
+    expect(panel.dialog).toBe(dialog);
+    expect(document.querySelector('[data-key="VALUE"] input').value).toBe('pending');
+    expect(dispatchBeforeUnload()).toBe(true);
+    panel.close();
+  });
+
+  it('calls a custom setter when rendering the initial value', async () => {
+    const set = vi.fn((element, value) => { element.value = String(value); });
+    const panel = await createPanel({
+      title: 'Custom set',
+      storage: createStorage(),
+      fields: {
+        VALUE: {
+          default: 'initial',
+          render: () => document.createElement('input'),
+          get: element => element.value,
+          set
+        }
+      }
+    });
+
+    panel.open();
+    expect(set).toHaveBeenCalledWith(expect.any(HTMLInputElement), 'initial', panel);
+    expect(document.querySelector('[data-key="VALUE"] input').value).toBe('initial');
+    panel.close();
+  });
 });
