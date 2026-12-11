@@ -341,6 +341,37 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('refreshes translated tab and section labels', async () => {
+    let language = 'en';
+    const panel = await createPanel({
+      title: 'Labels',
+      tabLabels: {
+        general: () => language === 'en' ? 'General' : '一般',
+        advanced: () => language === 'en' ? 'Advanced' : '詳細'
+      },
+      sectionLabels: {
+        main: () => language === 'en' ? 'Main' : 'メイン'
+      },
+      storage: createStorage(),
+      fields: {
+        A: { type: 'text', default: '', tab: 'general', section: 'main' },
+        B: { type: 'text', default: '', tab: 'advanced', section: 'main' }
+      }
+    });
+
+    panel.open();
+    expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
+      .toEqual(['General', 'Advanced']);
+    expect(document.querySelector('.us-settings-section-title').textContent).toBe('Main');
+
+    language = 'ja';
+    panel.refreshText();
+    expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
+      .toEqual(['一般', '詳細']);
+    expect(document.querySelector('.us-settings-section-title').textContent).toBe('メイン');
+    panel.close();
+  });
+
   it('shows a reload notice after saving when reloadOnSave is set', async () => {
     const panel = await createPanel({
       title: 'Notice',
