@@ -403,6 +403,9 @@
       this._fields = options.fields || {};
       this._storage = options.storage;
       this._labels = { ...defaultLabels, ...(options.labels || {}) };
+      this._tabLabels = options.tabLabels || {};
+      this._sectionLabels = options.sectionLabels || {};
+      this._sectionNodes = [];
       this._retainPending = Boolean(options.retainPending);
       this._reloadOnSave = Boolean(options.reloadOnSave);
       this._saveNotice = options.saveNotice;
@@ -503,6 +506,14 @@
       return field.label == null ? key : this._text(field.label);
     }
 
+    _tabText (name) {
+      return this._text(this._tabLabels[name] ?? name);
+    }
+
+    _sectionText (key) {
+      return this._text(this._sectionLabels[key] ?? key);
+    }
+
     _setFieldError (state, message) {
       state.error.textContent = message || '';
       state.wrap.dataset.invalid = message ? 'true' : 'false';
@@ -526,7 +537,10 @@
       this._cancelButton.textContent = this._text(this._labels.cancel);
       this._saveButton.textContent = this._text(this._labels.save);
       for (const tab of this._tabs) {
-        if (tab.button) tab.button.textContent = this._text(tab.name);
+        if (tab.button) tab.button.textContent = this._tabText(tab.name);
+      }
+      for (const section of this._sectionNodes) {
+        section.node.textContent = this._sectionText(section.key);
       }
       for (const state of this._states.values()) {
         if (state.labelNode) state.labelNode.textContent = this._fieldLabel(state.field, state.key);
@@ -697,6 +711,7 @@
 
     _build () {
       this._tabs = [];
+      this._sectionNodes = [];
       this._tabNames = this._tokenizeTabs();
       const titleId = `us-settings-title-${++uid}`;
       const dialog = makeElement('dialog', {
@@ -733,7 +748,7 @@
             type: 'button',
             class: 'us-settings-tab',
             role: 'tab',
-            text: name
+            text: this._tabText(name)
           });
           button.addEventListener('click', () => this._activateTab(index));
           button.addEventListener('keydown', event => {
@@ -787,10 +802,12 @@
           currentRow = null;
           sectionHost = makeElement('div', { class: 'us-settings-section' });
           if (currentSection) {
-            sectionHost.append(makeElement('h3', {
+            const sectionTitle = makeElement('h3', {
               class: 'us-settings-section-title',
-              text: currentSection
-            }));
+              text: this._sectionText(currentSection)
+            });
+            this._sectionNodes.push({ key: currentSection, node: sectionTitle });
+            sectionHost.append(sectionTitle);
           }
           tab.pane.append(sectionHost);
         }
