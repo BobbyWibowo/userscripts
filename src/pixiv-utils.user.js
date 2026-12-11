@@ -3122,6 +3122,263 @@
     }
   });
 
+  // Shared collapsible renderer for every gmConfig list field. Large lists
+  // start as summary rows; a row's schema fields are built only when expanded.
+  // IDs and classes intentionally mirror gmConfig's own list markup so the
+  // existing list-order, count, highlight, and responsive CSS continue to work.
+  const createCollapsibleList = (s, key, options = {}) => {
+    const root = document.createElement('div');
+    root.className = 'gc-list';
+    root.id = key;
+    const items = document.createElement('div');
+    items.className = 'gc-list-items';
+    const addButton = document.createElement('button');
+    addButton.type = 'button';
+    addButton.className = 'gc-list-add';
+    addButton.textContent = s.addLabel || tr('rule.add');
+    root.append(items, addButton);
+
+    let collapsed = false;
+    let rowCounter = 0;
+    const sync = () => {
+      if (options.onChange) options.onChange(root._readCollapsibleList());
+      else root.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const normalizeRecord = record => {
+      const result = { ...record };
+      for (const [subKey, sub] of Object.entries(s.item || {})) {
+        if (result[subKey] !== undefined) continue;
+        result[subKey] = Array.isArray(sub.default)
+          ? sub.default.slice()
+          : sub.default;
+      }
+      return result;
+    };
+    const newRecord = () => normalizeRecord({});
+
+    const buildRow = record => {
+      const row = document.createElement('div');
+      row.className = 'gc-li';
+      row._listRecord = record;
+      const head = document.createElement('div');
+      head.className = 'gc-li-h';
+      const title = document.createElement('span');
+      title.className = 'gc-li-t';
+      title.style.cursor = 'pointer';
+      title.tabIndex = 0;
+      title.setAttribute('role', 'button');
+      const toggle = document.createElement('span');
+      toggle.className = 'pixiv-utils-list-toggle';
+      toggle.setAttribute('aria-hidden', 'true');
+      toggle.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 3l5 5-5 5"/></svg>';
+      const titleText = document.createElement('span');
+      titleText.className = 'pixiv-utils-list-title';
+      title.append(toggle, titleText);
+      let body = null;
+      const controls = [];
+      const updateTitle = () => {
+        const expanded = Boolean(body && !body.hidden);
+        toggle.classList.toggle('is-expanded', expanded);
+        title.setAttribute('aria-expanded', String(expanded));
+        const index = [...items.children].indexOf(row);
+        titleText.textContent = s.itemTitle?.(record, index) || '';
+      };
+      const refreshVisibility = () => {
+        for (const control of controls) {
+          control.wrap.hidden = control.depends
+            ? !control.depends(record)
+            : false;
+        }
+      };
+      const move = direction => {
+        const sibling = direction < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (!sibling) return;
+        if (direction < 0) items.insertBefore(row, sibling);
+        else items.insertBefore(sibling, row);
+        for (const item of items.children) item._refresh?.();
+        sync();
+      };
+      head.append(title);
+      for (const [label, handler] of [['↑', () => move(-1)], ['↓', () => move(1)]]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'gc-ib';
+        button.textContent = label;
+        button.addEventListener('click', handler);
+        head.append(button);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'gc-ib gc-bd';
+      remove.textContent = '✕';
+      remove.addEventListener('click', () => {
+        row.remove();
+        for (const item of items.children) item._refresh?.();
+        sync();
+      });
+      head.append(remove);
+      row.append(head);
+
+      const createControl = (subKey, sub, idBase, parent) => {
+        if (sub.type === 'list') {
+          const group = document.createElement('div');
+          group.className = 'gc-g';
+          group.dataset.pixivGroupCollapsed = 'true';
+          const label = document.createElement('label');
+          label.textContent = sub.label || subKey;
+          const nested = createCollapsibleList(sub, `${idBase}_${subKey}`, {
+            value: Array.isArray(record[subKey]) ? record[subKey] : [],
+            onChange: values => {
+              record[subKey] = values;
+              updateTitle();
+              sync();
+            }
+          });
+          group.append(label, nested);
+          parent.append(group);
+          controls.push({ wrap: group, depends: sub.depends });
+          return;
+        }
+
+        const id = `${idBase}_${subKey}`;
+        const group = document.createElement('div');
+        group.className = 'gc-g';
+        const label = document.createElement('label');
+        label.textContent = sub.label || subKey;
+        let input;
+        if (sub.type === 'textarea') {
+          input = document.createElement('textarea');
+          input.rows = sub.rows ?? 3;
+        } else if (sub.type === 'select') {
+          input = document.createElement('select');
+          for (const [value, text] of Object.entries(sub.options || {})) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = text;
+            input.append(option);
+          }
+        } else {
+          input = document.createElement('input');
+          input.type = sub.type === 'checkbox'
+            ? 'checkbox'
+            : sub.type === 'number'
+              ? 'number'
+              : sub.type === 'color' ? 'color' : 'text';
+        }
+        input.id = id;
+        input.className = 'gc-c';
+        if (sub.placeholder) input.placeholder = sub.placeholder;
+        for (const [name, value] of Object.entries(sub.attrs || {})) {
+          input.setAttribute(name, value);
+        }
+        if (sub.required) input.required = true;
+        if (sub.type === 'checkbox') {
+          input.checked = Boolean(record[subKey]);
+          label.className = 'gc-ck';
+          label.textContent = '';
+          label.append(input, ` ${sub.label || subKey}`);
+          group.append(label);
+        } else {
+          input.value = record[subKey] ?? '';
+          group.append(label, input);
+        }
+        const update = () => {
+          record[subKey] = sub.type === 'checkbox'
+            ? input.checked
+            : input.value;
+          if (subKey === 'type' && input.value === 'group' && row._isNew) {
+            const nestedGroup = body?.querySelector('.gc-g:has(> .gc-list[id$="_tags"])');
+            if (nestedGroup) {
+              nestedGroup.dataset.pixivGroupCollapsed = 'false';
+              syncColoredGroupToggles(nestedGroup);
+            }
+          }
+          updateTitle();
+          refreshVisibility();
+          sync();
+        };
+        input.addEventListener('input', update);
+        input.addEventListener('change', update);
+        parent.append(group);
+        controls.push({ wrap: group, depends: sub.depends });
+      };
+
+      const ensureBody = () => {
+        if (body) return body;
+        body = document.createElement('div');
+        body.className = 'gc-li-b';
+        const rows = new Map();
+        const idBase = `${key}_${rowCounter++}`;
+        for (const [subKey, sub] of Object.entries(s.item || {})) {
+          let parent = body;
+          if (sub.row != null) {
+            if (!rows.has(sub.row)) {
+              const rowElement = document.createElement('div');
+              rowElement.className = 'gc-r';
+              rows.set(sub.row, rowElement);
+              body.append(rowElement);
+            }
+            parent = rows.get(sub.row);
+          }
+          createControl(subKey, sub, idBase, parent);
+        }
+        refreshVisibility();
+        row.append(body);
+        syncColoredGroupToggles(body);
+        syncSettingsSectionCounts();
+        return body;
+      };
+
+      const toggleBody = () => {
+        if (body) {
+          body.hidden = !body.hidden;
+          updateTitle();
+          return;
+        }
+        ensureBody().hidden = false;
+        updateTitle();
+      };
+      title.addEventListener('click', toggleBody);
+      title.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        toggleBody();
+      });
+      row._ensureBody = ensureBody;
+      row._refresh = updateTitle;
+      updateTitle();
+      return row;
+    };
+
+    root._writeCollapsibleList = value => {
+      const records = Array.isArray(value) ? value.map(normalizeRecord) : [];
+      // Existing stored rows start collapsed regardless of list length. New
+      // rows added below explicitly open their editor.
+      collapsed = records.length > 0;
+      items.replaceChildren();
+      rowCounter = 0;
+      for (const record of records) {
+        const row = buildRow(record);
+        items.append(row);
+        if (!collapsed) row._ensureBody();
+        row._refresh();
+      }
+    };
+    root._readCollapsibleList = () => [...items.children]
+      .filter(row => row.classList.contains('gc-li'))
+      .map(row => row._listRecord);
+    addButton.addEventListener('click', () => {
+      const row = buildRow(newRecord());
+      row._isNew = true;
+      items.append(row);
+      row._ensureBody().hidden = false;
+      row._refresh();
+      sync();
+    });
+    root._writeCollapsibleList(options.value || []);
+    return root;
+  };
+
   const dateOptionChoices = {
     weekday: ['', 'long', 'short', 'narrow'],
     era: ['', 'long', 'short', 'narrow'],
@@ -3515,6 +3772,12 @@
       default: '',
       ...backupField
     };
+    for (const [key, field] of Object.entries(definitions)) {
+      if (field.type !== 'list') continue;
+      field.render = s => createCollapsibleList(s, key);
+      field.get = element => element._readCollapsibleList();
+      field.set = (element, value) => element._writeCollapsibleList(value);
+    }
     return definitions;
   };
 
@@ -3752,23 +4015,34 @@
     for (const container of groups) {
       const list = container.querySelector(':scope > .gc-list');
       const hasTags = Boolean(list?.querySelector(':scope > .gc-list-items > .gc-li'));
-      let button = container.querySelector(':scope > .pixiv-utils-collapse-group');
-      if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'pixiv-utils-collapse-group';
-        // Colored groups start expanded; the button below can still collapse them.
-        button.addEventListener('click', () => {
+      const label = container.querySelector(':scope > label');
+      if (!label) continue;
+
+      if (!label.dataset.pixivGroupToggle) {
+        label.classList.add('pixiv-utils-group-toggle');
+        label.tabIndex = 0;
+        label.setAttribute('role', 'button');
+        const toggle = () => {
           container.classList.toggle('pixiv-utils-nested-collapsed');
           syncColoredGroupToggles();
+        };
+        label.addEventListener('click', toggle);
+        label.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          toggle();
         });
-        container.querySelector(':scope > label')?.after(button);
+        label.dataset.pixivGroupToggle = 'true';
+        // Stored groups start collapsed; a newly added group item opts out.
+        if (container.dataset.pixivGroupCollapsed !== 'false') {
+          container.classList.add('pixiv-utils-nested-collapsed');
+        }
       }
-      if (!hasTags) container.classList.remove('pixiv-utils-nested-collapsed');
+      if (container.dataset.pixivGroupCollapsed === 'false' || !hasTags) {
+        container.classList.remove('pixiv-utils-nested-collapsed');
+      }
       const collapsed = container.classList.contains('pixiv-utils-nested-collapsed');
-      button.textContent = tr(collapsed ? 'rule.expand' : 'rule.collapse');
-      button.setAttribute('aria-expanded', String(!collapsed));
-      button.hidden = !hasTags;
+      label.setAttribute('aria-expanded', String(!collapsed));
 
       const input = container.closest('.gc-li-b')?.querySelector('input[id$="_color"]');
       if (input) {
@@ -4936,12 +5210,19 @@
   .gc-p .gc-li {
     border: 1px solid var(--pixiv-utils-ui-border);
     background: var(--pixiv-utils-ui-raised);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 48px;
+    padding: 2px 8px;
   }
   .gc-p .gc-li-h {
     gap: 6px;
-    padding: 2px 3px 5px;
-    border-bottom: 1px solid var(--pixiv-utils-ui-border);
+    padding: 4px 3px;
+    border-bottom: 0;
     background: transparent;
+  }
+  .gc-p .gc-li:has(> .gc-li-b:not([hidden])) > .gc-li-h {
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--pixiv-utils-ui-border);
   }
   .gc-p .gc-li-b {
     padding: 5px 3px 2px;
@@ -4949,6 +5230,32 @@
   }
   .gc-p .gc-li-t {
     color: var(--pixiv-utils-ui-text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .gc-p .pixiv-utils-list-toggle {
+    display: inline-flex;
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    color: var(--pixiv-utils-ui-muted);
+    transition: transform 120ms ease;
+  }
+  .gc-p .pixiv-utils-list-toggle.is-expanded {
+    transform: rotate(90deg);
+  }
+  .gc-p .pixiv-utils-list-toggle svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .gc-p .pixiv-utils-list-title {
+    min-width: 0;
   }
   /* Keep tab geometry stable; use a filled selected state instead of the
      active bottom underline, which clashed with gmConfig's tab strip. */
@@ -5147,19 +5454,37 @@
     min-width: 0;
     box-sizing: border-box;
   }
-  .gc-p .pixiv-utils-collapse-group {
-    align-self: flex-start;
-    font: inherit;
-    font-size: 11px;
+  .gc-p .pixiv-utils-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     min-height: var(--pixiv-utils-ui-control-height, 36px);
-    padding: 4px 9px;
-    cursor: pointer;
+    margin-bottom: 4px;
+    padding: 5px 9px;
     border: 1px solid var(--pixiv-utils-ui-border);
     border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: var(--pixiv-utils-ui-surface);
     color: var(--pixiv-utils-ui-text);
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 1;
+    cursor: pointer;
   }
-  .gc-p .pixiv-utils-collapse-group:hover {
+  .gc-p .pixiv-utils-group-toggle::before {
+    content: '';
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    margin-left: 2px;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    transform: rotate(-45deg);
+    transition: transform 120ms ease;
+  }
+  .gc-p .pixiv-utils-group-toggle[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+  }
+  .gc-p .pixiv-utils-group-toggle:hover {
     border-color: var(--pixiv-utils-ui-accent);
     color: var(--pixiv-utils-ui-accent);
   }
@@ -5280,7 +5605,7 @@
     .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button {
       min-height: 44px;
     }
-    .gc-p .pixiv-utils-collapse-group,
+    .gc-p .pixiv-utils-group-toggle,
     .gc-p .gc-list-add {
       min-height: 44px;
     }
@@ -5291,7 +5616,7 @@
       grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
     }
     .gc-p .gc-li {
-      padding: 6px;
+      padding: 2px 6px;
     }
     .gc-p .gc-li-b > .gc-r:has(> .gc-g input[id$="_value"]) {
       grid-template-columns: minmax(0, 1fr) 65px 51px;
