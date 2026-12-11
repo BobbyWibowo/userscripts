@@ -4163,6 +4163,39 @@
   };
 
   const createPixivUtilsConfig = BaseConfig => class PixivUtilsConfig extends BaseConfig {
+    _cachedBody = null;
+
+    // gmConfig destroys its controls on close. Keep the body for the next open
+    // so a 1k+ tag list does not have to rebuild its large DOM tree. Pending
+    // values are reapplied by _overlay before the cached body is reused.
+    _close () {
+      const dialog = this._dlg;
+      if (!dialog) return super._close();
+
+      const form = dialog.querySelector(':scope > form');
+      const body = form?.querySelector(':scope > .gc-b');
+      if (!body) return super._close();
+
+      // floatSettingsTabs moves the tablist out of the body; put it back before
+      // caching so _renderBody can return a complete body on the next open.
+      const tabs = form.querySelector(':scope > .gc-tb');
+      if (tabs) body.prepend(tabs);
+      body.remove();
+      this._cachedBody = body;
+      this._dlg = null;
+      this._ac?.abort();
+      this._ac = this._activate = null;
+      dialog.close();
+      dialog.remove();
+    }
+
+    _renderBody (...args) {
+      if (!this._cachedBody) return super._renderBody(...args);
+      const body = this._cachedBody;
+      this._cachedBody = null;
+      return body;
+    }
+
     async _load () {
       // gmConfig 1.0.0 originally loads a single JSON string. Directly read the
       // exact same per-key values as the rest of this userscript instead.
@@ -5369,8 +5402,6 @@
 
     // All tabs share one scroll container. Remember its scrollTop by stable tab
     // index so switching to a shorter tab cannot lose the previous tab's offset.
-    if (tabs._pixivScrollRestoreBound) return;
-    tabs._pixivScrollRestoreBound = true;
     const positions = settingsTabScrollPositions;
     const buttons = () => [...tabs.querySelectorAll(':scope > button')];
     const activeIndex = list => {
@@ -5382,34 +5413,40 @@
     if (currentIndex < 0) currentIndex = 0;
     if (settingsActiveTabIndex === null) settingsActiveTabIndex = currentIndex;
 
-    // Capture continuously so closing the panel mid-scroll keeps the offset.
-    body.addEventListener('scroll', () => {
-      positions.set(currentIndex, body.scrollTop);
-    });
-
-    // Capture before gmConfig's own click handler changes the active tab.
-    // Restore on the next frame, after the destination tab's layout is applied.
+    // A cached body reuses the same tablist and body across opens. Bind these
+    // listeners once, but still run the restore logic below on every open.
     let restoring = false;
-    tabs.addEventListener('click', event => {
-      const target = event.target instanceof Element ? event.target.closest('button') : null;
-      if (!target || target.parentElement !== tabs) return;
+    if (!tabs._pixivScrollRestoreBound) {
+      tabs._pixivScrollRestoreBound = true;
 
-      const list = buttons();
-      const targetIndex = list.indexOf(target);
-      if (targetIndex < 0) return;
-
-      const outgoingIndex = activeIndex(list);
-      // A synthetic restore click lands on a freshly rendered panel whose
-      // outgoing tab is still at offset 0; keep the remembered offset intact.
-      if (!restoring) positions.set(outgoingIndex >= 0 ? outgoingIndex : currentIndex, body.scrollTop);
-      currentIndex = targetIndex;
-      settingsActiveTabIndex = targetIndex;
-
-      requestAnimationFrame(() => {
-        if (!panel.isOpen || !body.isConnected || !tabs.isConnected) return;
-        body.scrollTop = positions.get(targetIndex) ?? 0;
+      // Capture continuously so closing the panel mid-scroll keeps the offset.
+      body.addEventListener('scroll', () => {
+        positions.set(currentIndex, body.scrollTop);
       });
-    }, true);
+
+      // Capture before gmConfig's own click handler changes the active tab.
+      // Restore on the next frame, after the destination tab's layout is applied.
+      tabs.addEventListener('click', event => {
+        const target = event.target instanceof Element ? event.target.closest('button') : null;
+        if (!target || target.parentElement !== tabs) return;
+
+        const list = buttons();
+        const targetIndex = list.indexOf(target);
+        if (targetIndex < 0) return;
+
+        const outgoingIndex = activeIndex(list);
+        // A synthetic restore click lands on a freshly rendered panel whose
+        // outgoing tab is still at offset 0; keep the remembered offset intact.
+        if (!restoring) positions.set(outgoingIndex >= 0 ? outgoingIndex : currentIndex, body.scrollTop);
+        currentIndex = targetIndex;
+        settingsActiveTabIndex = targetIndex;
+
+        requestAnimationFrame(() => {
+          if (!panel.isOpen || !body.isConnected || !tabs.isConnected) return;
+          body.scrollTop = positions.get(targetIndex) ?? 0;
+        });
+      }, true);
+    }
 
     // Restore the view from the last time the panel was open: activate the
     // remembered tab (gmConfig toggles the active pane on click), then put the
@@ -5448,108 +5485,121 @@
       settingsUiLocale = resolveSettingsLocale(getSetting('SETTINGS_LANGUAGE'));
       await waitPageLoaded();
       const SettingsConstructor = await loadSettingsConstructor();
-      const panel = new SettingsConstructor();
-      await panel.init(makeSettingsDefinitions(), {
-        title: settingsPanelTitle(),
-        width: 'min(900px, 96vw)',
-        closeOnSave: false, // Keep the Reload page button available after Save.
-        onBeforeClose: values => {
+      // The lightweight gmConfig stand-in used by unit tests does not expose
+      // these lifecycle hooks, so keep its fresh-instance behavior. Real
+      // gmConfig can safely reuse the initialized panel and cached clean body.
+      const canReuse = settingsPanel &&
+        typeof settingsPanel._overlay === 'function' &&
+        typeof settingsPanel._renderBody === 'function';
+      const panel = canReuse ? settingsPanel : new SettingsConstructor();
+      if (canReuse) {
+        // gmConfig destroys the dialog body on close but keeps the field
+        // definitions. Reusing the instance avoids rebuilding the 1k+ tag
+        // editors and re-reading storage; only the dialog DOM is rendered again.
+        if (settingsPendingValues) panel._overlay(settingsPendingValues);
+      } else {
+        await panel.init(makeSettingsDefinitions(), {
+          title: settingsPanelTitle(),
+          width: 'min(900px, 96vw)',
+          closeOnSave: false, // Keep the Reload page button available after Save.
+          onBeforeClose: values => {
           // Dismissing is always allowed. Keep live values only when they
           // really differ from what is persisted, so reverting an edit to its
           // original state does not leave a stale pending snapshot.
-          settingsPendingValues = hasUnsavedEditorValues(panel, values) ? values : null;
-        },
-        onBeforeSave: values => {
-          for (const [key, highlighted] of [
-            ['PIXIV_BLOCKED_TAGS', false],
-            ['PIXIV_HIGHLIGHTED_TAGS', true]
-          ]) {
-            const error = validateTagRules(
-              values[key],
-              highlighted,
-              Boolean(values[`${key}_COMBINE_REGEXES`])
-            );
-            if (error) {
-              showAlert(error);
-              return false;
+            settingsPendingValues = hasUnsavedEditorValues(panel, values) ? values : null;
+          },
+          onBeforeSave: values => {
+            for (const [key, highlighted] of [
+              ['PIXIV_BLOCKED_TAGS', false],
+              ['PIXIV_HIGHLIGHTED_TAGS', true]
+            ]) {
+              const error = validateTagRules(
+                values[key],
+                highlighted,
+                Boolean(values[`${key}_COMBINE_REGEXES`])
+              );
+              if (error) {
+                showAlert(error);
+                return false;
+              }
             }
-          }
-          // Defensive validation for additional conversions done during persistence.
-          for (const key of ['FLOATING_TOOLTIPS_OPTIONS', 'UTAGS_BLOCKED_TAGS', 'SECTIONS_TOGGLE_BOOKMARKED', 'PIXIV_BLOCKED_USERS']) {
-            try { editorToSetting(key, values[key], ENV[key]); } catch (error) { showAlert(tr('message.validation', { key, error: error.message })); return false; }
-          }
-        },
-        onOpen: () => {
-          refreshSettingsEnhancements(panel, false);
-          // Adding or removing nested list items does not fire top-level onChange.
-          // Refresh only the affected highlighted group (or the highlighted list
-          // for top-level changes).
-          panel._dlg?.addEventListener('click', event => {
-            if (!event.target.closest('.gc-list-add, .gc-bd')) return;
-            const group = event.target.closest('.gc-g:has(> .gc-list[id$="_tags"])');
-            const highlighted = group || document.querySelector('.gc-p .gc-list[id="PIXIV_HIGHLIGHTED_TAGS"]');
-            if (highlighted) queueMicrotask(() => syncColoredGroupToggles(highlighted));
-          });
-          panel._dlg?.addEventListener('change', event => {
-            if (!event.target.matches('select[id$="_type"]')) return;
-            const item = event.target.closest('.gc-li');
-            if (item) queueMicrotask(() => syncColoredGroupToggles(item));
-          });
-          localizePanelChrome(panel);
-          // The library temporarily displays "Saved ✓" after Save.
-          // Keep that internal label translated without changing save behavior.
-          const saveButton = panel._dlg?.querySelector('.gc-f > button.gc-bp');
-          if (saveButton) {
-            const observer = new MutationObserver(() => localizePanelChrome(panel));
-            observer.observe(saveButton, { childList: true, characterData: true, subtree: true });
-            panel._chromeObserver = observer;
-          }
-        },
-        onClose: save => {
-          observedSettingsActive = false;
-          if (save) settingsPendingValues = null;
-          else if (settingsPendingValues) showToast(tr('toast.settingsUnsaved'), { warning: true });
-          panel._chromeObserver?.disconnect();
-          panel._chromeObserver = null;
-          disposeListOrderControls(panel);
-        },
-        onChange: (key, value) => {
-          if (key === 'SETTINGS_LANGUAGE') {
-            const locale = resolveSettingsLocale(value);
+            // Defensive validation for additional conversions done during persistence.
+            for (const key of ['FLOATING_TOOLTIPS_OPTIONS', 'UTAGS_BLOCKED_TAGS', 'SECTIONS_TOGGLE_BOOKMARKED', 'PIXIV_BLOCKED_USERS']) {
+              try { editorToSetting(key, values[key], ENV[key]); } catch (error) { showAlert(tr('message.validation', { key, error: error.message })); return false; }
+            }
+          },
+          onOpen: () => {
+            refreshSettingsEnhancements(panel, false);
+            // Adding or removing nested list items does not fire top-level onChange.
+            // Refresh only the affected highlighted group (or the highlighted list
+            // for top-level changes).
+            panel._dlg?.addEventListener('click', event => {
+              if (!event.target.closest('.gc-list-add, .gc-bd')) return;
+              const group = event.target.closest('.gc-g:has(> .gc-list[id$="_tags"])');
+              const highlighted = group || document.querySelector('.gc-p .gc-list[id="PIXIV_HIGHLIGHTED_TAGS"]');
+              if (highlighted) queueMicrotask(() => syncColoredGroupToggles(highlighted));
+            });
+            panel._dlg?.addEventListener('change', event => {
+              if (!event.target.matches('select[id$="_type"]')) return;
+              const item = event.target.closest('.gc-li');
+              if (item) queueMicrotask(() => syncColoredGroupToggles(item));
+            });
+            localizePanelChrome(panel);
+            // The library temporarily displays "Saved ✓" after Save.
+            // Keep that internal label translated without changing save behavior.
+            const saveButton = panel._dlg?.querySelector('.gc-f > button.gc-bp');
+            if (saveButton) {
+              const observer = new MutationObserver(() => localizePanelChrome(panel));
+              observer.observe(saveButton, { childList: true, characterData: true, subtree: true });
+              panel._chromeObserver = observer;
+            }
+          },
+          onClose: save => {
+            observedSettingsActive = false;
+            if (save) settingsPendingValues = null;
+            else if (settingsPendingValues) showToast(tr('toast.settingsUnsaved'), { warning: true });
+            panel._chromeObserver?.disconnect();
+            panel._chromeObserver = null;
+            disposeListOrderControls(panel);
+          },
+          onChange: (key, value) => {
+            if (key === 'SETTINGS_LANGUAGE') {
+              const locale = resolveSettingsLocale(value);
+              if (locale !== settingsUiLocale) {
+                settingsUiLocale = locale;
+                queueMicrotask(() => {
+                  if (!panel.isOpen) return;
+                  panel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
+                  refreshSettingsEnhancements(panel);
+                });
+              }
+            }
+          },
+          footerContent: () => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'pixiv-utils-reload-button';
+            button.textContent = tr('action.reload');
+            // gmConfig already supplies a beforeunload warning for unsaved edits.
+            button.addEventListener('click', () => location.reload());
+            return button;
+          },
+          onSave: () => {
+            settingsPendingValues = null;
+            showAlert(tr('message.save'));
+          },
+          onReset: () => {
+            const locale = resolveSettingsLocale(ENV_DEFAULTS.SETTINGS_LANGUAGE);
             if (locale !== settingsUiLocale) {
               settingsUiLocale = locale;
-              queueMicrotask(() => {
-                if (!panel.isOpen) return;
-                panel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
-                refreshSettingsEnhancements(panel);
-              });
+              panel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
+              refreshSettingsEnhancements(panel);
             }
+            showAlert(tr('message.reset'));
           }
-        },
-        footerContent: () => {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'pixiv-utils-reload-button';
-          button.textContent = tr('action.reload');
-          // gmConfig already supplies a beforeunload warning for unsaved edits.
-          button.addEventListener('click', () => location.reload());
-          return button;
-        },
-        onSave: () => {
-          settingsPendingValues = null;
-          showAlert(tr('message.save'));
-        },
-        onReset: () => {
-          const locale = resolveSettingsLocale(ENV_DEFAULTS.SETTINGS_LANGUAGE);
-          if (locale !== settingsUiLocale) {
-            settingsUiLocale = locale;
-            panel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
-            refreshSettingsEnhancements(panel);
-          }
-          showAlert(tr('message.reset'));
-        }
-      });
-      settingsPanel = panel;
+        });
+        settingsPanel = panel;
+      }
       await panel.open();
     } catch (error) {
       observedSettingsActive = false;
