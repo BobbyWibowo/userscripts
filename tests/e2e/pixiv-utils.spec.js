@@ -872,7 +872,7 @@ test('raises settings controls to 44px in a mobile viewport', async ({ page }) =
   expect((await select.boundingBox()).height).toBeCloseTo(44, 0);
 });
 
-test('starts colored highlight groups expanded', async ({ page }) => {
+test('starts colored highlight groups collapsed', async ({ page }) => {
   await openFixture(page, {
     SETTINGS_LANGUAGE: 'en',
     PIXIV_HIGHLIGHTED_TAGS: [{ tags: ['test-tag'], color: '#32cd32' }]
@@ -880,11 +880,30 @@ test('starts colored highlight groups expanded', async ({ page }) => {
   await openSettings(page);
   await page.locator('.gc-tb > button', { hasText: 'Highlights' }).click();
 
-  const toggle = page.locator('.pixiv-utils-collapse-group').first();
+  await page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-li-t').first().click();
+  const toggle = page.locator('.pixiv-utils-group-toggle').first();
   await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(await toggle.evaluate(element =>
+    element.parentElement.classList.contains('pixiv-utils-nested-collapsed'))).toBe(true);
+
+  await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  const group = page.locator('.gc-g').filter({ has: toggle }).first();
-  expect(await group.evaluate(element => element.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
+  expect(await toggle.evaluate(element =>
+    element.parentElement.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
+});
+
+test('opens a new group item when its type changes to group', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en', PIXIV_HIGHLIGHTED_TAGS: [] });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Highlights' }).click();
+
+  await page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-list-add').click();
+  await page.locator('#PIXIV_HIGHLIGHTED_TAGS select[id$="_type"]').selectOption('group');
+  const toggle = page.locator('.pixiv-utils-group-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(await toggle.evaluate(element =>
+    element.parentElement.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
 });
 
 test('sets the resolved locale attribute when settings language is auto', async ({ page }) => {
@@ -914,6 +933,9 @@ test('appends live item counts to counted settings sections', async ({ page }) =
   });
   await openSettings(page);
 
+  expect(await page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b').count()).toBe(0);
+  expect(await page.locator('#PIXIV_BLOCKED_USERS .gc-li-b').count()).toBe(0);
+
   const labelFor = id => page.evaluate(listId => {
     const list = document.getElementById(listId);
     return list?.closest('.gc-g')?.querySelector(':scope > label')?.textContent;
@@ -926,9 +948,14 @@ test('appends live item counts to counted settings sections', async ({ page }) =
   expect(await labelFor('PIXIV_BLOCKED_TAGS')).toBe('Blocked tags (3)');
   expect(await labelFor('PIXIV_BLOCKED_USERS')).toBe('Blocked user IDs (2)');
   expect(await labelFor('PIXIV_HIGHLIGHTED_TAGS')).toBe('Highlighted tags (1)');
+  await page.locator('.gc-tb > button', { hasText: 'Highlights' }).click();
+  await page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-li-t').first().click();
   expect(await groupTagLabel()).toBe('Group tags (2)');
   expect(await labelFor('UTAGS_BLOCKED_TAGS')).toBe('Blocked UTags (2)');
   expect(await labelFor('SECTIONS_TOGGLE_BOOKMARKED')).toBe('Bookmark filter sections (2)');
+  for (const id of ['PIXIV_BLOCKED_USERS', 'UTAGS_BLOCKED_TAGS', 'SECTIONS_TOGGLE_BOOKMARKED']) {
+    expect(await page.locator(`#${id} .gc-li-t .pixiv-utils-list-toggle`).count()).toBeGreaterThan(0);
+  }
 
   const localeAndCountStyle = await page.evaluate(() => {
     const list = document.getElementById('PIXIV_BLOCKED_TAGS');
@@ -1145,4 +1172,69 @@ test('restores the settings scroll position when reopening a cached panel', asyn
   await expect.poll(() => page.evaluate(() =>
     document.querySelector('.gc-p > form > .gc-b')?.scrollTop ?? 0
   )).toBe(320);
+});
+
+test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
+  const tags = Array.from({ length: 120 }, (_, index) => `tag-${index}`);
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en', PIXIV_BLOCKED_TAGS: tags });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+
+  await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li')).toHaveCount(120);
+  await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b')).toHaveCount(0);
+  const firstToggle = page.locator('#PIXIV_BLOCKED_TAGS .gc-li-t .pixiv-utils-list-toggle').first();
+  const firstRuleRow = page.locator('#PIXIV_BLOCKED_TAGS .gc-li').first();
+  await expect(firstToggle).not.toHaveClass(/is-expanded/);
+  const collapsedHead = await firstRuleRow.locator('.gc-li-h').evaluate(head => {
+    const style = getComputedStyle(head);
+    return { border: style.borderBottomWidth, top: style.paddingTop, bottom: style.paddingBottom };
+  });
+  expect(collapsedHead.border).toBe('0px');
+  expect(collapsedHead.top).toBe(collapsedHead.bottom);
+
+  await page.locator('#PIXIV_BLOCKED_TAGS .gc-li-t').first().click();
+  await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b')).toHaveCount(1);
+  await expect(firstToggle).toHaveClass(/is-expanded/);
+  expect(await firstRuleRow.locator('.gc-li-h').evaluate(head =>
+    getComputedStyle(head).borderBottomWidth)).not.toBe('0px');
+  await expect(firstRuleRow.locator('.gc-li-b > .gc-r')).toHaveCount(1);
+  await expect(firstRuleRow.locator('.gc-r input[id$="_value"]')).toBeVisible();
+  const regexInput = firstRuleRow.locator('.gc-r input[id$="_regex"]');
+  await expect(regexInput).toHaveAttribute('type', 'checkbox');
+  expect(await regexInput.evaluate(input => input.parentElement.textContent.trim()))
+    .toBe('Use regex');
+  await expect(firstRuleRow.locator('.gc-r .gc-g:has(input[id$="_regex"])')).toBeVisible();
+  await expect(firstRuleRow.locator('.gc-r .gc-g:has(input[id$="_flags"])')).toBeHidden();
+  await regexInput.check();
+  await expect(firstRuleRow.locator('.gc-r .gc-g:has(input[id$="_flags"])')).toBeVisible();
+  await regexInput.uncheck();
+
+  const layout = await firstRuleRow.evaluate(row => {
+    const box = element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right };
+    };
+    return {
+      title: box(row.querySelector('.gc-li-t')),
+      buttons: [...row.querySelectorAll('.gc-li-h > .gc-ib')].map(box)
+    };
+  });
+  expect(layout.title.right).toBeLessThanOrEqual(layout.buttons[0].left);
+  expect(layout.buttons[0].right).toBeLessThanOrEqual(layout.buttons[1].left);
+  expect(layout.buttons[1].right).toBeLessThanOrEqual(layout.buttons[2].left);
+
+  await page.locator('#PIXIV_BLOCKED_TAGS .gc-list-add').click();
+  await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b')).toHaveCount(2);
+  await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li').last().locator('.gc-li-b')).toBeVisible();
+  await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li-t').last().locator('.pixiv-utils-list-toggle'))
+    .toHaveClass(/is-expanded/);
+
+  await page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b input.gc-c').first().fill('edited-tag');
+
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS[0]))
+    .toBe('edited-tag');
 });
