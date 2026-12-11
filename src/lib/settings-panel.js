@@ -47,9 +47,13 @@
   const css = /*css*/`
   /** USERSCTIPT SETTINGS PANEL **/
   .us-settings {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
     width: var(--us-settings-width, min(780px, 96vw));
     max-width: 96vw;
     max-height: 92vh;
+    margin: auto;
     padding: 0;
     border: 0;
     border-radius: 12px;
