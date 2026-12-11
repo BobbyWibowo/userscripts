@@ -12,7 +12,7 @@ const SETTINGS_PANEL_PATH = 'src/lib/settings-panel.js';
 const installStubs = settings => {
   window.__pixivSettings = { ...settings };
 
-  window.GM_info = { script: { version: '1.8.3' } };
+  window.GM_info = { script: { version: '1.9.7' } };
   window.GM_getValue = (key, fallback) =>
     (Object.prototype.hasOwnProperty.call(window.__pixivSettings, key) ? window.__pixivSettings[key] : fallback);
   window.GM_setValue = (key, value) => {
@@ -927,6 +927,78 @@ test('sets the resolved locale attribute when settings language is auto', async 
   expect(locale.dialog).not.toBe('auto');
   expect(locale.dialog).toMatch(/^(en|ja|zh|zh-HK|zh-TW)$/);
   expect(locale.form).toBe(locale.dialog);
+});
+
+test('styles settings fields, tabs, and list controls consistently', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_BLOCKED_TAGS: ['alpha', 'bravo']
+  });
+  await openSettings(page);
+
+  const selectCursor = await page.locator('[data-key="SETTINGS_LANGUAGE"] select')
+    .evaluate(element => getComputedStyle(element).cursor);
+  const checkboxCursor = await page.locator('[data-key="MODE"] input[type="checkbox"]')
+    .evaluate(element => getComputedStyle(element).cursor);
+  expect(selectCursor).toBe('pointer');
+  expect(checkboxCursor).toBe('pointer');
+
+  const fonts = await page.evaluate(() => [
+    'FLOATING_TOOLTIPS_OPTIONS',
+    'SELECTORS_TAG_BUTTON',
+    'PIXIV_HIGHLIGHTED_COLOR'
+  ].map(id => getComputedStyle(document.getElementById(id)).fontFamily));
+  for (const font of fonts) expect(font).toContain('monospace');
+
+  const reloadBox = await page.locator('.pixiv-utils-reload-button').boundingBox();
+  const saveBox = await page.locator('.gc-f > .gc-bp').boundingBox();
+  expect(reloadBox.x).toBeLessThan(saveBox.x);
+
+  const inactive = page.locator('.gc-tb > button', { hasText: 'Filtering' });
+  const before = await inactive.evaluate(element => getComputedStyle(element).backgroundColor);
+  await inactive.hover();
+  const after = await inactive.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(after).not.toBe(before);
+
+  await inactive.click();
+  const list = page.locator('#PIXIV_BLOCKED_TAGS');
+  const listStyle = await list.locator('.gc-list-items').evaluate(element => ({
+    display: getComputedStyle(element).display,
+    gap: getComputedStyle(element).gap
+  }));
+  expect(listStyle.display).toBe('flex');
+  expect(listStyle.gap).not.toBe('0px');
+  expect(await list.locator('.pixiv-utils-list-position').first()
+    .evaluate(element => getComputedStyle(element).width)).toBe('60px');
+
+  const arrow = list.locator('.gc-li-h > .gc-ib').first();
+  const arrowBefore = await arrow.evaluate(element => getComputedStyle(element).backgroundColor);
+  await arrow.hover();
+  const arrowAfter = await arrow.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(arrowAfter).not.toBe(arrowBefore);
+
+  const remove = list.locator('.gc-li-h > .gc-bd').first();
+  const removeBefore = await remove.evaluate(element => getComputedStyle(element).backgroundColor);
+  await remove.hover();
+  const removeAfter = await remove.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(removeAfter).not.toBe(removeBefore);
+});
+
+test('updates the title, tabs, and active-tab styling after changing language', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('[data-key="SETTINGS_LANGUAGE"] select').selectOption('ja');
+
+  await expect(page.locator('.us-settings-title')).toContainText('設定');
+  await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.gc-tb > button')].map(tab => ({
+    selected: tab.getAttribute('aria-selected'),
+    background: getComputedStyle(tab).backgroundColor
+  })));
+  expect(tabs.filter(tab => tab.selected === 'true')).toHaveLength(1);
+  const active = tabs.find(tab => tab.selected === 'true');
+  const inactive = tabs.find(tab => tab.selected !== 'true');
+  expect(active.background).not.toBe(inactive.background);
 });
 
 test('appends live item counts to counted settings sections', async ({ page }) => {
