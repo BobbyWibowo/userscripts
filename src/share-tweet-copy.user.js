@@ -335,12 +335,14 @@
    * @type {Object}
    * @property {string} MODE 'DEV' || 'PROD'
    * @property {string} USER_TEMPLATE
+   * @property {string} LINK_HOST
    * @property {number|string} MAX_TWEET_WEIGHT
    * @property {number|string} MAX_TWEET_LINES
    */
   const ENV = {
     MODE: GM_getValue('ENV_MODE', 'PROD'),
     USER_TEMPLATE: GM_getValue('ENV_USER_TEMPLATE'),
+    LINK_HOST: GM_getValue('ENV_LINK_HOST', ''),
     MAX_TWEET_WEIGHT: GM_getValue('ENV_MAX_TWEET_WEIGHT'),
     MAX_TWEET_LINES: GM_getValue('ENV_MAX_TWEET_LINES')
   };
@@ -1199,6 +1201,27 @@
   ]);
 
   /**
+   * Normalizes the optional status-link host override.
+   * @param {string} value - Configured host or URL.
+   * @returns {string} Safe host, or empty when disabled/invalid.
+   */
+  function normalizeLinkHost (value) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    let url;
+    try {
+      url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    } catch {
+      return '';
+    }
+    if (!/^https?:$/.test(url.protocol) || !url.hostname) return '';
+    return url.host;
+  }
+
+  const LINK_HOST = normalizeLinkHost(ENV.LINK_HOST);
+
+  /**
    * Resolves an X/Twitter status link without accepting external lookalikes.
    * @param {HTMLAnchorElement} link - Status-like anchor.
    * @returns {string} Canonical origin and status path, or empty.
@@ -1214,7 +1237,8 @@
       return '';
     }
     const match = url.pathname.match(/^(.*\/status\/\d+)/);
-    return match ? `${url.origin}${match[1]}` : '';
+    if (!match) return '';
+    return `${LINK_HOST ? `https://${LINK_HOST}` : url.origin}${match[1]}`;
   }
 
   /**
