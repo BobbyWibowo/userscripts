@@ -1136,6 +1136,35 @@ test('restores dismissed settings edits and warns that they are unsaved', async 
   await expect(page.locator('.gc-p input[type="number"]:visible').first()).toHaveValue('2500');
 });
 
+test('warns before unload for open and dismissed pending settings edits', async ({ page }) => {
+  const beforeUnloadWarning = () => page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Advanced' }).click();
+  const field = page.locator('.gc-p input[type="number"]:visible').first();
+  const original = await field.inputValue();
+  expect(await beforeUnloadWarning()).toBe(false);
+
+  await field.fill('2500');
+  expect(await beforeUnloadWarning()).toBe(true);
+  await field.fill(original);
+  expect(await beforeUnloadWarning()).toBe(false);
+
+  await field.fill('2501');
+  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  expect(await beforeUnloadWarning()).toBe(true);
+
+  await openSettings(page);
+  await field.fill(original);
+  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  expect(await beforeUnloadWarning()).toBe(false);
+});
+
 test('warns about edits made after a save in the same session', async ({ page }) => {
   await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
   await openSettings(page);
