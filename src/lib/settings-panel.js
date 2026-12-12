@@ -107,7 +107,7 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font: 600 1rem/1.3 system-ui, sans-serif;
+    font: 600 16px/1.3 system-ui, sans-serif;
   }
   .us-settings-close {
     display: grid;
@@ -150,7 +150,7 @@
     border-bottom: 2px solid transparent;
     background: transparent;
     color: color-mix(in srgb, CanvasText 68%, transparent);
-    font: 500 0.875rem/1.2 system-ui, sans-serif;
+    font: 500 14px/1.2 system-ui, sans-serif;
     cursor: pointer;
   }
   .us-settings-tab[aria-selected="true"] {
@@ -187,7 +187,7 @@
   .us-settings-section-title {
     margin: 0;
     color: color-mix(in srgb, CanvasText 62%, transparent);
-    font: 600 0.72rem/1.3 system-ui, sans-serif;
+    font: 600 12px/1.3 system-ui, sans-serif;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
@@ -210,7 +210,7 @@
   }
   .us-settings-label {
     color: color-mix(in srgb, CanvasText 78%, transparent);
-    font: 500 0.875rem/1.3 system-ui, sans-serif;
+    font: 500 14px/1.3 system-ui, sans-serif;
   }
   .us-settings-field :is(input:not([type="checkbox"]), select, textarea) {
     width: 100%;
@@ -221,7 +221,7 @@
     border-radius: 6px;
     background: Canvas;
     color: CanvasText;
-    font: 400 0.875rem/1.35 system-ui, sans-serif;
+    font: 400 14px/1.35 system-ui, sans-serif;
   }
   .us-settings-field textarea {
     resize: vertical;
@@ -238,15 +238,15 @@
     gap: 7px;
     min-height: 34px;
     color: color-mix(in srgb, CanvasText 82%, transparent);
-    font: 400 0.875rem/1.35 system-ui, sans-serif;
+    font: 400 14px/1.35 system-ui, sans-serif;
   }
   .us-settings-description {
     color: color-mix(in srgb, CanvasText 62%, transparent);
-    font: 400 0.78rem/1.4 system-ui, sans-serif;
+    font: 400 13px/1.4 system-ui, sans-serif;
   }
   .us-settings-error {
     color: #d33;
-    font: 500 0.78rem/1.35 system-ui, sans-serif;
+    font: 500 13px/1.35 system-ui, sans-serif;
   }
   .us-settings-error:empty {
     display: none;
@@ -265,7 +265,7 @@
     border-radius: 6px;
     background: Canvas;
     color: CanvasText;
-    font: 600 0.875rem/1.2 system-ui, sans-serif;
+    font: 600 14px/1.2 system-ui, sans-serif;
     cursor: pointer;
   }
   .us-settings-button:hover {
@@ -310,11 +310,11 @@
   }
   .us-alert-title {
     margin: 0;
-    font: 600 1rem/1.3 system-ui, sans-serif;
+    font: 600 16px/1.3 system-ui, sans-serif;
   }
   .us-alert-message {
     color: color-mix(in srgb, CanvasText 78%, transparent);
-    font: 400 0.875rem/1.45 system-ui, sans-serif;
+    font: 400 14px/1.45 system-ui, sans-serif;
     white-space: pre-line;
   }
   .us-alert-actions {
