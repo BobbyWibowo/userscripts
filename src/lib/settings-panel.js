@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.1
+ * UserscriptSettings 0.1.2
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -40,7 +40,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.1';
+  const VERSION = '0.1.2';
   let uid = 0;
 
   const cloneValue = value => {
@@ -444,6 +444,7 @@
         throw new TypeError('SettingsPanel requires a storage adapter with get() and set().');
       }
       this._options = options;
+      this._uid = ++uid;
       this._fields = options.fields || {};
       this._storage = options.storage;
       this._labels = { ...defaultLabels, ...(options.labels || {}) };
@@ -777,7 +778,7 @@
 
     _makeField (state) {
       const { field, key } = state;
-      const id = this._options.fieldId?.(key) || `us-settings-field-${uid}-${key}`;
+      const id = this._options.fieldId?.(key) || `us-settings-field-${this._uid}-${key}`;
       const wrap = makeElement('fieldset', {
         class: this._class('field', 'us-settings-field'),
         dataset: { key }
@@ -796,7 +797,7 @@
           : field.description;
       }
       state.error = makeElement('div', {
-        id: `us-settings-error-${uid}-${key}`,
+        id: `us-settings-error-${this._uid}-${key}`,
         class: this._class('error', 'us-settings-error'),
         role: 'alert'
       });
@@ -836,7 +837,7 @@
       this._tabs = [];
       this._sectionNodes = [];
       this._tabNames = this._tokenizeTabs();
-      const titleId = `us-settings-title-${++uid}`;
+      const titleId = `us-settings-title-${this._uid}`;
       const dialog = makeElement('dialog', {
         class: this._class('dialog', 'us-settings'),
         'aria-labelledby': titleId
@@ -876,7 +877,7 @@
       if (hasTabs) {
         for (const [index, name] of tabNames.entries()) {
           const button = makeElement('button', {
-            id: `us-settings-tab-${uid}-${index}`,
+            id: `us-settings-tab-${this._uid}-${index}`,
             type: 'button',
             class: this._class('tab', 'us-settings-tab'),
             role: 'tab',
@@ -896,7 +897,7 @@
           });
           tabsHost.append(button);
           const pane = makeElement('section', {
-            id: `us-settings-pane-${uid}-${index}`,
+            id: `us-settings-pane-${this._uid}-${index}`,
             class: this._class('pane', 'us-settings-pane'),
             role: 'tabpanel',
             'aria-labelledby': button.id
@@ -1025,9 +1026,9 @@
       this._saveButton = saveButton;
       if (this._tabs.length > 1) {
         for (const [index, tab] of this._tabs.entries()) {
-          tab.button.id = `us-settings-tab-${uid}-${index}`;
-          tab.button.setAttribute('aria-controls', `us-settings-pane-${uid}-${index}`);
-          tab.pane.id = `us-settings-pane-${uid}-${index}`;
+          tab.button.id = `us-settings-tab-${this._uid}-${index}`;
+          tab.button.setAttribute('aria-controls', `us-settings-pane-${this._uid}-${index}`);
+          tab.pane.id = `us-settings-pane-${this._uid}-${index}`;
         }
       }
       this._rebaseVisibleValues();
