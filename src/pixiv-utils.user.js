@@ -29,7 +29,7 @@
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/core@1.8.0/dist/floating-ui.core.umd.min.js#sha256-ZZQNhmprbYMTlKS77ZntCjkzC6yYtkM4bZovh6Gh1do=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/dom@1.8.0/dist/floating-ui.dom.umd.min.js#sha256-YaRvlDxOmTeerwc0R4Ea7H6LjxINL2RjFuAbdpS8kKM=
-// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@bb8f415/src/lib/settings-panel.js#sha256=vykXnDi+4QZJyyWhymBF4jy6bIFQKBOBmWseto+0iu4=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@82dd00e/src/lib/settings-panel.js#sha256=9deZi9708EK9B2ukAe9UnlWHAOFMpM5YAZsVbLb9Xjg=
 // @noframes
 // ==/UserScript==
 
@@ -896,6 +896,9 @@
       'action.reset': 'Reset',
       'action.importExport': 'Import / Export',
       'action.close': 'Close',
+      'action.moveUp': 'Move up',
+      'action.moveDown': 'Move down',
+      'action.deleteItem': 'Delete item',
       'action.showBlockedItems': 'Show blocked items',
       'action.hideBlockedItems': 'Hide blocked items',
       'message.save': 'Settings saved. Reload the page to apply changes.',
@@ -928,7 +931,7 @@
     },
     ja: {
       // App and language.
-      settingsTitle: 'Pixiv Utils 設定',
+      settingsTitle: 'Pixiv Utils',
       'tab.General': '一般',
       'tab.Bookmarks': 'ブックマーク',
       'tab.Filtering': 'フィルタリング',
@@ -999,7 +1002,7 @@
       'rule.type': '種類',
       'rule.single': 'タグまたは正規表現',
       'rule.colored': '色付きグループ',
-      'rule.groupName': '',
+      'rule.groupName': 'グループ名',
       'rule.groupColor': 'グループの色',
       'rule.groupTags': 'グループ内のタグ',
       'rule.collapse': 'タグを折りたたむ',
@@ -1153,6 +1156,9 @@
       'action.reset': 'リセット',
       'action.importExport': 'インポート／エクスポート',
       'action.close': '閉じる',
+      'action.moveUp': '上へ移動',
+      'action.moveDown': '下へ移動',
+      'action.deleteItem': '項目を削除',
       'action.showBlockedItems': 'ブロックした作品を表示',
       'action.hideBlockedItems': 'ブロックした作品を非表示',
       'message.save': '設定を保存しました。反映するにはページを再読み込みしてください。',
@@ -1185,7 +1191,7 @@
     },
     zh: {
       // App and language.
-      settingsTitle: 'Pixiv Utils 设置',
+      settingsTitle: 'Pixiv Utils',
       'tab.General': '常规',
       'tab.Bookmarks': '收藏',
       'tab.Filtering': '内容过滤',
@@ -1256,7 +1262,7 @@
       'rule.type': '类型',
       'rule.single': '标签或正则表达式',
       'rule.colored': '颜色分组',
-      'rule.groupName': '',
+      'rule.groupName': '分组名称',
       'rule.groupColor': '分组颜色',
       'rule.groupTags': '分组内的标签',
       'rule.collapse': '收起标签',
@@ -1410,6 +1416,9 @@
       'action.reset': '重置',
       'action.importExport': '导入／导出',
       'action.close': '关闭',
+      'action.moveUp': '上移',
+      'action.moveDown': '下移',
+      'action.deleteItem': '删除项目',
       'action.showBlockedItems': '显示已屏蔽的作品',
       'action.hideBlockedItems': '隐藏已屏蔽的作品',
       'message.save': '设置已保存。请重新加载页面以应用更改。',
@@ -1442,7 +1451,7 @@
     },
     'zh-HK': {
       // App and language.
-      settingsTitle: 'Pixiv Utils 設定',
+      settingsTitle: 'Pixiv Utils',
       'tab.General': '一般',
       'tab.Bookmarks': '收藏',
       'tab.Filtering': '內容過濾',
@@ -1513,7 +1522,7 @@
       'rule.type': '類型',
       'rule.single': '標籤或正則表達式',
       'rule.colored': '顏色群組',
-      'rule.groupName': '',
+      'rule.groupName': '群組名稱',
       'rule.groupColor': '群組顏色',
       'rule.groupTags': '群組標籤',
       'rule.collapse': '摺疊標籤',
@@ -1667,6 +1676,9 @@
       'action.reset': '重設',
       'action.importExport': '匯入／匯出',
       'action.close': '關閉',
+      'action.moveUp': '上移',
+      'action.moveDown': '下移',
+      'action.deleteItem': '刪除項目',
       'action.showBlockedItems': '顯示已封鎖的作品',
       'action.hideBlockedItems': '隱藏已封鎖的作品',
       'message.save': '設定已儲存。請重新載入頁面以套用更改。',
@@ -1699,7 +1711,7 @@
     },
     'zh-TW': {
       // App and language.
-      settingsTitle: 'Pixiv Utils 設定',
+      settingsTitle: 'Pixiv Utils',
       'tab.General': '一般',
       'tab.Bookmarks': '收藏',
       'tab.Filtering': '內容篩選',
@@ -1770,7 +1782,7 @@
       'rule.type': '類型',
       'rule.single': '標籤或正規表示式',
       'rule.colored': '色彩群組',
-      'rule.groupName': '',
+      'rule.groupName': '群組名稱',
       'rule.groupColor': '群組顏色',
       'rule.groupTags': '群組內標籤',
       'rule.collapse': '收合標籤',
@@ -1924,6 +1936,9 @@
       'action.reset': '重設',
       'action.importExport': '匯入／匯出',
       'action.close': '關閉',
+      'action.moveUp': '上移',
+      'action.moveDown': '下移',
+      'action.deleteItem': '刪除項目',
       'action.showBlockedItems': '顯示遭封鎖的作品',
       'action.hideBlockedItems': '隱藏遭封鎖的作品',
       'message.save': '設定已儲存。請重新載入頁面以套用變更。',
@@ -3132,6 +3147,32 @@
     }
   });
 
+  const createListControlIcon = kind => {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(namespace, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    if (kind === 'drag') {
+      for (const y of [4, 8, 12]) {
+        for (const x of [6, 10]) {
+          const dot = document.createElementNS(namespace, 'circle');
+          dot.setAttribute('cx', String(x));
+          dot.setAttribute('cy', String(y));
+          dot.setAttribute('r', '1.25');
+          svg.append(dot);
+        }
+      }
+      return svg;
+    }
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', kind === 'close'
+      ? 'M4 4l8 8M12 4l-8 8'
+      : kind === 'up' ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4');
+    svg.append(path);
+    return svg;
+  };
+
   // Shared collapsible renderer for every list field. Large lists
   // start as summary rows; a row's schema fields are built only when expanded.
   // Legacy list classes are retained so existing list-order, count, highlight,
@@ -3209,18 +3250,24 @@
         sync();
       };
       head.append(title);
-      for (const [label, handler] of [['↑', () => move(-1)], ['↓', () => move(1)]]) {
+      for (const [direction, handler] of [[-1, () => move(-1)], [1, () => move(1)]]) {
         const button = document.createElement('button');
+        const label = tr(direction < 0 ? 'action.moveUp' : 'action.moveDown');
         button.type = 'button';
-        button.className = 'gc-ib';
-        button.textContent = label;
+        button.className = 'gc-ib pixiv-utils-list-move';
+        button.dataset.listMove = direction < 0 ? 'up' : 'down';
+        button.setAttribute('aria-label', label);
+        button.title = label;
+        button.append(createListControlIcon(direction < 0 ? 'up' : 'down'));
         button.addEventListener('click', handler);
         head.append(button);
       }
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'gc-ib gc-bd';
-      remove.textContent = '✕';
+      remove.setAttribute('aria-label', tr('action.deleteItem'));
+      remove.title = tr('action.deleteItem');
+      remove.append(createListControlIcon('close'));
       remove.addEventListener('click', () => {
         row.remove();
         for (const item of items.children) item._refresh?.();
@@ -3336,6 +3383,11 @@
         row.append(body);
         syncColoredGroupToggles(body);
         syncSettingsSectionCounts();
+        // Nested lists are created lazily with this body, so they need the
+        // same reorder controls and drag handlers as top-level lists.
+        queueMicrotask(() => {
+          if (settingsPanel?.isOpen) initListOrderControls(settingsPanel);
+        });
         return body;
       };
 
@@ -4230,7 +4282,7 @@
         item.dispatchEvent(new Event('input', { bubbles: true }));
       };
       const onDragStart = event => {
-        if (!event.target.matches?.('.pixiv-utils-drag-handle')) return;
+        if (!event.target.closest?.('.pixiv-utils-drag-handle')) return;
         const item = draggedListItem(event);
         if (!item?.parentElement?.classList.contains('gc-list-items')) return;
         state.dragging = item;
@@ -4270,13 +4322,14 @@
       // destination logic for touch-pointer dragging, keeping index input as a
       // keyboard-accessible fallback on all devices.
       const onPointerDown = event => {
-        if (event.pointerType !== 'touch' || !event.target.matches?.('.pixiv-utils-drag-handle')) return;
+        const handle = event.target.closest?.('.pixiv-utils-drag-handle');
+        if (event.pointerType !== 'touch' || !handle) return;
         const item = draggedListItem(event);
         if (!item?.parentElement?.classList.contains('gc-list-items')) return;
         event.preventDefault();
         state.touchDrag = { item, pointerId: event.pointerId };
         item.classList.add('pixiv-utils-dragging');
-        try { event.target.setPointerCapture?.(event.pointerId); } catch {}
+        try { handle.setPointerCapture?.(event.pointerId); } catch {}
       };
       const onPointerMove = event => {
         const drag = state.touchDrag;
@@ -4306,8 +4359,8 @@
       // The legacy list ↑/↓ buttons reorder with insertBefore, bypassing
       // moveItem. Capture the click so the observer can reveal the item after.
       const onListArrowClick = event => {
-        const button = event.target.closest?.('.gc-li-h > .gc-ib');
-        if (!button || !/^[↑↓]$/.test(button.textContent.trim())) return;
+        const button = event.target.closest?.('.gc-li-h > .pixiv-utils-list-move');
+        if (!button) return;
         const item = button.closest('.gc-li');
         if (item?.parentElement?.classList.contains('gc-list-items')) {
           state.arrowMovedItem = item;
@@ -4393,7 +4446,7 @@
         const handle = document.createElement('button');
         handle.type = 'button';
         handle.className = 'pixiv-utils-drag-handle';
-        handle.textContent = '≡';
+        handle.append(createListControlIcon('drag'));
         handle.title = tr('list.drag');
         handle.setAttribute('aria-label', tr('list.drag'));
         handle.draggable = true;
@@ -4539,6 +4592,18 @@
     dialog.pixiv-utils-alert.pixiv-utils-edit-bookmark-panel[open]::backdrop,
     dialog.gc-p[open]::backdrop {
       opacity: 0;
+    }
+  }
+  html.pixiv-utils-settings-reinit dialog.gc-p,
+  html.pixiv-utils-settings-reinit dialog.gc-p::backdrop {
+    transition: none !important;
+  }
+  @starting-style {
+    html.pixiv-utils-settings-reinit dialog.gc-p[open] {
+      opacity: 1;
+    }
+    html.pixiv-utils-settings-reinit dialog.gc-p[open]::backdrop {
+      opacity: 1;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -5064,7 +5129,11 @@
     color: var(--pixiv-utils-ui-text);
     font: inherit;
   }
-  .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button:hover {
+  .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button {
+    color: var(--pixiv-utils-ui-muted);
+    font-size: 11px;
+  }
+  .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button:hover:not(:disabled) {
     border-color: var(--pixiv-utils-ui-accent);
     background: var(--pixiv-utils-ui-raised);
   }
@@ -5100,22 +5169,34 @@
   }
   .gc-p .gc-li-h > .gc-ib,
   .gc-p .gc-li-h > .gc-bd {
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 0 auto;
     min-width: 28px;
     min-height: 28px;
-    padding: 2px 5px;
+    padding: 0;
     border: 0;
     border-radius: 4px;
     background: transparent;
     color: var(--pixiv-utils-ui-muted);
+    font-size: 14px;
+    line-height: 1;
     cursor: pointer;
   }
   .gc-p .gc-li-h > .gc-ib:hover,
   .gc-p .gc-li-h > .gc-bd:hover {
     background: var(--pixiv-utils-ui-subtle);
     color: var(--pixiv-utils-ui-text);
+  }
+  .gc-p .gc-li-h > .gc-ib svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), select) {
     appearance: none;
@@ -5214,6 +5295,7 @@
   }
   .gc-p .gc-li-h {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
     padding: 4px 3px;
@@ -5225,8 +5307,14 @@
     border-bottom: 1px solid var(--pixiv-utils-ui-border);
   }
   .gc-p .gc-li-b {
-    padding: 5px 3px 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 7px 3px 5px;
     background: transparent;
+  }
+  .gc-p .gc-li-b[hidden] {
+    display: none !important;
   }
   .gc-p .gc-li-t {
     flex: 1 1 auto;
@@ -5258,6 +5346,8 @@
   }
   .gc-p .pixiv-utils-list-title {
     min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   /* Keep tab geometry stable; use a filled selected state instead of the
      active bottom underline, which clashed with the legacy tab strip. */
@@ -5300,10 +5390,10 @@
   .gc-p .pixiv-utils-settings-divider {
     border-top: 1px solid currentColor;
     opacity: 0.2;
-    margin: 7px 0 4px;
+    margin: 0;
   }
   .gc-p .pixiv-utils-global-note {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
     opacity: 0.8;
     margin: 0 0 5px;
@@ -5323,10 +5413,55 @@
   .gc-p .gc-g {
     margin-bottom: 0;
   }
-  .gc-p .gc-li-b > .gc-r .gc-g:has(input[id$="_regex"]) .gc-ck {
-    /* Match the label height of neighboring textboxes before the checkbox. */
-    padding-top: 23px;
+  .gc-p .us-settings-label,
+  .gc-p .gc-g > label {
+    font-size: 14px;
+  }
+  .gc-p .us-settings-check {
+    min-height: 30px;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .gc-p .us-settings-description {
+    font-size: 13px;
+  }
+  .gc-p .us-settings-pane .us-settings-section .us-settings-field {
+    gap: 4px;
+  }
+  .gc-p .us-settings-pane .us-settings-section .us-settings-field + .us-settings-field {
+    margin-top: 0;
+  }
+  .gc-p .gc-li-b > .gc-r {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .gc-p .gc-li-b > .gc-r > .gc-g {
+    flex: 1 1 160px;
+  }
+  .gc-p .gc-li-b > .gc-r > .gc-g:has(input[type="checkbox"]) {
+    align-self: flex-end;
+  }
+  .gc-p .gc-li-b .gc-ck {
+    display: flex;
     align-items: center;
+    gap: 8px;
+    min-height: var(--pixiv-utils-ui-control-height, 36px);
+    padding-top: 0;
+    font-size: 14px;
+  }
+  .gc-p .gc-li-b .gc-g {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .gc-p .gc-li-b .gc-g[hidden] {
+    display: none;
+  }
+  .gc-p .gc-li-b .gc-g > label:not(.gc-ck):not(.pixiv-utils-group-toggle) {
+    display: block;
+    margin-bottom: 0;
   }
   .gc-p .pixiv-utils-text-editor {
     display: flex;
@@ -5338,7 +5473,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .gc-p .pixiv-utils-empty-override input {
     width: auto;
@@ -5353,7 +5488,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .gc-p .pixiv-utils-date-editor select,
   .gc-p .pixiv-utils-date-editor input {
@@ -5367,7 +5502,7 @@
   }
   .gc-p .pixiv-utils-date-preview {
     grid-column: 1 / -1;
-    font-size: 12px;
+    font-size: 13px;
     opacity: 0.85;
     padding: 8px;
   }
@@ -5452,7 +5587,7 @@
   .gc-p .gc-li-b > .gc-r:has(> .gc-g input[id$="_value"]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 78px 74px;
-    align-items: start;
+    align-items: end;
     gap: 8px;
   }
   .gc-p .gc-li-b > .gc-r:has(> .gc-g input[id$="_value"]) > .gc-g {
@@ -5476,13 +5611,13 @@
     align-items: center;
     gap: 6px;
     min-height: var(--pixiv-utils-ui-control-height, 36px);
-    margin-bottom: 4px;
+    margin-bottom: 3px;
     padding: 5px 9px;
     border: 1px solid var(--pixiv-utils-ui-border);
     border-radius: var(--pixiv-utils-ui-control-radius, 6px);
     background: var(--pixiv-utils-ui-surface);
     color: var(--pixiv-utils-ui-text);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     opacity: 1;
     cursor: pointer;
@@ -5513,7 +5648,7 @@
     background: transparent;
     color: var(--pixiv-utils-ui-accent);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease;
   }
@@ -5543,13 +5678,32 @@
     padding: 3px 2px;
     margin-right: 6px;
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
     text-align: center;
   }
   .gc-p .pixiv-utils-drag-handle {
-    flex: 0 0 auto; font: inherit; font-size: 20px; line-height: 1;
-    border: 0; padding: 2px 5px; background: transparent;
-    cursor: grab; touch-action: none; user-select: none;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 28px;
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--pixiv-utils-ui-muted);
+    line-height: 0;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .gc-p .pixiv-utils-drag-handle svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+  .gc-p .pixiv-utils-drag-handle:hover {
+    color: var(--pixiv-utils-ui-text);
   }
   .gc-p .pixiv-utils-drag-handle:active {
     cursor: grabbing;
@@ -5578,7 +5732,7 @@
   .gc-p .pixiv-utils-backup textarea {
     width: 100%; min-height: 260px; box-sizing: border-box;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
-    font-size: 12px !important;
+    font-size: 13px !important;
     line-height: 1.5 !important;
     resize: vertical;
   }
@@ -5588,7 +5742,7 @@
   ),
   .gc-p textarea[id="FLOATING_TOOLTIPS_OPTIONS"] {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
-    font-size: 12px !important;
+    font-size: 13px !important;
     line-height: 1.5 !important;
     resize: vertical;
   }
@@ -5598,7 +5752,10 @@
   ) {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace !important;
   }
-  .gc-p[data-pixiv_utils_locale="en"] .pixiv-utils-settings-count,
+  .gc-p[data-pixiv_utils_locale="en"] .pixiv-utils-settings-count {
+    font-size: 13px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
   .gc-p[data-pixiv_utils_locale="en"] input[type="number"] {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   }
@@ -5670,9 +5827,6 @@
     }
     .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select) {
       min-height: 44px;
-    }
-    .gc-p .gc-li-h {
-      flex-wrap: wrap;
     }
     .gc-p .pixiv-utils-backup-buttons {
       align-items: stretch;
@@ -5775,6 +5929,16 @@
     initListOrderControls(panel);
     syncSettingsSectionCounts(panel);
     restoreSettingsView(panel);
+  };
+
+  const reinitSettingsPanel = locale => {
+    const root = document.documentElement;
+    root.classList.add('pixiv-utils-settings-reinit');
+    settingsPanel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
+    settingsPanelLocale = locale;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      root.classList.remove('pixiv-utils-settings-reinit');
+    }));
   };
 
   const setupSettingsPanelListeners = panel => {
@@ -5880,8 +6044,7 @@
             settingsUiLocale = locale;
             queueMicrotask(() => {
               if (!settingsPanel?.isOpen) return;
-              settingsPanel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
-              settingsPanelLocale = locale;
+              reinitSettingsPanel(locale);
             });
           },
           onSave: () => {
@@ -5898,8 +6061,7 @@
             const locale = resolveSettingsLocale(ENV_DEFAULTS.SETTINGS_LANGUAGE);
             if (locale !== settingsUiLocale) {
               settingsUiLocale = locale;
-              settingsPanel.reinit(makeSettingsDefinitions(), settingsPanelTitle());
-              settingsPanelLocale = locale;
+              reinitSettingsPanel(locale);
             }
             showAlert(tr('message.reset'));
           }
