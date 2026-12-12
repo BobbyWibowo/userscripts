@@ -872,7 +872,7 @@ test('raises settings controls to 44px in a mobile viewport', async ({ page }) =
 test('starts colored highlight groups collapsed', async ({ page }) => {
   await openFixture(page, {
     SETTINGS_LANGUAGE: 'en',
-    PIXIV_HIGHLIGHTED_TAGS: [{ name: 'Test group', tags: ['test-tag'], color: '#32cd32' }]
+    PIXIV_HIGHLIGHTED_TAGS: [{ name: 'Test group', tags: ['test-tag', 'other-tag'], color: '#32cd32' }]
   });
   await openSettings(page);
   await page.locator('.gc-tb > button', { hasText: 'Highlights' }).click();
@@ -890,6 +890,44 @@ test('starts colored highlight groups collapsed', async ({ page }) => {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(await toggle.evaluate(element =>
     element.parentElement.classList.contains('pixiv-utils-nested-collapsed'))).toBe(false);
+
+  const groupLayout = await toggle.evaluate(element => {
+    const button = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect();
+    const list = element.nextElementSibling;
+    const items = list.querySelector('.gc-list-items');
+    const add = list.querySelector('.gc-list-add');
+    return {
+      display: getComputedStyle(element).display,
+      align: getComputedStyle(element).alignItems,
+      textCenterOffset: Math.abs(
+        (text.top + text.height / 2) - (button.top + button.height / 2)
+      ),
+      topGap: list.getBoundingClientRect().top - button.bottom,
+      bottomGap: add.getBoundingClientRect().top - items.getBoundingClientRect().bottom
+    };
+  });
+  expect(groupLayout.display).toBe('flex');
+  expect(groupLayout.align).toBe('center');
+  expect(groupLayout.textCenterOffset).toBeLessThan(1);
+  expect(Math.abs(groupLayout.topGap - groupLayout.bottomGap)).toBeLessThan(1);
+
+  const nestedList = page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-list[id$="_tags"]').first();
+  const nestedHandles = nestedList.locator('.pixiv-utils-drag-handle');
+  await expect(nestedHandles).toHaveCount(2);
+  expect(await nestedHandles.first().getAttribute('draggable')).toBe('true');
+  expect(await nestedHandles.first().locator('svg').count()).toBe(1);
+  await expect(nestedList.locator('.pixiv-utils-list-position')).toHaveCount(2);
+  await expect(nestedList.locator('.pixiv-utils-list-position').nth(1)).toHaveValue('2');
+
+  const nestedItems = nestedList.locator(':scope > .gc-list-items > .gc-li');
+  await nestedItems.nth(1).locator('.pixiv-utils-drag-handle').dragTo(
+    nestedItems.nth(0),
+    { targetPosition: { x: 10, y: 1 } }
+  );
+  await expect(nestedList.locator('.pixiv-utils-list-title').first()).toHaveText('other-tag');
 });
 
 test('opens a new group item when its type changes to group', async ({ page }) => {
@@ -934,6 +972,7 @@ test('styles settings fields, tabs, and list controls consistently', async ({ pa
     SETTINGS_LANGUAGE: 'en',
     PIXIV_BLOCKED_TAGS: ['alpha', 'bravo']
   });
+  await page.addStyleTag({ content: 'html { font-size: 14px; }' });
   await openSettings(page);
 
   const selectCursor = await page.locator('[data-key="SETTINGS_LANGUAGE"] select')
@@ -950,9 +989,47 @@ test('styles settings fields, tabs, and list controls consistently', async ({ pa
   ].map(id => getComputedStyle(document.getElementById(id)).fontFamily));
   for (const font of fonts) expect(font).toContain('monospace');
 
+  const checkboxDividerGap = await page.evaluate(() => {
+    for (const divider of document.querySelectorAll('.pixiv-utils-settings-divider')) {
+      const previous = divider.previousElementSibling;
+      if (!previous?.matches('.us-settings-field') ||
+        !previous.querySelector('input[type="checkbox"]')) continue;
+      return divider.getBoundingClientRect().top - previous.getBoundingClientRect().bottom;
+    }
+    return null;
+  });
+  expect(checkboxDividerGap).not.toBeNull();
+  expect(checkboxDividerGap).toBeLessThanOrEqual(8);
+
   const reloadBox = await page.locator('.pixiv-utils-reload-button').boundingBox();
   const saveBox = await page.locator('.gc-f > .gc-bp').boundingBox();
   expect(reloadBox.x).toBeLessThan(saveBox.x);
+
+  const fontSizes = await page.evaluate(() => {
+    const px = selector => getComputedStyle(document.querySelector(selector)).fontSize;
+    return {
+      title: px('.us-settings-title'),
+      tab: px('.us-settings-tab'),
+      label: px('.us-settings-label'),
+      control: px('#SETTINGS_LANGUAGE'),
+      textInput: px('input[type="text"]'),
+      numberInput: px('#WAIT_FOR_POLL'),
+      description: px('.us-settings-description'),
+      listAdd: px('.gc-list-add'),
+      monospace: px('#SELECTORS_TAG_BUTTON')
+    };
+  });
+  expect(fontSizes).toEqual({
+    title: '16px',
+    tab: '14px',
+    label: '14px',
+    control: '14px',
+    textInput: '14px',
+    numberInput: '14px',
+    description: '13px',
+    listAdd: '14px',
+    monospace: '13px'
+  });
 
   const inactive = page.locator('.gc-tb > button', { hasText: 'Filtering' });
   const before = await inactive.evaluate(element => getComputedStyle(element).backgroundColor);
@@ -977,19 +1054,100 @@ test('styles settings fields, tabs, and list controls consistently', async ({ pa
   const arrowAfter = await arrow.evaluate(element => getComputedStyle(element).backgroundColor);
   expect(arrowAfter).not.toBe(arrowBefore);
 
+  const iconCenter = await arrow.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const icon = range.getBoundingClientRect();
+    const button = element.getBoundingClientRect();
+    return {
+      x: Math.abs((icon.left + icon.width / 2) - (button.left + button.width / 2)),
+      y: Math.abs((icon.top + icon.height / 2) - (button.top + button.height / 2))
+    };
+  });
+  expect(iconCenter.x).toBeLessThan(1);
+  expect(iconCenter.y).toBeLessThan(1);
+  expect(await arrow.getAttribute('aria-label')).toBe('Move up');
+  expect(await arrow.locator('svg').count()).toBe(1);
+
   const remove = list.locator('.gc-li-h > .gc-bd').first();
+  expect(await remove.locator('svg').count()).toBe(1);
+  expect(await remove.getAttribute('aria-label')).toBe('Delete item');
   const removeBefore = await remove.evaluate(element => getComputedStyle(element).backgroundColor);
   await remove.hover();
   const removeAfter = await remove.evaluate(element => getComputedStyle(element).backgroundColor);
   expect(removeAfter).not.toBe(removeBefore);
+
+  await list.locator('.gc-li-t').first().click();
+  const expanded = await list.locator('.gc-li-b .gc-ck').first().evaluate(element => ({
+    display: getComputedStyle(element).display,
+    fontSize: getComputedStyle(element).fontSize
+  }));
+  expect(expanded.display).toBe('flex');
+  expect(expanded.fontSize).toBe('14px');
+  expect(await list.locator('.gc-li-b input.gc-c').first()
+    .evaluate(element => getComputedStyle(element).fontSize)).toBe('14px');
+  const expandedAlignment = await list.locator('.gc-li-b .gc-r').first().evaluate(row => {
+    const value = row.querySelector('input[id$="_value"]');
+    const regex = row.querySelector('input[id$="_regex"]');
+    const valueRect = value.getBoundingClientRect();
+    const regexRect = regex.getBoundingClientRect();
+    return Math.abs(
+      (valueRect.top + valueRect.height / 2) - (regexRect.top + regexRect.height / 2)
+    );
+  });
+  expect(expandedAlignment).toBeLessThan(3);
+  expect(await page.locator('.pixiv-utils-reload-button')
+    .evaluate(element => getComputedStyle(element).fontSize)).toBe('11px');
+});
+
+test('keeps long list item titles and controls on one header row', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_BLOCKED_TAGS: ['a-very-long-tag-name-'.repeat(12)]
+  });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+
+  const layout = await page.locator('#PIXIV_BLOCKED_TAGS .gc-li-h').first().evaluate(head => {
+    const rect = selector => head.querySelector(selector).getBoundingClientRect();
+    const rects = [
+      rect('.pixiv-utils-list-position'),
+      rect('.gc-li-t'),
+      ...[...head.querySelectorAll('.pixiv-utils-list-move')].map(button => button.getBoundingClientRect()),
+      rect('.gc-bd')
+    ];
+    return {
+      flexWrap: getComputedStyle(head).flexWrap,
+      height: head.getBoundingClientRect().height,
+      centerSpread: Math.max(...rects.map(box => box.top + box.height / 2)) -
+        Math.min(...rects.map(box => box.top + box.height / 2)),
+      order: rects.map(box => box.left)
+    };
+  });
+
+  expect(layout.flexWrap).toBe('nowrap');
+  expect(layout.centerSpread).toBeLessThan(2);
+  expect(layout.height).toBeGreaterThan(40);
+  expect(layout.order).toEqual([...layout.order].sort((a, b) => a - b));
 });
 
 test('updates the title, tabs, and active-tab styling after changing language', async ({ page }) => {
   await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
   await openSettings(page);
+  await page.evaluate(() => {
+    window.__settingsTransitionRuns = [];
+    document.addEventListener('transitionrun', event => {
+      if (event.target instanceof Element && event.target.matches('dialog.gc-p')) {
+        window.__settingsTransitionRuns.push(event.propertyName);
+      }
+    }, true);
+  });
   await page.locator('[data-key="SETTINGS_LANGUAGE"] select').selectOption('ja');
+  await page.waitForTimeout(300);
 
-  await expect(page.locator('.us-settings-title')).toContainText('設定');
+  expect(await page.evaluate(() => window.__settingsTransitionRuns)).toEqual([]);
+  await expect(page.locator('.us-settings-title')).toContainText('Pixiv Utils');
   await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
   const tabs = await page.evaluate(() => [...document.querySelectorAll('.gc-tb > button')].map(tab => ({
     selected: tab.getAttribute('aria-selected'),
@@ -1341,6 +1499,11 @@ test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
     .toHaveClass(/is-expanded/);
 
   await page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b input.gc-c').first().fill('edited-tag');
+
+  await firstRuleRow.locator('.gc-li-t').click();
+  await expect(firstRuleRow.locator('.gc-li-b')).toBeHidden();
+  expect(await firstRuleRow.locator('.gc-li-h').evaluate(head =>
+    getComputedStyle(head).borderBottomWidth)).toBe('0px');
 
   await page.locator('.gc-f > button', { hasText: 'Save' }).click();
   await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
