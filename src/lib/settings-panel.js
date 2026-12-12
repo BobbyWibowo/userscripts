@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.2
+ * UserscriptSettings 0.1.3
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -40,7 +40,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.2';
+  const VERSION = '0.1.3';
   let uid = 0;
 
   const cloneValue = value => {
@@ -1044,9 +1044,11 @@
       if (!state) return;
       const fieldState = this._states.get(state.dataset.key);
       if (!fieldState) return;
-      fieldState.value = valueFromControl(fieldState, this);
+      const value = valueFromControl(fieldState, this);
+      const changed = stableJson(fieldState.value) !== stableJson(value);
+      fieldState.value = value;
       this._setFieldError(fieldState, '');
-      this._notifyChange(fieldState.key, fieldState.value);
+      if (changed) this._notifyChange(fieldState.key, value);
     }
 
     _clearErrors () {
