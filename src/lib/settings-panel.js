@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.0
+ * UserscriptSettings 0.1.1
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -40,7 +40,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.1.1';
   let uid = 0;
 
   const cloneValue = value => {
@@ -395,7 +395,9 @@
     reset: 'Reset',
     ok: 'OK',
     saved: 'Settings saved',
-    saveNotice: 'Reload the page to apply your changes.'
+    saveNotice: 'Reload the page to apply your changes.',
+    notice: 'Notice',
+    confirm: 'Confirm'
   };
 
   const resolveText = (value, panel) =>
@@ -570,11 +572,21 @@
       return values;
     }
 
+    _rebaseVisibleValues () {
+      for (const state of this._states.values()) {
+        if (this._pending && Object.hasOwn(this._pending, state.key)) continue;
+        const value = valueFromControl(state, this);
+        state.value = cloneValue(value);
+        this._baseline[state.key] = stableJson(value);
+        this._baselineValues[state.key] = cloneValue(value);
+      }
+    }
+
     _hasUnsavedChanges () {
       const values = this.isOpen ? this._values() : this._pending;
       if (!values) return false;
       return Object.entries(this._baseline).some(([key, baseline]) =>
-        stableJson(values[key]) !== baseline);
+        this._fields[key]?.save !== false && stableJson(values[key]) !== baseline);
     }
 
     _text (value) {
@@ -600,6 +612,17 @@
     _setFieldError (state, message) {
       state.error.textContent = message || '';
       state.wrap.dataset.invalid = message ? 'true' : 'false';
+      const control = state.control;
+      if (!control) return;
+      if (message) {
+        control.setAttribute('aria-invalid', 'true');
+        control.setAttribute('aria-describedby', state.error.id);
+      } else {
+        control.removeAttribute('aria-invalid');
+        if (control.getAttribute('aria-describedby') === state.error.id) {
+          control.removeAttribute('aria-describedby');
+        }
+      }
     }
 
     _refreshDescriptions () {
@@ -637,14 +660,14 @@
 
     _refreshVisibility () {
       const values = this._values();
-      let activeHidden = false;
+      let activeVisible = false;
       for (const state of this._states.values()) {
         const visible = !state.field.depends || Boolean(state.field.depends(values, this));
         state.wrap.hidden = !visible;
         state.wrap.disabled = !visible || Boolean(state.field.disabled);
-        if (!visible && state.tabIndex === this._activeTab) activeHidden = true;
+        if (visible && state.tabIndex === this._activeTab) activeVisible = true;
       }
-      if (activeHidden) {
+      if (!activeVisible) {
         const next = this._tabs.findIndex((tab, index) =>
           index !== this._activeTab && tab.fields.some(key => !this._states.get(key).wrap.hidden));
         if (next >= 0) this._activateTab(next);
@@ -691,7 +714,6 @@
           panel: this
         });
         if (!control.id) control.id = id;
-        if (field.set) field.set(control, value, this);
         return control;
       }
       const type = field.type || 'text';
@@ -762,6 +784,7 @@
       });
       const control = this._makeControl(state, id);
       state.control = control;
+      if (field.set) field.set(control, state.value, this);
       state.wrap = wrap;
       state.tabIndex = this._tabIndexFor(key);
       if (field.description) {
@@ -773,9 +796,13 @@
           : field.description;
       }
       state.error = makeElement('div', {
+        id: `us-settings-error-${uid}-${key}`,
         class: this._class('error', 'us-settings-error'),
         role: 'alert'
       });
+      const labelFor = typeof field.labelFor === 'function'
+        ? field.labelFor(control, this)
+        : field.labelFor;
       if ((field.type || 'text') === 'checkbox' && !field.render) {
         const label = makeElement('label', {
           class: this._class('checkbox', 'us-settings-check')
@@ -787,7 +814,7 @@
       } else {
         const label = makeElement('label', {
           class: this._class('label', 'us-settings-label'),
-          for: control.id || id
+          for: labelFor || control.id || id
         });
         label.textContent = this._fieldLabel(field, key);
         state.labelNode = label;
@@ -818,8 +845,7 @@
       if (this._height) dialog.style.setProperty('--us-settings-height', this._height);
       if (this._accent) dialog.style.setProperty('--us-settings-accent', this._accent);
       const form = makeElement('form', {
-        class: this._class('form', 'us-settings-form'),
-        method: 'dialog'
+        class: this._class('form', 'us-settings-form')
       });
       const title = makeElement('h2', {
         id: titleId,
@@ -850,6 +876,7 @@
       if (hasTabs) {
         for (const [index, name] of tabNames.entries()) {
           const button = makeElement('button', {
+            id: `us-settings-tab-${uid}-${index}`,
             type: 'button',
             class: this._class('tab', 'us-settings-tab'),
             role: 'tab',
@@ -869,10 +896,12 @@
           });
           tabsHost.append(button);
           const pane = makeElement('section', {
+            id: `us-settings-pane-${uid}-${index}`,
             class: this._class('pane', 'us-settings-pane'),
             role: 'tabpanel',
             'aria-labelledby': button.id
           });
+          button.setAttribute('aria-controls', pane.id);
           const stateTab = { name, button, pane, fields: [] };
           this._tabs.push(stateTab);
           pane.hidden = index !== 0;
@@ -972,12 +1001,20 @@
       actions.append(cancelButton, saveButton);
       form.append(bodyHost, actions);
       dialog.append(form);
+      form.addEventListener('submit', event => event.preventDefault());
       dialog.addEventListener('cancel', event => {
         event.preventDefault();
         this.close(false);
       });
       dialog.addEventListener('click', event => {
         if (event.target === dialog) this.close(false);
+      });
+      dialog.addEventListener('close', () => {
+        if (dialog._usClosing) {
+          dialog._usClosing = false;
+          return;
+        }
+        if (this._dialog === dialog) this.close(false);
       });
       form.addEventListener('input', event => this._onEdit(event));
       form.addEventListener('change', event => this._onEdit(event));
@@ -987,13 +1024,13 @@
       this._body = body;
       this._saveButton = saveButton;
       if (this._tabs.length > 1) {
-        this._tabs[0].button.id = `us-settings-tab-${uid}-0`;
         for (const [index, tab] of this._tabs.entries()) {
           tab.button.id = `us-settings-tab-${uid}-${index}`;
           tab.button.setAttribute('aria-controls', `us-settings-pane-${uid}-${index}`);
           tab.pane.id = `us-settings-pane-${uid}-${index}`;
         }
       }
+      this._rebaseVisibleValues();
       this._activateTab(0);
       this._refreshVisibility();
       return dialog;
@@ -1064,7 +1101,9 @@
       try {
         if (this._options.onBeforeSave &&
           await this._options.onBeforeSave(this._values(), this) === false) return false;
+        if (!this.isOpen) return false;
         if (!await this._validate()) return false;
+        if (!this.isOpen) return false;
         const values = this._values();
         this._persist(values);
         this._pending = null;
@@ -1093,6 +1132,15 @@
     async open (tab) {
       if (this._destroyed) throw new Error('SettingsPanel has been destroyed.');
       if (this.isOpen) return false;
+      if (this._dialog && !this._dialog.open) {
+        this._dialog.remove();
+        this._dialog = null;
+        this._form = null;
+        this._body = null;
+        this._tabs = [];
+        this._states.clear();
+        this._pending = null;
+      }
       this._returnFocus = document.activeElement;
       let dialog;
       if (this._cachedDialog) {
@@ -1112,16 +1160,18 @@
       document.body.append(dialog);
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
+      this.refreshText();
       if (tab) {
         const index = this._tabs.findIndex(state => state.name === tab);
         if (index >= 0) this._activateTab(index);
       }
       const firstControl = this._tabs[this._activeTab]?.pane.querySelector('input, select, textarea, button');
       firstControl?.focus?.();
-      this._options.onOpen?.(this);
-      return new Promise(resolve => {
+      const promise = new Promise(resolve => {
         this._resolveOpen = resolve;
       });
+      this._options.onOpen?.(this);
+      return promise;
     }
 
     close (saved = false) {
@@ -1135,6 +1185,7 @@
       }
       const dialog = this._dialog;
       const resolve = this._resolveOpen;
+      dialog._usClosing = true;
       if (dialog.open && typeof dialog.close === 'function') dialog.close();
       else dialog.removeAttribute('open');
       dialog.remove();
@@ -1150,23 +1201,31 @@
       this._form = null;
       this._body = null;
       if (!this._cacheBody) {
+        this._titleElement = null;
+        this._closeButton = null;
+        this._sectionNodes = [];
         this._saveButton = null;
+        this._cancelButton = null;
         this._resetButton = null;
       }
       this._resolveOpen = null;
       this._returnFocus?.focus?.();
       this._returnFocus = null;
-      this._options.onClose?.({
-        saved,
-        hasPending: Boolean(this._pending)
-      }, this);
-      resolve?.(saved);
+      try {
+        this._options.onClose?.({
+          saved,
+          hasPending: Boolean(this._pending)
+        }, this);
+      } finally {
+        resolve?.(saved);
+      }
     }
 
     async reset ({ save = true } = {}) {
       if (!this.isOpen) return false;
       if (this._options.onBeforeReset &&
         await this._options.onBeforeReset(this) === false) return false;
+      this._clearErrors();
       for (const [key, state] of this._states) {
         const value = this._defaultEditor(this._fields[key]);
         state.value = value;
@@ -1184,6 +1243,7 @@
       this._baseline = {};
       this._baselineValues = {};
       this._stored = {};
+      this._clearErrors();
       for (const state of this._states.values()) {
         const { field, key } = state;
         const stored = field.save === false
@@ -1205,6 +1265,7 @@
         this._baseline[key] = stableJson(persisted);
         this._baselineValues[key] = cloneValue(persisted);
       }
+      this._rebaseVisibleValues();
       this._refreshDescriptions();
       this._refreshVisibility();
     }
@@ -1217,6 +1278,7 @@
       this._baseline = {};
       this._baselineValues = {};
       this._stored = {};
+      this._clearErrors();
       for (const state of this._states.values()) {
         const { field, key } = state;
         const stored = field.save === false
@@ -1231,6 +1293,7 @@
         this._baseline[key] = stableJson(state.value);
         this._baselineValues[key] = cloneValue(state.value);
       }
+      this._rebaseVisibleValues();
       this._refreshDescriptions();
       this._refreshVisibility();
       this._activateTab(active);
@@ -1253,6 +1316,9 @@
       const values = this._values();
       const activeName = this._tabs[this._activeTab]?.name;
       const scrollTop = this._body?.scrollTop ?? 0;
+      const focusedKey = this._dialog?.contains(document.activeElement)
+        ? document.activeElement.closest('[data-key]')?.dataset.key
+        : null;
       const dialog = this._dialog;
       this._pending = values;
       this._tabs = [];
@@ -1271,6 +1337,9 @@
       const index = this._tabs.findIndex(tab => tab.name === activeName);
       if (index >= 0) this._activateTab(index);
       if (this._body) this._body.scrollTop = scrollTop;
+      const focused = focusedKey ? this._states.get(focusedKey)?.control : null;
+      const firstControl = this._tabs[this._activeTab]?.pane.querySelector('input, select, textarea, button');
+      (focused || firstControl)?.focus?.();
       this._options.onReinit?.(this);
       return true;
     }
@@ -1290,7 +1359,8 @@
     getChangedKeys () {
       const values = this._values();
       return Object.entries(this._baseline)
-        .filter(([key, baseline]) => stableJson(values[key]) !== baseline)
+        .filter(([key, baseline]) => this._fields[key]?.save !== false &&
+          stableJson(values[key]) !== baseline)
         .map(([key]) => key);
     }
 
@@ -1299,41 +1369,52 @@
       if (!state || !this.isOpen) return false;
       state.value = value;
       writeControl(state, value, this);
+      this._setFieldError(state, '');
       this._notifyChange(key, value);
       return true;
     }
 
     destroy () {
       if (this._destroyed) return;
-      this.close(false);
-      this._cachedDialog?.remove();
-      this._cachedDialog = null;
-      this._cachedForm = null;
-      this._cachedBody = null;
-      this._tabs = [];
-      this._states.clear();
-      this._destroyed = true;
-      window.removeEventListener('beforeunload', this._boundUnload);
+      try {
+        this.close(false);
+      } finally {
+        this._cachedDialog?.remove();
+        this._cachedDialog = null;
+        this._cachedForm = null;
+        this._cachedBody = null;
+        this._tabs = [];
+        this._states.clear();
+        this._destroyed = true;
+        window.removeEventListener('beforeunload', this._boundUnload);
+      }
     }
   }
 
   const runMessageDialog = (options = {}, panel = null, withCancel = false) => {
     if (typeof options === 'string') options = { message: options };
     ensureStyles();
-    const title = resolveText(options.title, panel) || (withCancel ? 'Confirm' : 'Notice');
+    const labels = panel?._labels || defaultLabels;
+    const title = resolveText(
+      options.title,
+      panel
+    ) || resolveText(withCancel ? labels.confirm : labels.notice, panel);
     const message = resolveText(options.message, panel);
-    const okLabel = resolveText(options.okLabel ?? defaultLabels.ok, panel);
+    const okLabel = resolveText(options.okLabel ?? labels.ok, panel);
     const cancelLabel = resolveText(
-      options.cancelLabel ?? defaultLabels.cancel,
+      options.cancelLabel ?? labels.cancel,
       panel
     );
     return new Promise(resolve => {
+      const titleId = `us-alert-title-${++uid}`;
+      const messageId = `us-alert-message-${uid}`;
       const dialog = makeElement('dialog', {
         class: 'us-alert',
-        'aria-labelledby': `us-alert-title-${++uid}`
+        role: 'alertdialog',
+        'aria-labelledby': titleId,
+        'aria-describedby': messageId
       });
       const form = makeElement('div', { class: 'us-alert-form' });
-      const titleId = dialog.getAttribute('aria-labelledby');
       form.append(
         makeElement('h2', {
           id: titleId,
@@ -1341,6 +1422,7 @@
           text: title
         }),
         makeElement('div', {
+          id: messageId,
           class: 'us-alert-message',
           text: message
         })
@@ -1355,8 +1437,9 @@
         resolve(value);
       };
       const actions = makeElement('div', { class: 'us-alert-actions' });
+      let cancel = null;
       if (withCancel) {
-        const cancel = makeElement('button', {
+        cancel = makeElement('button', {
           type: 'button',
           class: 'us-settings-button',
           text: cancelLabel
@@ -1383,7 +1466,7 @@
       document.body.append(dialog);
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
-      ok.focus();
+      (cancel || ok).focus();
     });
   };
 
