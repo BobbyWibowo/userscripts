@@ -558,4 +558,84 @@ describe('shared settings panel', () => {
     expect(document.querySelector('[data-key="VALUE"] input').value).toBe('initial');
     panel.close();
   });
+
+  it('prevents implicit form submission and labels each tab panel', async () => {
+    const panel = await createPanel({
+      title: 'Tabs',
+      storage: createStorage(),
+      fields: {
+        A: { type: 'text', default: 'a', tab: 'First' },
+        B: { type: 'text', default: 'b', tab: 'Second' }
+      }
+    });
+
+    panel.open();
+    const form = document.querySelector('.us-settings-form');
+    const submit = new Event('submit', { cancelable: true, bubbles: true });
+    form.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
+    expect(panel.isOpen).toBe(true);
+
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const panes = [...document.querySelectorAll('[role="tabpanel"]')];
+    expect(panes.map(pane => pane.getAttribute('aria-labelledby')))
+      .toEqual(tabs.map(tab => tab.id));
+    panel.close();
+  });
+
+  it('does not switch tabs when the active tab still has a visible field', async () => {
+    const panel = await createPanel({
+      title: 'Visibility',
+      storage: createStorage(),
+      fields: {
+        TOGGLE: { type: 'checkbox', default: false, tab: 'First' },
+        STAY: { type: 'text', default: 'stay', tab: 'First' },
+        DEP: { type: 'text', default: 'dep', tab: 'First', depends: values => !values.TOGGLE },
+        OTHER: { type: 'text', default: 'other', tab: 'Second' }
+      }
+    });
+
+    panel.open();
+    const toggle = document.querySelector('[data-key="TOGGLE"] input');
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(panel.activeTabIndex).toBe(0);
+    expect(document.querySelector('[data-key="DEP"]').hidden).toBe(true);
+    panel.close();
+  });
+
+  it('ignores save:false fields for dirty state and persistence', async () => {
+    const storage = createStorage();
+    const panel = await createPanel({
+      title: 'Ephemeral',
+      storage,
+      fields: {
+        EPHEMERAL: { type: 'text', default: '', save: false }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="EPHEMERAL"] input');
+    input.value = 'changed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(panel.hasUnsavedChanges()).toBe(false);
+    expect(await panel.save()).toBe(true);
+    expect(storage.set).not.toHaveBeenCalled();
+    panel.close();
+  });
+
+  it('does not mark a field without a default as dirty on first open', async () => {
+    const panel = await createPanel({
+      title: 'No default',
+      storage: createStorage(),
+      fields: {
+        VALUE: { type: 'text' }
+      }
+    });
+
+    panel.open();
+    expect(panel.get('VALUE')).toBe('');
+    expect(panel.hasUnsavedChanges()).toBe(false);
+    panel.close();
+  });
 });
