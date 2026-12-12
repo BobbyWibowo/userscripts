@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PREBUILT_KEY,
   cleanupPixivUtils,
@@ -10,16 +10,29 @@ import {
 // jsdom's requestAnimationFrame may be absent or never fire under vitest; the
 // settings panel enhancements rely on it for scroll restoration, so install a
 // deterministic timer-based implementation.
+const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
+const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
+const hadShowModal = 'showModal' in HTMLDialogElement.prototype;
+const hadClose = 'close' in HTMLDialogElement.prototype;
 globalThis.requestAnimationFrame = callback => setTimeout(() => callback(Date.now()), 16);
 globalThis.cancelAnimationFrame = id => clearTimeout(id);
 
 // jsdom lacks native <dialog> methods the userscript's prompt machinery uses.
-if (!('showModal' in HTMLDialogElement.prototype)) {
+if (!hadShowModal) {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 }
-if (!('close' in HTMLDialogElement.prototype)) {
+if (!hadClose) {
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 }
+
+afterAll(() => {
+  if (originalRequestAnimationFrame) globalThis.requestAnimationFrame = originalRequestAnimationFrame;
+  else delete globalThis.requestAnimationFrame;
+  if (originalCancelAnimationFrame) globalThis.cancelAnimationFrame = originalCancelAnimationFrame;
+  else delete globalThis.cancelAnimationFrame;
+  if (!hadShowModal) delete HTMLDialogElement.prototype.showModal;
+  if (!hadClose) delete HTMLDialogElement.prototype.close;
+});
 
 const openSettings = async pixiv => {
   const commands = pixiv.menuCommands.filter(entry => /Settings|設定|设置/.test(entry.label));

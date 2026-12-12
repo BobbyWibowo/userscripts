@@ -1144,7 +1144,8 @@ test('updates the title, tabs, and active-tab styling after changing language', 
     }, true);
   });
   await page.locator('[data-key="SETTINGS_LANGUAGE"] select').selectOption('ja');
-  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
   expect(await page.evaluate(() => window.__settingsTransitionRuns)).toEqual([]);
   await expect(page.locator('.us-settings-title')).toContainText('Pixiv Utils');
@@ -1454,7 +1455,8 @@ test('restores the settings scroll position when reopening a cached panel', asyn
     const body = document.querySelector('.gc-p > form > .gc-b');
     body.scrollTop = 320;
   });
-  await page.waitForTimeout(50);
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
   await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
   await expect(page.locator('.gc-p')).toHaveCount(0);

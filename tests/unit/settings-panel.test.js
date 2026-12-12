@@ -77,9 +77,44 @@ describe('shared settings panel', () => {
     expect(document.querySelector('[data-key="ENABLED"] input[type="checkbox"]').checked).toBe(true);
     expect(document.querySelector('[data-key="LIMIT"] input[type="number"]').value).toBe('10');
 
-    panel._tabs[1].button.click();
-    expect(panel._tabs[1].button.getAttribute('aria-selected')).toBe('true');
-    expect(panel._tabs[1].pane.hidden).toBe(false);
+    const tabs = [...document.querySelectorAll('.us-settings-tab')];
+    tabs[1].click();
+    expect(panel.activeTabIndex).toBe(1);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelectorAll('.us-settings-pane')[1].hidden).toBe(false);
+    panel.close();
+  });
+
+  it('supports keyboard tab navigation with roving focus', async () => {
+    const panel = await createPanel({
+      title: 'Keyboard tabs',
+      storage: createStorage(),
+      fields: {
+        A: { type: 'text', default: 'a', tab: 'First' },
+        B: { type: 'text', default: 'b', tab: 'Second' },
+        C: { type: 'text', default: 'c', tab: 'Third' }
+      }
+    });
+
+    panel.open();
+    const tabs = [...document.querySelectorAll('.us-settings-tab')];
+    const press = key => tabs[panel.activeTabIndex].dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    );
+    tabs[0].focus();
+    press('ArrowRight');
+    expect(panel.activeTabIndex).toBe(1);
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs[1].tabIndex).toBe(0);
+    expect(tabs[0].tabIndex).toBe(-1);
+    press('End');
+    expect(panel.activeTabIndex).toBe(2);
+    press('ArrowRight');
+    expect(panel.activeTabIndex).toBe(0);
+    press('ArrowLeft');
+    expect(panel.activeTabIndex).toBe(2);
+    press('Home');
+    expect(panel.activeTabIndex).toBe(0);
     panel.close();
   });
 
@@ -204,7 +239,7 @@ describe('shared settings panel', () => {
     expect(await panel.save()).toBe(false);
     expect(document.querySelector('[data-key="NAME"] .us-settings-error').textContent)
       .toContain('required');
-    expect(panel._tabs[0].button.getAttribute('aria-selected')).toBe('true');
+    expect(panel.activeTabIndex).toBe(0);
 
     name.value = 'ok';
     name.dispatchEvent(new Event('input', { bubbles: true }));
@@ -302,8 +337,10 @@ describe('shared settings panel', () => {
     });
 
     panel.open('Second');
-    expect(panel._tabs[1].button.getAttribute('aria-selected')).toBe('true');
-    expect(panel._tabs[1].pane.hidden).toBe(false);
+    const tabs = [...document.querySelectorAll('.us-settings-tab')];
+    expect(panel.activeTabIndex).toBe(1);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelectorAll('.us-settings-pane')[1].hidden).toBe(false);
     panel.close();
   });
 
@@ -464,7 +501,7 @@ describe('shared settings panel', () => {
     });
 
     panel.open();
-    panel._tabs[1].button.click();
+    document.querySelectorAll('.us-settings-tab')[1].click();
     const input = document.querySelector('[data-key="B"] input');
     input.value = 'changed';
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -604,6 +641,33 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('deduplicates input and change events for one value transition', async () => {
+    const onChange = vi.fn();
+    const panel = await createPanel({
+      title: 'Change dedupe',
+      storage: createStorage(),
+      onChange,
+      fields: {
+        TOGGLE: { type: 'checkbox', default: false },
+        COUNT: { type: 'range', default: 1, min: 0, max: 10 }
+      }
+    });
+
+    panel.open();
+    const toggle = document.querySelector('[data-key="TOGGLE"] input');
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('input', { bubbles: true }));
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    const count = document.querySelector('[data-key="COUNT"] input');
+    count.value = '5';
+    count.dispatchEvent(new Event('input', { bubbles: true }));
+    count.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    panel.close();
+  });
+
   it('ignores save:false fields for dirty state and persistence', async () => {
     const storage = createStorage();
     const panel = await createPanel({
@@ -740,5 +804,53 @@ describe('shared settings panel', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     panel.close();
     expect(resolved).toBe(1);
+  });
+
+  it('exposes initial values, changed keys, and programmatic setting', async () => {
+    const panel = await createPanel({
+      title: 'Values',
+      storage: createStorage(),
+      fields: {
+        A: { type: 'text', default: 'a' },
+        B: { type: 'text', default: 'b' }
+      }
+    });
+
+    panel.open();
+    expect(panel.getInitialValues()).toEqual({ A: 'a', B: 'b' });
+    expect(panel.getChangedKeys()).toEqual([]);
+    expect(panel.set('A', 'changed')).toBe(true);
+    expect(panel.getValues()).toEqual({ A: 'changed', B: 'b' });
+    expect(panel.getInitialValues()).toEqual({ A: 'a', B: 'b' });
+    expect(panel.getChangedKeys()).toEqual(['A']);
+    panel.close();
+  });
+
+  it('provides alert and confirm primitives with panel labels', async () => {
+    const library = await loadLibrary();
+    const alerting = library.alert({
+      title: 'Notice',
+      message: 'Body',
+      okLabel: 'Dismiss'
+    });
+    const alert = document.querySelector('.us-alert');
+    expect(alert.querySelector('.us-alert-title').textContent).toBe('Notice');
+    expect(alert.querySelector('.us-alert-message').textContent).toBe('Body');
+    expect(alert.querySelector('.us-alert-actions button').textContent).toBe('Dismiss');
+    alert.querySelector('.us-settings-button-primary').click();
+    expect(await alerting).toBe(true);
+    expect(document.querySelector('.us-alert')).toBeNull();
+
+    const confirming = library.confirm({
+      title: 'Confirm',
+      message: 'Proceed?',
+      okLabel: 'Yes',
+      cancelLabel: 'No'
+    });
+    const confirm = document.querySelector('.us-alert');
+    const cancel = confirm.querySelector('.us-alert-actions button');
+    expect(cancel.textContent).toBe('No');
+    cancel.click();
+    expect(await confirming).toBe(false);
   });
 });
