@@ -30,6 +30,11 @@
   /**
    * Change Log
    *
+   * Version 1.1.7 (2026-12-12)
+   *  - Explain every template placeholder and optional section directly in the Settings panel.
+   *  - Use a monospace font for tweet limits and the template editor.
+   *  - Add a Reload page button to the Settings panel.
+   *
    * Version 1.1.6 (2026-12-12)
    *  - Update the Settings panel with the shared library's accessibility, focus, validation, and localization fixes.
    *
