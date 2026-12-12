@@ -312,6 +312,20 @@
   .copy-tweet-button:hover svg {
     color: var(--button-hover-text-color);
   }
+
+  dialog.us-settings [data-key="ENV_MAX_TWEET_WEIGHT"] input,
+  dialog.us-settings [data-key="ENV_MAX_TWEET_LINES"] input,
+  dialog.us-settings [data-key="ENV_USER_TEMPLATE"] textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  dialog.us-settings [data-key="ENV_USER_TEMPLATE"] .us-settings-description {
+    white-space: pre-line;
+  }
+
+  dialog.us-settings .share-tweet-copy-settings-reload {
+    margin-right: auto;
+  }
   `;
 
   /**
@@ -452,7 +466,13 @@
       default: defaultTemplate,
       rows: 10,
       tab: 'Template',
-      description: 'Use {{placeholder}} values and optional {{#section}}...{{/section}} blocks.'
+      description: [
+        'Available placeholders:',
+        '{{username}} display name, {{userId}} @handle, {{tweetText}} tweet body.',
+        '{{reply}} immediate parent block, {{replyTo}} reply marker, {{quote}} quoted-tweet block.',
+        '{{mediaCount}} typed media and link summary, {{link}} canonical status link.',
+        'Optional sections use {{#key}}...{{/key}} and are omitted entirely when their value is empty.'
+      ].join('\n')
     }
   };
 
@@ -471,7 +491,15 @@
       },
       fields: settingsFields,
       retainPending: true,
-      reloadOnSave: true
+      reloadOnSave: true,
+      footerContent: () => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'us-settings-button share-tweet-copy-settings-reload';
+        button.textContent = 'Reload page';
+        button.addEventListener('click', () => location.reload());
+        return button;
+      }
     });
     settingsPanel.open();
   };
