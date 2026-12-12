@@ -5068,11 +5068,6 @@
     padding: 14px 18px;
     border-bottom: 1px solid var(--pixiv-utils-ui-border);
   }
-  .gc-p .gc-hd > span {
-    font-size: 16px;
-    font-weight: 650;
-    line-height: 1.35;
-  }
   .gc-p .gc-hd > button.gc-ib {
     flex: 0 0 36px;
     width: 36px;
@@ -5145,19 +5140,6 @@
   .gc-p .gc-f > .gc-h button.pixiv-utils-reload-button:hover:not(:disabled) {
     border-color: var(--pixiv-utils-ui-accent);
     background: var(--pixiv-utils-ui-raised);
-  }
-  .gc-p .gc-f > button.gc-ib {
-    flex: 0 0 36px;
-    width: 36px;
-    padding: 0;
-    border-color: transparent;
-    background: transparent;
-    color: var(--pixiv-utils-ui-muted);
-    font-size: 18px;
-  }
-  .gc-p .gc-f > button.gc-ib:hover {
-    border-color: var(--pixiv-utils-ui-border);
-    color: var(--pixiv-utils-ui-text);
   }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
     border: 1px solid var(--pixiv-utils-ui-border);
@@ -5379,7 +5361,7 @@
       color: var(--pixiv-utils-ui-text);
     }
   }
-  .gc-p .gc-tb > button:is([aria-selected="true"], [data-active="true"], .active, .gc-a, .gc-ta) {
+  .gc-p .gc-tb > button:is([aria-selected="true"], [data-active="true"], .active) {
     background-color: var(--pixiv-utils-ui-accent) !important;
     color: #fff !important;
     box-shadow: inset 0 0 0 1px var(--pixiv-utils-ui-accent) !important;
