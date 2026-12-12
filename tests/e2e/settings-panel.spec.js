@@ -60,6 +60,31 @@ test('keeps a stable height while switching tabs', async ({ page }) => {
   expect(Math.abs(after.height - before.height)).toBeLessThan(1);
 });
 
+test('keeps pixel-based typography under a 14px root font', async ({ page }) => {
+  await page.goto(FIXTURE_PATH);
+  await page.addStyleTag({ content: 'html { font-size: 14px; }' });
+  await page.locator('#open-settings').click();
+  await page.locator('.us-settings-tab', { hasText: 'Advanced' }).click();
+
+  const sizes = await page.evaluate(() => {
+    const px = selector => getComputedStyle(document.querySelector(selector)).fontSize;
+    return {
+      title: px('.us-settings-title'),
+      tab: px('.us-settings-tab'),
+      input: px('[data-key="NAME"] input'),
+      description: px('.us-settings-description'),
+      button: px('.us-settings-button')
+    };
+  });
+  expect(sizes).toEqual({
+    title: '16px',
+    tab: '14px',
+    input: '14px',
+    description: '13px',
+    button: '14px'
+  });
+});
+
 test('retains dismissed edits and warns before unload', async ({ page }) => {
   await page.goto(FIXTURE_PATH);
   await page.locator('#open-settings').click();
