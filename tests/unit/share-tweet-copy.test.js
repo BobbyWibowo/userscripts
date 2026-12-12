@@ -56,6 +56,32 @@ describe('Share Tweet Copy', () => {
     expect(options[0].retainPending).toBe(true);
     expect(options[0].fields.ENV_MODE.default).toBe('PROD');
     expect(options[0].fields.ENV_USER_TEMPLATE.default).toContain('{{username}}');
+    const templateInfo = options[0].fields.ENV_USER_TEMPLATE.description;
+    for (const placeholder of [
+      '{{username}}',
+      '{{userId}}',
+      '{{tweetText}}',
+      '{{reply}}',
+      '{{replyTo}}',
+      '{{quote}}',
+      '{{mediaCount}}',
+      '{{link}}'
+    ]) {
+      expect(templateInfo).toContain(placeholder);
+    }
+    expect(templateInfo).toContain('{{#key}}...{{/key}}');
+    const reload = options[0].footerContent();
+    expect(reload.textContent).toBe('Reload page');
+    expect(reload.classList.contains('share-tweet-copy-settings-reload')).toBe(true);
+    expect(reload.classList.contains('us-settings-button')).toBe(true);
+
+    const css = api.styles.join('\n');
+    expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_MAX_TWEET_WEIGHT"\] input[\s\S]*font-family: ui-monospace/);
+    expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_MAX_TWEET_LINES"\] input[\s\S]*font-family: ui-monospace/);
+    expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_USER_TEMPLATE"\] textarea[\s\S]*font-family: ui-monospace/);
+    expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_USER_TEMPLATE"\] \.us-settings-description[\s\S]*white-space: pre-line/);
+    expect(css).toMatch(/dialog\.us-settings \.share-tweet-copy-settings-reload[\s\S]*margin-right: auto/);
+
     options[0].storage.set('ENV_MODE', 'DEV');
     expect(stored.ENV_MODE).toBe('DEV');
 
@@ -76,6 +102,15 @@ describe('Share Tweet Copy', () => {
     command.callback();
     await tick();
     expect(document.querySelector('dialog.us-settings')).not.toBeNull();
+    const templateInfo = document.querySelector(
+      '[data-key="ENV_USER_TEMPLATE"] .us-settings-description'
+    );
+    expect(templateInfo.textContent).toContain('{{mediaCount}}');
+    expect(templateInfo.textContent).toContain('{{#key}}...{{/key}}');
+    const reload = document.querySelector('.share-tweet-copy-settings-reload');
+    expect(reload).not.toBeNull();
+    expect(reload.textContent).toBe('Reload page');
+    expect(reload.nextElementSibling.textContent).toBe('Cancel');
     const limit = document.querySelector('[data-key="ENV_MAX_TWEET_WEIGHT"] input');
     limit.value = '25';
     limit.dispatchEvent(new Event('input', { bubbles: true }));
@@ -89,6 +124,7 @@ describe('Share Tweet Copy', () => {
     command.callback();
     await tick();
     expect(document.querySelector('[data-key="ENV_MAX_TWEET_WEIGHT"] input').value).toBe('25');
+    expect(document.querySelectorAll('.share-tweet-copy-settings-reload')).toHaveLength(1);
     const save = [...document.querySelectorAll('.us-settings-button')]
       .find(button => button.textContent === 'Save');
     save.click();
