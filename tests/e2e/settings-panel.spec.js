@@ -85,6 +85,21 @@ test('keeps pixel-based typography under a 14px root font', async ({ page }) => 
   });
 });
 
+test('closes on Escape and returns focus to the opener', async ({ page }) => {
+  await page.goto(FIXTURE_PATH);
+  await page.locator('#open-settings').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.us-settings')).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('open-settings');
+});
+
+test('closes when the backdrop is clicked', async ({ page }) => {
+  await page.goto(FIXTURE_PATH);
+  await page.locator('#open-settings').click();
+  await page.mouse.click(5, 5);
+  await expect(page.locator('dialog.us-settings')).toHaveCount(0);
+});
+
 test('retains dismissed edits and warns before unload', async ({ page }) => {
   await page.goto(FIXTURE_PATH);
   await page.locator('#open-settings').click();

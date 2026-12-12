@@ -638,4 +638,107 @@ describe('shared settings panel', () => {
     expect(panel.hasUnsavedChanges()).toBe(false);
     panel.close();
   });
+
+  it('leaves storage untouched when onBeforeSave rejects', async () => {
+    const storage = createStorage();
+    const onSave = vi.fn();
+    const panel = await createPanel({
+      title: 'Rejected save',
+      storage,
+      closeOnSave: false,
+      onBeforeSave: () => false,
+      onSave,
+      fields: { VALUE: { type: 'text', default: 'before' } }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="VALUE"] input');
+    input.value = 'after';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(await panel.save()).toBe(false);
+    expect(panel.isOpen).toBe(true);
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    panel.close();
+  });
+
+  it('cancels reset without changing values or storage', async () => {
+    const storage = createStorage();
+    const onReset = vi.fn();
+    const panel = await createPanel({
+      title: 'Reset cancel',
+      storage,
+      onBeforeReset: () => false,
+      onReset,
+      fields: { VALUE: { type: 'text', default: 'default' } }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="VALUE"] input');
+    input.value = 'changed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(await panel.reset()).toBe(false);
+    expect(input.value).toBe('changed');
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(onReset).not.toHaveBeenCalled();
+    panel.close();
+  });
+
+  it('removes beforeunload protection when destroyed with pending edits', async () => {
+    const panel = await createPanel({
+      title: 'Destroy',
+      storage: createStorage({ VALUE: 'stored' }),
+      retainPending: true,
+      fields: { VALUE: { type: 'text', default: 'stored' } }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="VALUE"] input');
+    input.value = 'pending';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    panel.close();
+    expect(dispatchBeforeUnload()).toBe(true);
+    panel.destroy();
+    expect(dispatchBeforeUnload()).toBe(false);
+  });
+
+  it('keeps ids and dialog instances independent across panels', async () => {
+    const library = await loadLibrary();
+    const first = library.createSettingsPanel({
+      title: 'First',
+      storage: createStorage(),
+      fields: { VALUE: { type: 'text', default: 'one' } }
+    });
+    const second = library.createSettingsPanel({
+      title: 'Second',
+      storage: createStorage(),
+      fields: { VALUE: { type: 'text', default: 'two' } }
+    });
+    panels.push(first, second);
+
+    first.open();
+    second.open();
+    const dialogs = [...document.querySelectorAll('dialog.us-settings')];
+    expect(dialogs).toHaveLength(2);
+    const ids = [...document.querySelectorAll('[data-key="VALUE"]')]
+      .map(field => field.querySelector('input').id);
+    expect(new Set(ids).size).toBe(2);
+    first.close();
+    second.close();
+  });
+
+  it('settles the open promise once', async () => {
+    const panel = await createPanel({
+      title: 'Promise',
+      storage: createStorage(),
+      fields: { VALUE: { type: 'text', default: 'value' } }
+    });
+
+    let resolved = 0;
+    panel.open().then(() => { resolved += 1; });
+    panel.close();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    panel.close();
+    expect(resolved).toBe(1);
+  });
 });
