@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.6
+// @version            1.1.7
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
