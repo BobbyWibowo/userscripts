@@ -29,7 +29,7 @@
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/core@1.8.0/dist/floating-ui.core.umd.min.js#sha256-ZZQNhmprbYMTlKS77ZntCjkzC6yYtkM4bZovh6Gh1do=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/dom@1.8.0/dist/floating-ui.dom.umd.min.js#sha256-YaRvlDxOmTeerwc0R4Ea7H6LjxINL2RjFuAbdpS8kKM=
-// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@261e14f/src/lib/settings-panel.js#sha256=p6dJTSR6tG/z250JPy8D/uaj0uSnPGUnWSKhKPIEi44=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@1dfaf09/src/lib/settings-panel.js#sha256=Y7fH79eXDGEtmaIMSe01071Km8Yw03kIuZAFALeFIJY=
 // @noframes
 // ==/UserScript==
 

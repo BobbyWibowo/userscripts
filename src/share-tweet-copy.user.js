@@ -19,7 +19,7 @@
 // @grant              GM_registerMenuCommand
 // @grant              GM_setValue
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
-// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@261e14f/src/lib/settings-panel.js#sha256=p6dJTSR6tG/z250JPy8D/uaj0uSnPGUnWSKhKPIEi44=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@1dfaf09/src/lib/settings-panel.js#sha256=Y7fH79eXDGEtmaIMSe01071Km8Yw03kIuZAFALeFIJY=
 // ==/UserScript==
 
 /* global sentinel */
