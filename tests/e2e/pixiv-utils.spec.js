@@ -1534,3 +1534,62 @@ test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
   expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS[0]))
     .toBe('edited-tag');
 });
+
+test('keeps invalid tag rules unsaved and the settings panel open', async ({ page }) => {
+  const invalid = [{ value: '', regex: false }];
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en', PIXIV_BLOCKED_TAGS: invalid });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+
+  const alert = page.locator('.pixiv-utils-alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('enter a tag');
+  await alert.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.gc-p')).toBeVisible();
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS))
+    .toEqual(invalid);
+});
+
+test('supports reset cancellation and confirmed reset', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('[data-key="SETTINGS_LANGUAGE"] select').selectOption('ja');
+  await expect(page.locator('[data-key="SETTINGS_LANGUAGE"] select')).toHaveValue('ja');
+
+  await page.locator('.gc-f > button').first().click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-cancel').click();
+  await expect(page.locator('[data-key="SETTINGS_LANGUAGE"] select')).toHaveValue('ja');
+
+  await page.locator('.gc-f > button').first().click();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('[data-key="SETTINGS_LANGUAGE"] select')).toHaveValue('auto');
+  expect(await page.evaluate(() => window.__pixivSettings.SETTINGS_LANGUAGE)).toBe('auto');
+  expect(await page.evaluate(() => window.__pixivSettings._PREBUILT_CSS_SELECTORS ?? null))
+    .toBeNull();
+});
+
+test('imports settings while excluding preferences from validation and writes', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Backup' }).click();
+  const textarea = page.locator('.pixiv-utils-backup textarea');
+  await textarea.fill(JSON.stringify({
+    WAIT_FOR_POLL: 2500,
+    PREF_TOGGLE_BLOCKED: true
+  }));
+  await page.locator('.pixiv-utils-backup-buttons button', { hasText: 'Import' }).click();
+  const confirm = page.locator('.pixiv-utils-alert');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('1');
+  await confirm.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+
+  expect(await page.evaluate(() => window.__pixivSettings.WAIT_FOR_POLL)).toBe(2500);
+  expect(await page.evaluate(() => window.__pixivSettings.PREF_TOGGLE_BLOCKED))
+    .toBeUndefined();
+});
