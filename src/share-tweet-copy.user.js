@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.5
+// @version            1.1.6
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -19,7 +19,7 @@
 // @grant              GM_registerMenuCommand
 // @grant              GM_setValue
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
-// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@9d50fc7/src/lib/settings-panel.js#sha256=YSqMkYY7jHYjqS3V/kXJD481fW9abrThKSNHt6dd/Ro=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@261e14f/src/lib/settings-panel.js#sha256=p6dJTSR6tG/z250JPy8D/uaj0uSnPGUnWSKhKPIEi44=
 // ==/UserScript==
 
 /* global sentinel */
@@ -29,6 +29,9 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.6 (2026-12-12)
+   *  - Update the Settings panel with the shared library's accessibility, focus, validation, and localization fixes.
    *
    * Version 1.1.5 (2026-12-11)
    *  - Add a Settings panel for mode, link host, tweet limits, and the output template.
