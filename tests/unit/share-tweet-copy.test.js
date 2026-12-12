@@ -53,6 +53,7 @@ describe('Share Tweet Copy', () => {
     expect(options[0].title).toBe('Share Tweet Copy Settings');
     expect(options[0].height).toBe('min(70vh, 520px)');
     expect(options[0].reloadOnSave).toBe(true);
+    expect(options[0].retainPending).toBe(true);
     expect(options[0].fields.ENV_MODE.default).toBe('PROD');
     expect(options[0].fields.ENV_USER_TEMPLATE.default).toContain('{{username}}');
     options[0].storage.set('ENV_MODE', 'DEV');
@@ -61,6 +62,43 @@ describe('Share Tweet Copy', () => {
     commands[0].callback();
     expect(options).toHaveLength(1);
     expect(panel.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('drives the real library through pending edits, save, and reload notice', async () => {
+    vi.resetModules();
+    delete globalThis.UserscriptSettings;
+    await import('../../src/lib/settings-panel.js');
+    const stored = {};
+    const api = await loadShareTweetCopy({ settings: stored });
+    const command = api.menuCommands()[0];
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    command.callback();
+    await tick();
+    expect(document.querySelector('dialog.us-settings')).not.toBeNull();
+    const limit = document.querySelector('[data-key="ENV_MAX_TWEET_WEIGHT"] input');
+    limit.value = '25';
+    limit.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const cancel = [...document.querySelectorAll('.us-settings-button')]
+      .find(button => button.textContent === 'Cancel');
+    cancel.click();
+    await tick();
+    expect(document.querySelector('dialog.us-settings')).toBeNull();
+
+    command.callback();
+    await tick();
+    expect(document.querySelector('[data-key="ENV_MAX_TWEET_WEIGHT"] input').value).toBe('25');
+    const save = [...document.querySelectorAll('.us-settings-button')]
+      .find(button => button.textContent === 'Save');
+    save.click();
+    await tick();
+    expect(document.querySelector('dialog.us-settings')).toBeNull();
+    expect(document.querySelector('.us-alert-message').textContent).toContain('Reload');
+    document.querySelector('.us-alert .us-settings-button-primary').click();
+    await tick();
+    expect(stored.ENV_MAX_TWEET_WEIGHT).toBe(25);
+    expect(Object.hasOwn(stored, 'ENV_MODE')).toBe(false);
   });
 
   it('watches timeline articles with Sentinel and inserts one button per tweet', async () => {
