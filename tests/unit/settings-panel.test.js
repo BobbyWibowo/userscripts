@@ -118,6 +118,42 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('injects styles through GM_addStyle when available', async () => {
+    const original = globalThis.GM_addStyle;
+    const style = document.createElement('style');
+    const addStyle = vi.fn(css => {
+      style.textContent = css;
+      style.dataset.userscriptSettings = '';
+      document.head.append(style);
+      return style;
+    });
+    globalThis.GM_addStyle = addStyle;
+    try {
+      const library = await loadLibrary();
+      library.ensureStyles();
+      library.ensureStyles();
+      expect(addStyle).toHaveBeenCalledTimes(1);
+      expect(document.querySelectorAll('style[data-userscript-settings]')).toHaveLength(1);
+      expect(style.textContent).toBe(library.css);
+    } finally {
+      if (original === undefined) delete globalThis.GM_addStyle;
+      else globalThis.GM_addStyle = original;
+    }
+  });
+
+  it('falls back to a style element when GM_addStyle fails', async () => {
+    const original = globalThis.GM_addStyle;
+    globalThis.GM_addStyle = vi.fn(() => { throw new Error('blocked'); });
+    try {
+      const library = await loadLibrary();
+      expect(() => library.ensureStyles()).not.toThrow();
+      expect(document.querySelectorAll('style[data-userscript-settings]')).toHaveLength(1);
+    } finally {
+      if (original === undefined) delete globalThis.GM_addStyle;
+      else globalThis.GM_addStyle = original;
+    }
+  });
+
   it('writes only changed values through per-key storage', async () => {
     const storage = createStorage({ MODE: 'prod', LIMIT: 10 });
     const panel = await createPanel({
@@ -410,6 +446,34 @@ describe('shared settings panel', () => {
     expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
       .toEqual(['一般', '詳細']);
     expect(document.querySelector('.us-settings-section-title').textContent).toBe('メイン');
+    panel.close();
+  });
+
+  it('refreshes function footer content without duplicating it', async () => {
+    let language = 'en';
+    const panel = await createPanel({
+      title: 'Footer',
+      storage: createStorage(),
+      footerContent: () => {
+        const node = document.createElement('span');
+        node.className = 'fixture-footer';
+        node.textContent = language === 'en' ? 'Local time' : '現地時間';
+        return node;
+      },
+      fields: {
+        VALUE: { type: 'text', default: 'value' }
+      }
+    });
+
+    panel.open();
+    expect(document.querySelectorAll('.fixture-footer')).toHaveLength(1);
+    expect(document.querySelector('.fixture-footer').textContent).toBe('Local time');
+
+    language = 'ja';
+    panel.refreshText();
+    expect(document.querySelectorAll('.fixture-footer')).toHaveLength(1);
+    expect(document.querySelector('.fixture-footer').textContent).toBe('現地時間');
+    expect(document.querySelector('.us-settings-button-primary').textContent).toBe('Save');
     panel.close();
   });
 
