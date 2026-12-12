@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.3
+ * UserscriptSettings 0.1.4
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -20,14 +20,20 @@
  * placeholder, required, disabled, readOnly, options, min, max, step, rows,
  * attrs, depends(values), validate(value, values), decode, encode, render,
  * get, set, and save. Text values such as title, labels, field.label, option
- * labels, descriptions and saveNotice may also be functions that receive the
+ * labels, descriptions, and saveNotice may also be functions that receive the
  * panel, so a host can resolve translations at render time and call
- * panel.refreshText() after changing locale.
+ * panel.refreshText() after changing locale. refreshText also re-evaluates a
+ * function footerContent so localized footer text follows the new locale.
  *
  * Set reloadOnSave to show the built-in reload notice after a successful save.
  * The optional height (any CSS length) and width overrides the default panel
  * dimensions. UserscriptSettings.alert() and UserscriptSettings.confirm()
  * expose the same lightweight dialog primitives for host-specific messages.
+ *
+ * Styles are injected through GM_addStyle when the manager exposes it, with a
+ * guarded <style> element fallback for contexts without that API. The classes
+ * option only adds legacy class aliases; it does not recreate a legacy DOM
+ * structure, so host CSS should target the documented library classes.
  *
  * Other options include field-specific emptyValue, classes for legacy class
  * aliases, fieldId for host-defined control ids, showReset/footerContent,
@@ -35,12 +41,17 @@
  * onSave/onReset hooks. Panel methods include open, close, save, reset, reload,
  * reinit, refreshText, getValues, getInitialValues, getChangedKeys, and set.
  */
+/* global GM_addStyle */
 (function (root) {
   'use strict';
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.3';
+  const VERSION = '0.1.4';
+  // eslint-disable-next-line camelcase
+  const managerAddStyle = typeof GM_addStyle === 'function'
+    ? GM_addStyle
+    : typeof root.GM_addStyle === 'function' ? root.GM_addStyle : null;
   let uid = 0;
 
   const cloneValue = value => {
@@ -350,13 +361,28 @@
   }
   `;
 
+  let stylesInstalled = false;
+
   const ensureStyles = () => {
-    if (document.querySelector('style[data-userscript-settings]')) return;
+    if (stylesInstalled) return;
+    if (managerAddStyle) {
+      try {
+        const style = managerAddStyle(css);
+        if (style && typeof style.setAttribute === 'function') {
+          style.setAttribute('data-userscript-settings', '');
+        }
+        stylesInstalled = true;
+        return;
+      } catch {
+        // Managers may reject injected CSS under a strict page policy.
+      }
+    }
     const style = document.createElement('style');
     style.dataset.userscriptSettings = '';
     style.textContent = css;
     if (document.head) document.head.append(style);
     else document.documentElement.append(style);
+    stylesInstalled = true;
   };
 
   const makeElement = (tag, props = {}, children = []) => {
@@ -457,6 +483,8 @@
       this._saveNotice = options.saveNotice;
       this._showReset = Boolean(options.showReset);
       this._footerContent = options.footerContent;
+      this._footerHost = null;
+      this._footerNodes = [];
       this._cacheBody = Boolean(options.cacheBody);
       this._cachedDialog = null;
       this._title = options.title || '';
@@ -636,6 +664,19 @@
       }
     }
 
+    _renderFooterContent () {
+      for (const node of this._footerNodes) node.remove();
+      this._footerNodes = [];
+      if (!this._footerHost || !this._footerContent) return;
+      const content = this._footerContent(this);
+      if (!content) return;
+      this._footerNodes = [].concat(content).map(node =>
+        node && typeof node === 'object' && typeof node.nodeType === 'number'
+          ? node
+          : document.createTextNode(String(node)));
+      this._footerHost.prepend(...this._footerNodes);
+    }
+
     refreshText () {
       if (!this.isOpen) return;
       this._titleElement.textContent = this._text(this._title);
@@ -657,6 +698,7 @@
         }
       }
       this._refreshDescriptions();
+      this._renderFooterContent();
     }
 
     _refreshVisibility () {
@@ -973,8 +1015,8 @@
       });
       const buttonClass = this._class('button', 'us-settings-button');
       const primaryClass = `${buttonClass} ${this._class('primary', 'us-settings-button-primary')}`;
-      const footerContent = this._footerContent?.(this);
-      if (footerContent) actions.append(...[].concat(footerContent));
+      this._footerHost = actions;
+      this._renderFooterContent();
       let resetButton = null;
       if (this._showReset) {
         resetButton = makeElement('button', {
