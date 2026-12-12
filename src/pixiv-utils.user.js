@@ -29,7 +29,7 @@
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/core@1.8.0/dist/floating-ui.core.umd.min.js#sha256-ZZQNhmprbYMTlKS77ZntCjkzC6yYtkM4bZovh6Gh1do=
 // @require            https://cdn.jsdelivr.net/npm/@floating-ui/dom@1.8.0/dist/floating-ui.dom.umd.min.js#sha256-YaRvlDxOmTeerwc0R4Ea7H6LjxINL2RjFuAbdpS8kKM=
-// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@82dd00e/src/lib/settings-panel.js#sha256=9deZi9708EK9B2ukAe9UnlWHAOFMpM5YAZsVbLb9Xjg=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@261e14f/src/lib/settings-panel.js#sha256=p6dJTSR6tG/z250JPy8D/uaj0uSnPGUnWSKhKPIEi44=
 // @noframes
 // ==/UserScript==
 
@@ -865,7 +865,7 @@
       'list.drag': 'Drag to reorder',
       // Backup and import/export.
       'label.BACKUP_TOOLS': 'Import / Export settings',
-      'backup.intro': 'Export all saved settings, including preferences. Import only updates the keys provided.',
+      'backup.intro': 'Export all saved settings except interface preferences. Import only updates the keys provided.',
       'backup.placeholder': 'Paste settings JSON or choose a file...',
       'backup.aria': 'Settings JSON',
       'backup.export': 'Export',
@@ -1125,7 +1125,7 @@
       'list.drag': 'ドラッグして並べ替え',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '設定のインポート／エクスポート',
-      'backup.intro': '保存済みの設定（表示状態などの環境設定を含む）をすべてエクスポートします。インポート時は指定されたキーのみ更新されます。',
+      'backup.intro': '表示設定などの環境設定を除く、保存済みの設定をすべてエクスポートします。インポート時は JSON に含まれるキーのみ更新されます。',
       'backup.placeholder': '設定の JSON を貼り付けるか、ファイルを選択してください...',
       'backup.aria': '設定の JSON',
       'backup.export': 'エクスポート',
@@ -1385,7 +1385,7 @@
       'list.drag': '拖动以重新排序',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '导入／导出设置',
-      'backup.intro': '导出所有已保存的设置，包括显示状态等偏好设置。导入时只更新提供的键。',
+      'backup.intro': '导出所有已保存的设置，不包括显示状态等偏好设置。导入时只更新 JSON 中提供的键。',
       'backup.placeholder': '粘贴设置 JSON，或选择文件...',
       'backup.aria': '设置 JSON',
       'backup.export': '导出',
@@ -1645,7 +1645,7 @@
       'list.drag': '拖曳以重新排序',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '匯入／匯出設定',
-      'backup.intro': '匯出所有已儲存的設定，包括個人偏好。匯入時只會更新 JSON 中提供的項目。',
+      'backup.intro': '匯出所有已儲存的設定，但不包括個人偏好。匯入時只更新 JSON 中提供的項目。',
       'backup.placeholder': '貼上設定 JSON，或選擇檔案...',
       'backup.aria': '設定 JSON',
       'backup.export': '匯出',
@@ -1905,7 +1905,7 @@
       'list.drag': '拖曳以重新排序',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '匯入／匯出設定',
-      'backup.intro': '匯出所有已儲存的設定（包含使用偏好）。匯入時只更新 JSON 中提供的項目。',
+      'backup.intro': '匯出所有已儲存的設定，但不包含使用偏好。匯入時只更新 JSON 中提供的項目。',
       'backup.placeholder': '貼上設定 JSON，或選擇檔案...',
       'backup.aria': '設定 JSON',
       'backup.export': '匯出',
@@ -3025,8 +3025,10 @@
     value.every(entry => isPlainObject(entry) && isPixivUserId(entry.userId));
 
   const localizedTextField = key => ({
+    labelFor: control => control.querySelector('input')?.id || key,
     render: () => {
       const root = document.createElement('div');
+      root.id = `${key}_wrapper`;
       root.className = 'pixiv-utils-text-editor';
       const input = document.createElement('input');
       input.id = key;
@@ -3510,7 +3512,9 @@
           const options = read();
           preview.textContent = tr('date.example', {
             value: new Intl.DateTimeFormat(
-              CONFIG.DATE_CONVERSION_LOCALES, options).format(new Date('2026-10-22T12:34:56Z'))
+              root._dateLocale || CONFIG.DATE_CONVERSION_LOCALES,
+              options
+            ).format(new Date('2026-10-22T12:34:56Z'))
           });
           preview.title = '';
         } catch (error) {
@@ -3524,7 +3528,8 @@
       return root;
     },
     get: element => element._readDate(),
-    set: (element, value) => {
+    set: (element, value, panel) => {
+      element._dateLocale = panel?.get?.('DATE_CONVERSION_LOCALES') || CONFIG.DATE_CONVERSION_LOCALES;
       const options = isPlainObject(value) ? value : {};
       element._extraDateOptions = Object.fromEntries(
         Object.entries(options).filter(([key]) => !dateKnownOptions.includes(key)));
@@ -3534,9 +3539,14 @@
       }
       element._updatePreview();
     },
-    validate: value => {
+    validate: (value, values) => {
       if (!isPlainObject(value)) return tr('date.expectedObject');
-      try { Intl.DateTimeFormat(CONFIG.DATE_CONVERSION_LOCALES, value); } catch (error) { return error.message; }
+      try {
+        Intl.DateTimeFormat(
+          values?.DATE_CONVERSION_LOCALES || CONFIG.DATE_CONVERSION_LOCALES,
+          value
+        );
+      } catch (error) { return error.message; }
       return '';
     }
   };
@@ -3901,14 +3911,10 @@
       if (['__proto__', 'constructor', 'prototype'].includes(key)) {
         throw new TypeError(`Unsafe setting name: ${key}`);
       }
+      if (key.startsWith('PREF_')) continue;
       if (!Object.hasOwn(ENV_DEFAULTS, key)) {
-        // Tolerate unknown or legacy preference keys in backups; only known
-        // config keys have schemas. This retains the original partial-import
-        // semantics.
-        if (key === 'PREF_TOGGLE_BOOKMARKED_MODE' &&
-          (!Number.isInteger(value) || value < 0 || value > 2)) {
-          throw new TypeError(`${key}: expected an integer between 0 and 2.`);
-        }
+        // Tolerate unknown or legacy keys in backups; only known config keys
+        // have schemas. This retains the original partial-import semantics.
         continue;
       }
       const def = ENV_DEFAULTS[key];
@@ -3980,10 +3986,12 @@
       if (!isPlainObject(imported)) throw new TypeError(tr('backup.objectError'));
       if (!Object.keys(imported).length) throw new Error(tr('backup.emptyObject'));
       validateBackupSettings(imported);
-      if (!await showConfirm(tr('backup.importConfirm', { count: Object.keys(imported).length }))) return false;
-      for (const [key, value] of Object.entries(imported)) {
-        if (key === _PREBUILT_KEY || key.startsWith('PREF_')) continue;
-        GM_setValue(key, value);
+      const importedKeys = Object.keys(imported)
+        .filter(key => key !== _PREBUILT_KEY && !key.startsWith('PREF_'));
+      if (!importedKeys.length) throw new Error(tr('backup.emptyImport'));
+      if (!await showConfirm(tr('backup.importConfirm', { count: importedKeys.length }))) return false;
+      for (const key of importedKeys) {
+        GM_setValue(key, imported[key]);
       }
       GM_setValue(_PREBUILT_KEY, null);
       if (panel?.isOpen) {
@@ -4258,9 +4266,7 @@
         else if (itemBox.bottom > bodyBox.bottom) delta = itemBox.bottom - bodyBox.bottom + 8;
         if (!delta) return;
         body.scrollTop += delta;
-        if (settingsActiveTabIndex !== null) {
-          settingsTabScrollPositions.set(settingsActiveTabIndex, body.scrollTop);
-        }
+        settingsTabScrollPositions.set(panel.activeTabIndex, body.scrollTop);
       };
       const moveItem = (item, index) => {
         const items = item.parentElement;
@@ -4364,6 +4370,9 @@
         const item = button.closest('.gc-li');
         if (item?.parentElement?.classList.contains('gc-list-items')) {
           state.arrowMovedItem = item;
+          queueMicrotask(() => {
+            if (item.isConnected) state.keepVisible?.(item);
+          });
         }
       };
       dialog.addEventListener('dragstart', onDragStart);
@@ -5384,7 +5393,7 @@
     font-weight: 600;
     line-height: 1.35;
   }
-  .gc-p .gc-g:has(#ENABLE_KEYBINDS) .gc-h {
+  .gc-p [data-key="ENABLE_KEYBINDS"] .us-settings-description {
     white-space: pre-line;
   }
   .gc-p .pixiv-utils-settings-divider {
@@ -5913,7 +5922,14 @@
     if (!buttons.length) return;
     if (settingsActiveTabIndex === null) settingsActiveTabIndex = panel.activeTabIndex;
     const remembered = Math.min(settingsActiveTabIndex, buttons.length - 1);
-    if (remembered !== panel.activeTabIndex) buttons[remembered].click();
+    if (remembered !== panel.activeTabIndex) {
+      buttons[remembered].click();
+      requestAnimationFrame(() => {
+        if (!panel.isOpen) return;
+        const pane = panel.dialog?.querySelector('.us-settings-pane:not([hidden])');
+        pane?.querySelector('input, select, textarea, button')?.focus?.();
+      });
+    }
     requestAnimationFrame(() => {
       if (!panel.isOpen || !panel.body) return;
       panel.body.scrollTop = settingsTabScrollPositions.get(remembered) ?? 0;
@@ -5965,7 +5981,9 @@
     // construction node (cleared on close).
     observedSettingsActive = true;
     try {
+      const previousLocale = settingsUiLocale;
       settingsUiLocale = resolveSettingsLocale(getSetting('SETTINGS_LANGUAGE'));
+      if (previousLocale !== settingsUiLocale) refreshMenuCommands();
       await waitPageLoaded();
       if (!globalThis.UserscriptSettings) {
         throw new Error('Shared settings panel library not loaded.');
@@ -6029,19 +6047,32 @@
           },
           onReinit: panel => {
             disposeListOrderControls(panel);
+            settingsActiveTabIndex = panel.activeTabIndex;
             refreshSettingsEnhancements(panel);
             setupSettingsPanelListeners(panel);
           },
           onClose: ({ saved, hasPending }) => {
             observedSettingsActive = false;
+            settingsActiveTabIndex = settingsPanel?.activeTabIndex ?? settingsActiveTabIndex;
             if (!saved && hasPending) showToast(tr('toast.settingsUnsaved'), { warning: true });
             disposeListOrderControls(settingsPanel);
           },
           onChange: (key, value) => {
+            if (key === 'DATE_CONVERSION_LOCALES') {
+              const dateField = settingsPanel?.dialog?.querySelector(
+                '[data-key="DATE_CONVERSION_OPTIONS"] [data-date-option]'
+              )?.closest('.pixiv-utils-date-editor');
+              if (dateField) {
+                dateField._dateLocale = value || CONFIG.DATE_CONVERSION_LOCALES;
+                dateField._updatePreview?.();
+              }
+              return;
+            }
             if (key !== 'SETTINGS_LANGUAGE') return;
             const locale = resolveSettingsLocale(value);
             if (locale === settingsUiLocale) return;
             settingsUiLocale = locale;
+            refreshMenuCommands();
             queueMicrotask(() => {
               if (!settingsPanel?.isOpen) return;
               reinitSettingsPanel(locale);
@@ -6061,8 +6092,10 @@
             const locale = resolveSettingsLocale(ENV_DEFAULTS.SETTINGS_LANGUAGE);
             if (locale !== settingsUiLocale) {
               settingsUiLocale = locale;
+              refreshMenuCommands();
               reinitSettingsPanel(locale);
             }
+            refreshSettingsEnhancements(settingsPanel);
             showAlert(tr('message.reset'));
           }
         });
@@ -6071,7 +6104,15 @@
         settingsPanel.reinit(fields, settingsPanelTitle());
         settingsPanelLocale = settingsUiLocale;
       }
-      await settingsPanel.open();
+      const opening = settingsPanel.open();
+      await Promise.resolve();
+      const effectiveLocale = resolveSettingsLocale(settingsPanel.get('SETTINGS_LANGUAGE'));
+      if (settingsPanel.isOpen && effectiveLocale !== settingsUiLocale) {
+        settingsUiLocale = effectiveLocale;
+        refreshMenuCommands();
+        reinitSettingsPanel(effectiveLocale);
+      }
+      await opening;
     } catch (error) {
       observedSettingsActive = false;
       console.error('[Pixiv Utils]: Failed to open settings:', error);
@@ -7524,8 +7565,26 @@
   const bookmarkTagFetchTokens = { illust: null, novel: null };
   const bookmarkStateCache = new SimpleCache(10);
 
+  let settingsMenuCommandId = null;
+  let cacheMenuCommandId = null;
+
+  const registerSettingsMenuCommand = () => {
+    if (settingsMenuCommandId !== null && typeof GM_unregisterMenuCommand === 'function') {
+      GM_unregisterMenuCommand(settingsMenuCommandId);
+      settingsMenuCommandId = null;
+    }
+    settingsMenuCommandId = GM_registerMenuCommand(
+      `⚙️ ${tr('action.settings')}`,
+      openSettingsPanel
+    );
+  };
+
   const registerCacheMenuCommand = () => {
-    GM_registerMenuCommand(`🧹 ${tr('action.clearCaches')}`, () => {
+    if (cacheMenuCommandId !== null && typeof GM_unregisterMenuCommand === 'function') {
+      GM_unregisterMenuCommand(cacheMenuCommandId);
+      cacheMenuCommandId = null;
+    }
+    cacheMenuCommandId = GM_registerMenuCommand(`🧹 ${tr('action.clearCaches')}`, () => {
       GM_setValue(_PREBUILT_KEY, null);
       for (const key of Object.keys(bookmarkTagCaches)) {
         bookmarkTagCaches[key] = null;
@@ -9065,6 +9124,13 @@
     }
 
     toggleBlockedMenuCommandId = GM_registerMenuCommand(label, toggleBlockedItems);
+  };
+
+  const refreshMenuCommands = () => {
+    if (typeof GM_unregisterMenuCommand !== 'function') return;
+    registerSettingsMenuCommand();
+    registerCacheMenuCommand();
+    updateToggleBlockedMenuCommand();
   };
 
   const setImageBlocked = (element, options = {}) => {
@@ -11275,7 +11341,7 @@
     }
 
     GM_addStyle(mainStyle);
-    GM_registerMenuCommand(`⚙️ ${tr('action.settings')}`, openSettingsPanel);
+    registerSettingsMenuCommand();
     registerCacheMenuCommand();
     updateToggleBlockedMenuCommand();
 
