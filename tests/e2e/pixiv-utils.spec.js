@@ -1159,6 +1159,28 @@ test('updates the title, tabs, and active-tab styling after changing language', 
   expect(active.background).not.toBe(inactive.background);
 });
 
+test('keeps a pending language choice across close and reopen', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('[data-key="SETTINGS_LANGUAGE"] select').selectOption('ja');
+  await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
+  await page.locator('.gc-f > button').nth(1).click();
+  await expect(page.locator('.gc-p')).toHaveCount(0);
+
+  await openSettings(page);
+  await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
+  await expect(page.locator('[data-key="SETTINGS_LANGUAGE"] select')).toHaveValue('ja');
+});
+
+test('updates the date preview when its locale changes', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  const preview = page.locator('.pixiv-utils-date-preview');
+  const before = await preview.textContent();
+  await page.locator('[data-key="DATE_CONVERSION_LOCALES"] input').fill('ja-JP');
+  await expect(preview).not.toHaveText(before);
+});
+
 test('appends live item counts to counted settings sections', async ({ page }) => {
   await openFixture(page, {
     SETTINGS_LANGUAGE: 'en',
