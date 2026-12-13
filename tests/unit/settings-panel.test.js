@@ -370,6 +370,33 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('names non-labelable render fields as groups', async () => {
+    const panel = await createPanel({
+      title: 'Render group',
+      storage: createStorage(),
+      fields: {
+        CUSTOM: {
+          label: 'Custom editor',
+          default: '',
+          render: () => {
+            const root = document.createElement('div');
+            root.dataset.custom = 'root';
+            return root;
+          },
+          get: () => ''
+        }
+      }
+    });
+
+    panel.open();
+    const label = document.querySelector('[data-key="CUSTOM"] .us-settings-label');
+    const control = document.querySelector('[data-key="CUSTOM"] [data-custom="root"]');
+    expect(label.hasAttribute('for')).toBe(false);
+    expect(control.getAttribute('role')).toBe('group');
+    expect(control.getAttribute('aria-labelledby')).toBe(label.id);
+    panel.close();
+  });
+
   it('does not treat reordered object keys as an unsaved change', async () => {
     const panel = await createPanel({
       title: 'Object values',

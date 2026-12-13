@@ -197,6 +197,31 @@ describe('settings panel integration', () => {
     await closeSettings();
   });
 
+  it('associates list subfield labels with their controls', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: { SETTINGS_LANGUAGE: 'en', PIXIV_BLOCKED_TAGS: ['alpha'] }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons()[2].click();
+    await flush(2);
+
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const row = list.querySelector('.gc-li');
+    let body = row.querySelector('.gc-li-b');
+    if (!body || body.hidden) {
+      row.querySelector('.gc-li-t').click();
+      await flush(2);
+      body = row.querySelector('.gc-li-b');
+    }
+    const field = body.querySelector('.gc-g');
+    const label = field.querySelector('label');
+    const control = field.querySelector('input, select, textarea');
+    expect(label.htmlFor).toBe(control.id);
+    await closeSettings();
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('selects the position index text on focus and clamps moved indexes', async () => {
     const tags = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel'];
     const pixiv = await loadPixivUtils({
