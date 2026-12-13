@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube - Hide force-pushed low-view videos
 // @namespace    https://github.com/BobbyWibowo
-// @version      1.4.2
+// @version      1.4.3
 // @description  Hide videos matching views thresholds.
 // @author       Bobby Wibowo
 // @license      MIT
