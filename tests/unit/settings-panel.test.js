@@ -1019,6 +1019,78 @@ describe('shared settings panel', () => {
     second.close();
   });
 
+  it('does not close when a selection ends on the backdrop', async () => {
+    const panel = await createPanel({
+      title: 'Backdrop selection',
+      storage: createStorage(),
+      fields: { VALUE: { type: 'text', default: 'value' } }
+    });
+    panel.open();
+    const dialog = panel.dialog;
+    const form = dialog.querySelector('form');
+
+    form.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(panel.isOpen).toBe(true);
+
+    dialog.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(panel.isOpen).toBe(false);
+  });
+
+  it('returns empty API values before the panel opens', async () => {
+    const panel = await createPanel({
+      title: 'Pre-open',
+      storage: createStorage({ VALUE: 'stored' }),
+      fields: { VALUE: { type: 'text', default: 'default' } }
+    });
+
+    expect(panel.get('VALUE')).toBeUndefined();
+    expect(panel.getInitialValues()).toEqual({});
+    expect(panel.getChangedKeys()).toEqual([]);
+  });
+
+  it('invokes open, save, and close hooks in order', async () => {
+    const calls = [];
+    const panel = await createPanel({
+      title: 'Hooks',
+      storage: createStorage(),
+      onOpen: () => calls.push('open'),
+      onSave: () => calls.push('save'),
+      onClose: payload => calls.push(`close:${payload.saved}`),
+      fields: { VALUE: { type: 'text', default: 'value' } }
+    });
+
+    panel.open();
+    await panel.save();
+    expect(calls).toEqual(['open', 'save', 'close:true']);
+  });
+
+  it('refreshes footer fragments without duplicating children', async () => {
+    let label = 'first';
+    const panel = await createPanel({
+      title: 'Footer fragment',
+      storage: createStorage(),
+      footerContent: () => {
+        const fragment = document.createDocumentFragment();
+        const node = document.createElement('span');
+        node.className = 'fixture-fragment-footer';
+        node.textContent = label;
+        fragment.append(node);
+        return fragment;
+      },
+      fields: { VALUE: { type: 'text', default: 'value' } }
+    });
+
+    panel.open();
+    expect(document.querySelectorAll('.fixture-fragment-footer')).toHaveLength(1);
+    label = 'second';
+    panel.refreshText();
+    expect(document.querySelectorAll('.fixture-fragment-footer')).toHaveLength(1);
+    expect(document.querySelector('.fixture-fragment-footer').textContent).toBe('second');
+    panel.close();
+  });
+
   it('settles the open promise once', async () => {
     const panel = await createPanel({
       title: 'Promise',
