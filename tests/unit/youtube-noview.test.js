@@ -680,6 +680,21 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(bareCard.dataset.noview_views).toBe('428');
   });
 
+  it('does not read a secondRow age part as an exact view count', async () => {
+    await loadNoview();
+    // "3 days ago" classifies as a small "exact" number on its own, so the
+    // shorts guard must reject the labelled form and use the API instead.
+    const [card] = installPage({
+      cards: [{ href: watchUrl(vid(1)), type: 'shorts', secondRowText: '3 days ago' }]
+    });
+
+    navigate();
+    await pump(() => card.dataset.noview_views === '5000');
+
+    expect(fetchCalls()).toHaveLength(1);
+    expect(card.dataset.noview_threshold_unmet).toBeUndefined();
+  });
+
   it('leaves digit-less secondRow parts (e.g. Live) on the API path', async () => {
     await loadNoview();
     const [card] = installPage({
@@ -1050,6 +1065,27 @@ describe('youtube-noview metadata fetch retries', () => {
     expect(fetchCalls()).toHaveLength(4);
     expect(card.dataset.noview_views).toBe('');
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
+  });
+
+  it('settles a queued retry from a peer payload without refetching (#6 polish)', async () => {
+    await loadNoview();
+    const id = vid(3);
+    setResponder(failResponder);
+
+    const [card] = installPage({ cards: [{ href: watchUrl(id) }] });
+    navigate();
+    await pump(() => card.dataset.noview_views === '');
+    expect(fetchCalls()).toHaveLength(1);
+
+    // A peer instance fetched successfully while our retry was queued.
+    dispatchReceived(id, receivedMetadata({ viewCount: '500' }));
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    await pump(() => card.dataset.noview_threshold_unmet === '999');
+
+    // The retry consumed the peer's cached count instead of fetching again.
+    expect(fetchCalls()).toHaveLength(1);
+    expect(card.dataset.noview_views).toBe('500');
   });
 });
 
