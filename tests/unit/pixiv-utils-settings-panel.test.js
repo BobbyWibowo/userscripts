@@ -3,6 +3,7 @@ import {
   PREBUILT_KEY,
   cleanupPixivUtils,
   flush,
+  installDialogPolyfill,
   loadFixture,
   loadPixivUtils
 } from '../helpers/pixiv-utils-harness.js';
@@ -12,29 +13,16 @@ import {
 // deterministic timer-based implementation.
 const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
 const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
-const hadShowModal = 'showModal' in HTMLDialogElement.prototype;
-const hadClose = 'close' in HTMLDialogElement.prototype;
 globalThis.requestAnimationFrame = callback => setTimeout(() => callback(Date.now()), 16);
 globalThis.cancelAnimationFrame = id => clearTimeout(id);
-
-// jsdom lacks native <dialog> methods the userscript's prompt machinery uses.
-if (!hadShowModal) {
-  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-}
-if (!hadClose) {
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-}
+const restoreDialog = installDialogPolyfill();
 
 afterAll(() => {
   if (originalRequestAnimationFrame) globalThis.requestAnimationFrame = originalRequestAnimationFrame;
   else delete globalThis.requestAnimationFrame;
   if (originalCancelAnimationFrame) globalThis.cancelAnimationFrame = originalCancelAnimationFrame;
   else delete globalThis.cancelAnimationFrame;
-  if (!hadShowModal) delete HTMLDialogElement.prototype.showModal;
-  if (!hadClose) delete HTMLDialogElement.prototype.close;
+  restoreDialog();
 });
 
 const openSettings = async pixiv => {

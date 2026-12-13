@@ -74,6 +74,29 @@ export const flush = async (turns = 3) => {
 };
 
 /**
+ * Install the `<dialog>` methods jsdom does not implement.
+ *
+ * Returns a restore function for `afterAll`.
+ */
+export const installDialogPolyfill = () => {
+  const hadShowModal = 'showModal' in HTMLDialogElement.prototype;
+  const hadClose = 'close' in HTMLDialogElement.prototype;
+  if (!hadShowModal) {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  }
+  if (!hadClose) {
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    };
+  }
+  return () => {
+    if (!hadShowModal) delete HTMLDialogElement.prototype.showModal;
+    if (!hadClose) delete HTMLDialogElement.prototype.close;
+  };
+};
+
+/**
  * Load an HTML fixture into the live document.
  *
  * Bodies are copied with `innerHTML`, which jsdom refuses to execute, so
