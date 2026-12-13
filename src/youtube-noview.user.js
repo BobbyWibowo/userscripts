@@ -13,7 +13,7 @@
 // @grant        GM_getValue
 // @grant        GM_registerMenuCommand
 // @grant        GM_setValue
-// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@a55734e/src/lib/settings-panel.js#sha256=qhOPUvIdOCWAZbjaNni4YTs5xolGCBvdBFNQEoo8rvs=
+// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@902236d/src/lib/settings-panel.js#sha256=S6lZKQPmUDn5Qt9U6PWy6zMA/qgkIvFKveZRlHXmX4o=
 // @noframes
 // ==/UserScript==
 
@@ -280,18 +280,18 @@
       tab: 'General'
     },
     DISABLE_STYLES: {
-      label: 'Disable injected styles',
+      label: 'Disable allowed-channel styling',
       type: 'checkbox',
       default: false,
       tab: 'General',
-      description: 'The script then hides nothing; it only sets data attributes.'
+      description: 'Turns off the italic styling on the view count of allowed channels (and the related home-grid spacing fix). Hiding itself is unaffected.'
     },
     DISABLE_HIDE_PROCESSING: {
-      label: 'Disable hide-processing rules',
+      label: 'Disable hide-until-processed styling',
       type: 'checkbox',
       default: false,
       tab: 'General',
-      description: 'Keeps threshold attributes on cards without applying the CSS that hides them.'
+      description: 'Turns off the temporary visibility/opacity styling that hides cards until their view counts are processed. Hiding decided videos is unaffected.'
     },
     VIEWS_THRESHOLD: {
       label: 'Views threshold',
