@@ -5895,6 +5895,22 @@
         panel.body.scrollTop = settingsTabScrollPositions.get(targetIndex) ?? 0;
       });
     }, true);
+
+    // The library switches tabs directly from arrow/Home/End keys, so record
+    // the outgoing tab and restore the incoming tab after its handler runs.
+    tabs.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const target = event.target instanceof Element
+        ? event.target.closest('.us-settings-tab')
+        : null;
+      if (!target || target.parentElement !== tabs) return;
+      settingsTabScrollPositions.set(panel.activeTabIndex, body.scrollTop);
+      requestAnimationFrame(() => {
+        if (!panel.isOpen || !panel.body) return;
+        settingsActiveTabIndex = panel.activeTabIndex;
+        panel.body.scrollTop = settingsTabScrollPositions.get(panel.activeTabIndex) ?? 0;
+      });
+    }, true);
   };
 
   const restoreSettingsView = panel => {
