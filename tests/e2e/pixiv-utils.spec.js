@@ -862,6 +862,26 @@ test('raises settings controls to 44px in a mobile viewport', async ({ page }) =
 
   expect((await page.locator('.gc-tb > button').first().boundingBox()).height).toBeCloseTo(44, 0);
   expect((await page.locator('.gc-f button').first().boundingBox()).height).toBeCloseTo(44, 0);
+  const close = await page.locator('.gc-hd > button.gc-ib').boundingBox();
+  expect(close.width).toBeCloseTo(44, 0);
+  expect(close.height).toBeCloseTo(44, 0);
+
+  await page.locator('.gc-tb > button', { hasText: 'General' }).click();
+  const select = page.locator('.gc-p select:visible').first();
+  await expect(select).toBeVisible();
+  expect((await select.boundingBox()).height).toBeCloseTo(44, 0);
+  expect((await page.locator('.us-settings-check:visible').first().boundingBox()).height)
+    .toBeCloseTo(44, 0);
+});
+
+test('keeps settings touch-sized in the 481-600px band', async ({ page }) => {
+  await page.setViewportSize({ width: 500, height: 800 });
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+
+  expect((await page.locator('.gc-p').boundingBox()).width).toBeCloseTo(500, 0);
+  expect((await page.locator('.gc-tb > button').first().boundingBox()).height).toBeCloseTo(44, 0);
+  expect((await page.locator('.gc-f button').first().boundingBox()).height).toBeCloseTo(44, 0);
 
   await page.locator('.gc-tb > button', { hasText: 'General' }).click();
   const select = page.locator('.gc-p select:visible').first();
