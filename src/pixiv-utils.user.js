@@ -920,6 +920,7 @@
       'validation.arrayObjects': 'Expected an array of objects.',
       'validation.string': 'Expected a string.',
       'validation.positiveInteger': 'Enter a positive whole number.',
+      'validation.localeRequired': 'Enter a valid locale such as en-GB.',
       // Runtime tooltip text.
       'tooltip.highlightedBy': 'Highlighted by:',
       'tooltip.blockedBy': 'Blocked by:',
@@ -1180,6 +1181,7 @@
       'validation.arrayObjects': 'オブジェクトの配列を指定してください。',
       'validation.string': '文字列を指定してください。',
       'validation.positiveInteger': '1以上の整数を入力してください。',
+      'validation.localeRequired': 'en-GB などの有効なロケールを入力してください。',
       // Runtime tooltip text.
       'tooltip.highlightedBy': 'ハイライト条件:',
       'tooltip.blockedBy': 'ブロック理由:',
@@ -1440,6 +1442,7 @@
       'validation.arrayObjects': '应提供对象数组。',
       'validation.string': '应提供字符串。',
       'validation.positiveInteger': '请输入正整数。',
+      'validation.localeRequired': '请输入有效的语言区域，例如 en-GB。',
       // Runtime tooltip text.
       'tooltip.highlightedBy': '高亮依据：',
       'tooltip.blockedBy': '屏蔽原因：',
@@ -1700,6 +1703,7 @@
       'validation.arrayObjects': '必須提供物件數組。',
       'validation.string': '必須提供字串。',
       'validation.positiveInteger': '請輸入正整數。',
+      'validation.localeRequired': '請輸入有效的語言地區，例如 en-GB。',
       // Runtime tooltip text.
       'tooltip.highlightedBy': '高亮原因：',
       'tooltip.blockedBy': '屏蔽原因：',
@@ -1960,6 +1964,7 @@
       'validation.arrayObjects': '應提供物件陣列。',
       'validation.string': '應提供字串。',
       'validation.positiveInteger': '請輸入正整數。',
+      'validation.localeRequired': '請輸入有效的語言代碼，例如 en-GB。',
       // Runtime tooltip text.
       'tooltip.highlightedBy': '醒目標示依據：',
       'tooltip.blockedBy': '屏蔽原因：',
@@ -3693,6 +3698,17 @@
         field.validate = value => Number.isSafeInteger(value) && value > 0
           ? ''
           : tr('validation.positiveInteger');
+      } else if (key === 'DATE_CONVERSION_LOCALES') {
+        field.validate = value => {
+          const locale = value.trim();
+          if (!locale) return tr('validation.localeRequired');
+          try {
+            new Intl.DateTimeFormat(locale);
+          } catch (error) {
+            return error.message;
+          }
+          return '';
+        };
       } else if (key === 'SETTINGS_LANGUAGE') {
         field.type = 'select';
         field.options = {
