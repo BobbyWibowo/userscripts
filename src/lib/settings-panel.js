@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.8
+ * UserscriptSettings 0.1.9
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -37,9 +37,12 @@
  *
  * Other options include field-specific emptyValue, classes for legacy class
  * aliases, fieldId for host-defined control ids, showReset/footerContent,
- * cacheBody for reusing an unchanged dialog tree, and onOpen/onReinit/onClose/
- * onSave/onReset hooks. Panel methods include open, close, save, reset, reload,
- * reinit, refreshText, getValues, getInitialValues, getChangedKeys, and set.
+ * discardOnCancel, onBeforeCancel, cacheBody for reusing an unchanged dialog
+ * tree, and onOpen/onReinit/onClose/onSave/onReset hooks. When
+ * discardOnCancel is enabled, Cancel prompts through onBeforeCancel and clears
+ * pending edits while X, backdrop, and Escape keep retainPending semantics.
+ * Panel methods include open, close, cancel, save, reset, reload, reinit,
+ * refreshText, getValues, getInitialValues, getChangedKeys, and set.
  */
 /* global GM_addStyle */
 (function (root) {
@@ -47,7 +50,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.8';
+  const VERSION = '0.1.9';
   // eslint-disable-next-line camelcase
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
@@ -426,7 +429,8 @@
     confirm: 'Confirm',
     error: 'Settings error',
     saveError: 'The settings could not be saved.',
-    resetError: 'The settings could not be reset.'
+    resetError: 'The settings could not be reset.',
+    cancelError: 'The settings could not be closed.'
   };
 
   const resolveText = (value, panel) =>
@@ -482,6 +486,8 @@
       this._sectionLabels = options.sectionLabels || {};
       this._sectionNodes = [];
       this._retainPending = Boolean(options.retainPending);
+      this._discardOnCancel = Boolean(options.discardOnCancel);
+      this._canceling = false;
       this._reloadOnSave = Boolean(options.reloadOnSave);
       this._saveNotice = options.saveNotice;
       this._showReset = Boolean(options.showReset);
@@ -1059,7 +1065,10 @@
         class: buttonClass,
         text: this._text(this._labels.cancel)
       });
-      cancelButton.addEventListener('click', () => this.close(false));
+      cancelButton.addEventListener('click', () => {
+        this._runAction(() => this._discardOnCancel ? this.cancel() : this.close(false),
+          this._labels.cancelError);
+      });
       const saveButton = makeElement('button', {
         type: 'button',
         class: primaryClass,
@@ -1273,14 +1282,30 @@
       return promise;
     }
 
-    close (saved = false) {
+    async cancel () {
+      if (!this.isOpen || this._canceling) return false;
+      this._canceling = true;
+      try {
+        if (this._options.onBeforeCancel &&
+          await this._options.onBeforeCancel(this) === false) return false;
+        this.close(false, { discard: true });
+        return true;
+      } finally {
+        this._canceling = false;
+      }
+    }
+
+    close (saved = false, { discard = false } = {}) {
       if (!this._dialog) return;
-      const values = this._values();
-      const pending = !saved && this._hasUnsavedChanges() ? values : null;
-      if (!saved) {
-        this._pending = this._retainPending ? pending : null;
-      } else {
+      let pending = null;
+      if (!saved && !discard) {
+        const values = this._values();
+        pending = this._hasUnsavedChanges() ? values : null;
+      }
+      if (saved || discard) {
         this._pending = null;
+      } else {
+        this._pending = this._retainPending ? pending : null;
       }
       const dialog = this._dialog;
       const resolve = this._resolveOpen;
@@ -1313,7 +1338,8 @@
       try {
         this._options.onClose?.({
           saved,
-          hasPending: Boolean(this._pending)
+          hasPending: Boolean(this._pending),
+          discarded: Boolean(discard)
         }, this);
       } finally {
         resolve?.(saved);
