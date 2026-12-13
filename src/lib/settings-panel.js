@@ -52,7 +52,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.11';
+  const VERSION = '0.1.12';
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
     : typeof root.GM_addStyle === 'function' ? root.GM_addStyle : null;
@@ -471,6 +471,15 @@
     return Object.entries(options || {}).map(([value, label]) => ({ value, label }));
   };
 
+  // Apply author-declared attributes (spellcheck, autocomplete, inputmode...) to
+  // any generated control. Nullish values are skipped; library-managed props
+  // (id, class, type, value) are assigned afterwards and therefore win.
+  const applyFieldAttrs = (control, field) => {
+    for (const [name, value] of Object.entries(field.attrs || {})) {
+      if (value != null) control.setAttribute(name, value);
+    }
+  };
+
   class SettingsPanel {
     constructor (options = {}) {
       if (!options.storage || typeof options.storage.get !== 'function' ||
@@ -792,6 +801,7 @@
           readOnly: Boolean(field.readOnly),
           disabled: Boolean(field.disabled)
         });
+        applyFieldAttrs(control, field);
         control.value = value == null ? '' : String(value);
         return control;
       }
@@ -802,6 +812,7 @@
           required: Boolean(field.required),
           disabled: Boolean(field.disabled)
         });
+        applyFieldAttrs(control, field);
         state.optionNodes = [];
         for (const option of fieldOptions(field.options)) {
           const optionElement = makeElement('option', {
@@ -828,9 +839,7 @@
         readOnly: Boolean(field.readOnly),
         disabled: Boolean(field.disabled)
       });
-      for (const [name, value] of Object.entries(field.attrs || {})) {
-        control.setAttribute(name, value);
-      }
+      applyFieldAttrs(control, field);
       if (field.min != null && inputType !== 'color') control.min = field.min;
       if (field.max != null && inputType !== 'color') control.max = field.max;
       if (field.step != null) control.step = field.step;
