@@ -389,6 +389,37 @@
     }
   };
 
+  // Live "(N)" entry counts for the list editors; N mirrors what the field's
+  // encode step persists (non-empty entries after splitting on lines/commas).
+  const countedListFields = {
+    ALLOWED_CHANNEL_IDS: editorToCommaOrLines,
+    ALLOWED_PAGE_PATHS: editorToCommaOrLines
+  };
+  const countLabelBound = new WeakSet();
+
+  const decorateEntryCounts = () => {
+    const dialog = document.querySelector('dialog.us-settings');
+    if (!dialog) return;
+    for (const [key, countEntries] of Object.entries(countedListFields)) {
+      const wrap = dialog.querySelector(`[data-key="${key}"]`);
+      const textarea = wrap?.querySelector('textarea');
+      const label = wrap?.querySelector('.us-settings-label');
+      if (!textarea || !label) continue;
+      const render = () => {
+        label.textContent = `${settingsFields[key].label} `;
+        const count = document.createElement('span');
+        count.className = 'noview-entry-count';
+        count.textContent = `(${countEntries(textarea.value).length})`;
+        label.append(count);
+      };
+      render();
+      if (!countLabelBound.has(textarea)) {
+        countLabelBound.add(textarea);
+        textarea.addEventListener('input', render);
+      }
+    }
+  };
+
   let settingsPanel = null;
   const openSettingsPanel = () => {
     if (!globalThis.UserscriptSettings) return;
@@ -400,6 +431,8 @@
       retainPending: true,
       discardOnCancel: true,
       reloadOnSave: true,
+      onOpen: () => decorateEntryCounts(),
+      onReset: () => decorateEntryCounts(),
       onBeforeCancel: panel => !panel.hasUnsavedChanges() ||
         globalThis.UserscriptSettings.confirm({
           title: 'Discard changes?',
@@ -461,6 +494,22 @@
       }
     `);
   }
+
+  // Settings panel typography: numeric thresholds keep digits aligned and the
+  // selector/ID editors avoid ambiguous characters in a monospace face.
+  GM_addStyle(/*css*/`
+    dialog.us-settings [data-key="VIEWS_THRESHOLD"] input,
+    dialog.us-settings [data-key="VIEWS_THRESHOLD_NEW"] input,
+    dialog.us-settings [data-key="VIEWS_THRESHOLD_LIVE"] input,
+    dialog.us-settings [data-key="ALLOWED_CHANNEL_IDS"] textarea,
+    dialog.us-settings [data-key^="SELECTORS_"] textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    dialog.us-settings .us-settings-label .noview-entry-count {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+  `);
 
   /** UTILS **/
 
