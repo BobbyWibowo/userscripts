@@ -279,6 +279,21 @@ export const vid = n => String(loadSeq * 1000 + n).padStart(11, '0');
 const buildCard = (card, id) => {
   const hidden = card.hidden ? ' hidden' : '';
   const anchor = `<a href="${card.href}">video</a>`;
+  if (card.type === 'grid') {
+    // Old-design card (live: /gaming grid) — no lockup. Without ageText the
+    // metadata line is one combined "<views> · <age>" span; with ageText it
+    // is the two-span variant ([bare views][age]), also seen live.
+    const line = card.ageText === undefined
+      ? `<div id="metadata-line"><span>${card.viewsText ?? '90M views \u00B7 1mo ago'}</span></div>`
+      : `<div id="metadata-line"><span>${card.viewsText ?? '90M'}</span><span>${card.ageText}</span></div>`;
+    return `
+    <ytd-grid-video-renderer id="${id}"${hidden}>
+      <div id="dismissible">
+        ${anchor}
+        ${line}
+      </div>
+    </ytd-grid-video-renderer>`;
+  }
   if (card.type === 'shorts') {
     return `
     <ytd-rich-item-renderer id="${id}"${hidden}>
@@ -314,6 +329,7 @@ const buildCard = (card, id) => {
  * misleading ("2.7 million") so tests prove it is not parsed as the count.
  */
 const attachLockupPayload = (element, card) => {
+  if (card.type === 'grid') return;
   if (card.type === 'shorts') {
     const lockup = element.matches('ytm-shorts-lockup-view-model-v2')
       ? element
@@ -397,7 +413,10 @@ const attachLockupPayload = (element, card) => {
  *   dataAsFunction – symbol envelope on a function data property (live shape)
  *   type        – 'shorts' renders the shorts-shelf inner component
  *                 (componentProps always attached; viewsText feeds
- *                 overlayMetadata.secondaryText)
+ *                 overlayMetadata.secondaryText); 'grid' renders an
+ *                 old-design ytd-grid-video-renderer whose viewsText is the
+ *                 combined "<views> · <age>" metadata-line span, or the bare
+ *                 views token when ageText is set (two-span variant)
  *   hidden      – render the card with the [hidden] attribute
  * }
  * Plain lockups (none of the payload options) have no componentProps → the

@@ -593,6 +593,79 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
   });
 
+  it('settles old-design grid cards from the combined metadata line without fetching', async () => {
+    await loadNoview();
+    const [exactCard, compactCard, twoSpanCard] = installPage({
+      cards: [
+        { href: watchUrl(vid(1)), type: 'grid', viewsText: '428 views \u00B7 1mo ago' },
+        { href: watchUrl(vid(2)), type: 'grid', viewsText: '1.3M views \u00B7 Streamed 5mo ago' },
+        { href: watchUrl(vid(3)), type: 'grid', viewsText: '1.2M', ageText: 'Streamed 1d ago' }
+      ]
+    });
+
+    navigate();
+    await pump(() => exactCard.dataset.noview_threshold_unmet === '999');
+    await pump(() => compactCard.dataset.noview_views !== undefined);
+    await pump(() => twoSpanCard.dataset.noview_views !== undefined);
+
+    // "428 views · 1mo ago" → exact 428 ≤ 999 → hidden via the DOM;
+    // "1.3M views · Streamed 5mo ago" (combined) and the two-span
+    // ["1.2M", "Streamed 1d ago"] → compact ⇒ synthetic floor 1000.
+    expect(fetchCalls()).toHaveLength(0);
+    expect(exactCard.dataset.noview_views).toBe('428');
+    expect(compactCard.dataset.noview_views).toBe('1000');
+    expect(twoSpanCard.dataset.noview_views).toBe('1000');
+    expect(compactCard.dataset.noview_threshold_unmet).toBeUndefined();
+    expect(twoSpanCard.dataset.noview_threshold_unmet).toBeUndefined();
+  });
+
+  it('settles two-span legacy exact counts only when the views span is a bare number', async () => {
+    await loadNoview();
+    const [bare, labeled] = installPage({
+      cards: [
+        { href: watchUrl(vid(1)), type: 'grid', viewsText: '428', ageText: '1d ago' },
+        { href: watchUrl(vid(2)), type: 'grid', viewsText: '428 views', ageText: '1d ago' }
+      ]
+    });
+
+    navigate();
+    await pump(() => bare.dataset.noview_threshold_unmet === '999');
+    await pump(() => labeled.dataset.noview_views !== undefined);
+
+    // Bare "428" settles exactly (hidden, no fetch). "428 views" in the
+    // two-span variant could equally be a "watching" row, so it fails open
+    // to the API rather than risking a false hide.
+    expect(fetchCalls()).toHaveLength(1);
+    expect(bare.dataset.noview_views).toBe('428');
+    expect(labeled.dataset.noview_views).toBe('5000');
+  });
+
+  it('leaves old-design live rows (no age part after the separator) on the API path', async () => {
+    await loadNoview();
+    // Ongoing live shows concurrent viewers only ("428 watching") — parsing it
+    // as exact views would false-hide a live stream; it must stay on the API.
+    const [card] = installPage({
+      cards: [{ href: watchUrl(vid(1)), type: 'grid', viewsText: '428 watching' }]
+    });
+
+    navigate();
+    await pump(() => card.dataset.noview_views === '5000');
+
+    expect(fetchCalls()).toHaveLength(1);
+  });
+
+  it('falls back to the API when the legacy metadata line has no countable views part', async () => {
+    await loadNoview();
+    const [card] = installPage({
+      cards: [{ href: watchUrl(vid(1)), type: 'grid', viewsText: 'No views \u00B7 1d ago' }]
+    });
+
+    navigate();
+    await pump(() => card.dataset.noview_views === '5000');
+
+    expect(fetchCalls()).toHaveLength(1);
+  });
+
   it('still fetches when VIEWS_THRESHOLD_LIVE is configured despite an exact DOM row', async () => {
     await loadNoview({ env: { VIEWS_THRESHOLD_LIVE: 100 } });
     setResponder(playerResponder({ isLive: true, viewCount: '50' }));
