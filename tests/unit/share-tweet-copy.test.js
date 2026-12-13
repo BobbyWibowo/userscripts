@@ -1082,21 +1082,12 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toContain('line20');
   });
 
-  it('treats zero limits as defaults', async () => {
+  it.each([
+    { label: 'zero', weight: 0, lines: '0' },
+    { label: 'invalid', weight: 'Infinity', lines: 'abc' }
+  ])('treats $label limits as defaults', async ({ weight, lines }) => {
     const api = await loadShareTweetCopy({
-      settings: { ENV_MAX_TWEET_WEIGHT: 0, ENV_MAX_TWEET_LINES: '0' }
-    });
-    await clickCopy(await openTweet(api, { textHtml: 'a'.repeat(441) }));
-    expect(api.copiedText()).toContain('…');
-
-    const text = Array.from({ length: 16 }, (_, index) => `line${index + 1}`).join('\n');
-    await clickCopy(await openTweet(api, { textHtml: text }));
-    expect(api.copiedText()).toContain('line15…');
-  });
-
-  it('falls back to default limits for invalid settings', async () => {
-    const api = await loadShareTweetCopy({
-      settings: { ENV_MAX_TWEET_WEIGHT: 'Infinity', ENV_MAX_TWEET_LINES: 'abc' }
+      settings: { ENV_MAX_TWEET_WEIGHT: weight, ENV_MAX_TWEET_LINES: lines }
     });
     await clickCopy(await openTweet(api, { textHtml: 'a'.repeat(441) }));
     expect(api.copiedText()).toContain('…');
