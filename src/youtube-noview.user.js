@@ -1427,6 +1427,13 @@
         metadataRetries.delete(element);
         return;
       }
+      // Another path may have applied a real count meanwhile; reprocessing
+      // would only clear and re-stamp the same markers.
+      const applied = element.dataset.noview_views;
+      if (applied !== undefined && applied !== '') {
+        metadataRetries.delete(element);
+        return;
+      }
       metadataRetries.set(element, { retries: retries + 1, videoID, timer: null });
       reprocessAfterIDChange(element);
     }, delay);
