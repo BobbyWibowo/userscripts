@@ -3339,6 +3339,7 @@
           group.append(label);
         } else {
           input.value = record[subKey] ?? '';
+          label.htmlFor = id;
           group.append(label, input);
         }
         const update = () => {

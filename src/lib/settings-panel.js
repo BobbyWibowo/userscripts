@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.6
+ * UserscriptSettings 0.1.7
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -47,7 +47,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.6';
+  const VERSION = '0.1.7';
   // eslint-disable-next-line camelcase
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
@@ -858,6 +858,9 @@
       const labelFor = typeof field.labelFor === 'function'
         ? field.labelFor(control, this)
         : field.labelFor;
+      const labelable = control?.matches?.(
+        'button, input:not([type="hidden"]), select, textarea, meter, output, progress'
+      );
       if ((field.type || 'text') === 'checkbox' && !field.render) {
         const label = makeElement('label', {
           class: this._class('checkbox', 'us-settings-check')
@@ -867,10 +870,20 @@
         label.append(control, state.labelNode);
         wrap.append(label);
       } else {
+        const labelId = `us-settings-label-${this._uid}-${key}`;
         const label = makeElement('label', {
-          class: this._class('label', 'us-settings-label'),
-          for: labelFor || control.id || id
+          class: this._class('label', 'us-settings-label')
         });
+        if (labelFor || labelable) {
+          label.htmlFor = labelFor || control.id || id;
+        } else {
+          label.id = labelId;
+          if (!control.hasAttribute('role')) control.setAttribute('role', 'group');
+          control.setAttribute('aria-labelledby', [
+            labelId,
+            control.getAttribute('aria-labelledby')
+          ].filter(Boolean).join(' '));
+        }
         label.textContent = this._fieldLabel(field, key);
         state.labelNode = label;
         wrap.append(label, control);
@@ -1573,5 +1586,6 @@
     value: api
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+
 
 
