@@ -867,6 +867,7 @@
       'date.numberingSystem': 'Numbering system',
       'list.position': 'Move to position (1-{max})',
       'list.drag': 'Drag to reorder',
+      'list.dragKeyboard': 'Drag to reorder, or use arrow keys to move',
       // Backup and import/export.
       'label.BACKUP_TOOLS': 'Import / Export settings',
       'backup.intro': 'Export all saved settings except interface preferences. Import only updates the keys provided.',
@@ -1129,6 +1130,7 @@
       'date.numberingSystem': '数字の表記方式',
       'list.position': '移動先の位置（1～{max}）',
       'list.drag': 'ドラッグして並べ替え',
+      'list.dragKeyboard': 'ドラッグまたは方向キーで並べ替え',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '設定のインポート／エクスポート',
       'backup.intro': '表示設定などの環境設定を除く、保存済みの設定をすべてエクスポートします。インポート時は JSON に含まれるキーのみ更新されます。',
@@ -1391,6 +1393,7 @@
       'date.numberingSystem': '数字系统',
       'list.position': '移动到指定位置（1–{max}）',
       'list.drag': '拖动以重新排序',
+      'list.dragKeyboard': '拖动或使用方向键重新排序',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '导入／导出设置',
       'backup.intro': '导出所有已保存的设置，不包括显示状态等偏好设置。导入时只更新 JSON 中提供的键。',
@@ -1653,6 +1656,7 @@
       'date.numberingSystem': '數字系統',
       'list.position': '移動至指定位置（1–{max}）',
       'list.drag': '拖曳以重新排序',
+      'list.dragKeyboard': '拖曳或使用方向鍵重新排序',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '匯入／匯出設定',
       'backup.intro': '匯出所有已儲存的設定，但不包括個人偏好。匯入時只更新 JSON 中提供的項目。',
@@ -1915,6 +1919,7 @@
       'date.numberingSystem': '數字系統',
       'list.position': '移動至指定位置（1–{max}）',
       'list.drag': '拖曳以重新排序',
+      'list.dragKeyboard': '拖曳或使用方向鍵重新排序',
       // Backup and import/export.
       'label.BACKUP_TOOLS': '匯入／匯出設定',
       'backup.intro': '匯出所有已儲存的設定，但不包含使用偏好。匯入時只更新 JSON 中提供的項目。',
@@ -4149,11 +4154,14 @@
       const label = container.querySelector(':scope > label');
       if (!label) continue;
 
+      const groupHasTags = () => Boolean(
+        container.querySelector(':scope > .gc-list > .gc-list-items > .gc-li')
+      );
+      const isNewGroup = container.dataset.pixivGroupCollapsed === 'false';
+      const toggleEnabled = hasTags || isNewGroup;
       if (!label.dataset.pixivGroupToggle) {
-        label.classList.add('pixiv-utils-group-toggle');
-        label.tabIndex = 0;
-        label.setAttribute('role', 'button');
         const toggle = () => {
+          if (!groupHasTags() && container.dataset.pixivGroupCollapsed !== 'false') return;
           container.classList.toggle('pixiv-utils-nested-collapsed');
           syncColoredGroupToggles();
         };
@@ -4164,16 +4172,27 @@
           toggle();
         });
         label.dataset.pixivGroupToggle = 'true';
-        // Stored groups start collapsed; a newly added group item opts out.
-        if (container.dataset.pixivGroupCollapsed !== 'false') {
-          container.classList.add('pixiv-utils-nested-collapsed');
-        }
       }
-      if (container.dataset.pixivGroupCollapsed === 'false' || !hasTags) {
+      const wasToggle = label.classList.contains('pixiv-utils-group-toggle');
+      if (toggleEnabled) {
+        label.classList.add('pixiv-utils-group-toggle');
+        label.tabIndex = 0;
+        label.setAttribute('role', 'button');
+        // Stored groups start collapsed; a newly added group item opts out.
+        if (!wasToggle) {
+          container.classList.toggle('pixiv-utils-nested-collapsed', !isNewGroup);
+        }
+      } else {
+        label.classList.remove('pixiv-utils-group-toggle');
+        label.removeAttribute('tabindex');
+        label.removeAttribute('role');
+        label.removeAttribute('aria-expanded');
         container.classList.remove('pixiv-utils-nested-collapsed');
       }
-      const collapsed = container.classList.contains('pixiv-utils-nested-collapsed');
-      label.setAttribute('aria-expanded', String(!collapsed));
+      if (toggleEnabled) {
+        const collapsed = container.classList.contains('pixiv-utils-nested-collapsed');
+        label.setAttribute('aria-expanded', String(!collapsed));
+      }
 
       const input = container.closest('.gc-li-b')?.querySelector('input[id$="_color"]');
       if (input) {
@@ -4273,8 +4292,13 @@
     if (!dialog) return;
 
     let state = panel._pixivListOrderState;
+    if (state && state.dialog !== dialog) {
+      state.cleanup?.();
+      state = null;
+      panel._pixivListOrderState = null;
+    }
     if (!state) {
-      state = { observers: new Map(), dragging: null, touchDrag: null, dropTarget: null, highlight: null, arrowMovedItem: null };
+      state = { dialog, observers: new Map(), dragging: null, touchDrag: null, dropTarget: null, highlight: null, arrowMovedItem: null };
       panel._pixivListOrderState = state;
       const clearDropTarget = () => {
         state.dropTarget?.classList.remove('pixiv-utils-drop-before', 'pixiv-utils-drop-after');
@@ -4421,6 +4445,40 @@
           });
         }
       };
+      const onListPositionChange = event => {
+        const position = event.target.closest?.('.pixiv-utils-list-position');
+        const item = position?.closest('.gc-li');
+        const items = item?.parentElement;
+        if (!position || !items?.classList.contains('gc-list-items')) return;
+        const count = items.children.length;
+        const raw = position.value.trim();
+        // Signed integers are shorthands for the ends of the list: zero and
+        // negatives mean the first slot, oversized values the last one.
+        if (!/^-?\d+$/.test(raw)) { refreshList(items); return; }
+        const parsed = Number(raw);
+        if (Number.isNaN(parsed)) { refreshList(items); return; }
+        const index = Math.min(Math.max(parsed, 1), count);
+        state.moveItem(item, index - 1);
+        refreshList(items);
+      };
+      const onDragHandleKeyDown = event => {
+        const handle = event.target.closest?.('.pixiv-utils-drag-handle');
+        const item = handle?.closest('.gc-li');
+        const items = item?.parentElement;
+        if (!handle || !items?.classList.contains('gc-list-items')) return;
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const children = [...items.children].filter(node => node.classList.contains('gc-li'));
+        const current = children.indexOf(item);
+        let destination = current;
+        if (event.key === 'ArrowUp') destination = Math.max(current - 1, 0);
+        else if (event.key === 'ArrowDown') destination = Math.min(current + 1, children.length - 1);
+        else if (event.key === 'Home') destination = 0;
+        else if (event.key === 'End') destination = children.length - 1;
+        if (destination === current) return;
+        state.moveItem(item, destination);
+        refreshList(items);
+      };
       dialog.addEventListener('dragstart', onDragStart);
       dialog.addEventListener('dragover', onDragOver);
       dialog.addEventListener('drop', onDrop);
@@ -4430,6 +4488,8 @@
       dialog.addEventListener('pointerup', onPointerUp);
       dialog.addEventListener('pointercancel', onPointerUp);
       dialog.addEventListener('click', onListArrowClick, true);
+      dialog.addEventListener('change', onListPositionChange);
+      dialog.addEventListener('keydown', onDragHandleKeyDown);
       state.cleanup = () => {
         clearHighlight();
         onDragEnd();
@@ -4446,6 +4506,8 @@
         dialog.removeEventListener('pointerup', onPointerUp);
         dialog.removeEventListener('pointercancel', onPointerUp);
         dialog.removeEventListener('click', onListArrowClick, true);
+        dialog.removeEventListener('change', onListPositionChange);
+        dialog.removeEventListener('keydown', onDragHandleKeyDown);
       };
       state.moveItem = moveItem;
       state.keepVisible = keepMovedItemVisible;
@@ -4485,25 +4547,13 @@
         position.addEventListener('keydown', event => {
           if (event.key === 'Enter') { event.preventDefault(); position.blur(); }
         });
-        position.addEventListener('change', () => {
-          const count = items.children.length;
-          const raw = position.value.trim();
-          // Signed integers are shorthands for the ends of the list: zero and
-          // negatives mean the first slot, oversized values the last one.
-          // refreshList writes the clamped position back into every input.
-          if (!/^-?\d+$/.test(raw)) { refreshList(items); return; }
-          const parsed = Number(raw);
-          if (Number.isNaN(parsed)) { refreshList(items); return; }
-          const index = Math.min(Math.max(parsed, 1), count);
-          state.moveItem(item, index - 1);
-          refreshList(items);
-        });
         const handle = document.createElement('button');
         handle.type = 'button';
         handle.className = 'pixiv-utils-drag-handle';
         handle.append(createListControlIcon('drag'));
-        handle.title = tr('list.drag');
-        handle.setAttribute('aria-label', tr('list.drag'));
+        handle.title = tr('list.dragKeyboard');
+        handle.setAttribute('aria-label', tr('list.dragKeyboard'));
+        handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
         handle.draggable = true;
         const title = head.querySelector('.gc-li-t');
         head.insertBefore(handle, title ?? head.firstChild);
@@ -5084,7 +5134,7 @@
   .gc-p select, .gc-p .pixiv-utils-backup textarea {
     max-width: 100%;
   }
-  .gc-p {
+  .gc-p.gc-p {
     --gc-a: var(--pixiv-utils-ui-accent);
     accent-color: var(--pixiv-utils-ui-accent);
     color: var(--pixiv-utils-ui-text);
@@ -5895,6 +5945,15 @@
     }
     .gc-p .gc-li-b > .gc-r .gc-g:has(input[id$="_regex"]) .gc-ck {
       padding-top: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gc-p input[type="checkbox"],
+    .gc-p input[type="checkbox"]::before,
+    .gc-p input[type="radio"],
+    .gc-p input[type="radio"]::before,
+    .gc-p .pixiv-utils-group-toggle::before {
+      transition: none !important;
     }
   }
   `;
