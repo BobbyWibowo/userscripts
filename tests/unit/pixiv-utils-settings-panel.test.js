@@ -260,6 +260,96 @@ describe('settings panel integration', () => {
     expect(pixiv.console.error).toEqual([]);
   });
 
+  it('removes toggle semantics from empty colored groups', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_HIGHLIGHTED_TAGS: [{ name: 'Empty', tags: [] }]
+      }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons()[4].click();
+    await flush(2);
+
+    const row = document.querySelector('#PIXIV_HIGHLIGHTED_TAGS .gc-li');
+    let body = row.querySelector('.gc-li-b');
+    if (!body || body.hidden) {
+      row.querySelector('.gc-li-t').click();
+      await flush(2);
+      body = row.querySelector('.gc-li-b');
+    }
+    const label = body.querySelector('.gc-g:has(> .gc-list[id$="_tags"]) > label');
+    expect(label.classList.contains('pixiv-utils-group-toggle')).toBe(false);
+    expect(label.hasAttribute('role')).toBe(false);
+    expect(label.tabIndex).toBe(-1);
+
+    await closeSettings();
+    expect(pixiv.console.error).toEqual([]);
+  });
+
+  it('reorders lists from drag handles with arrow keys', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_BLOCKED_TAGS: ['first', 'second']
+      }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons()[2].click();
+    await flush(2);
+
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const handles = list.querySelectorAll('.pixiv-utils-drag-handle');
+    expect(handles).toHaveLength(2);
+    handles[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await flush(2);
+    expect([...list.querySelectorAll('.gc-li-t')].map(node => node.textContent))
+      .toEqual(['second', 'first']);
+
+    await closeSettingsByX();
+    expect(pixiv.console.error).toEqual([]);
+  });
+
+  it('rebinds list position controls after reopening a cached panel', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_BLOCKED_TAGS: ['first', 'second', 'third']
+      }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons()[2].click();
+    await flush(2);
+
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const firstPosition = list.querySelector('.pixiv-utils-list-position');
+    firstPosition.value = '3';
+    firstPosition.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush(2);
+    expect([...list.querySelectorAll('.gc-li-t')].map(node => node.textContent))
+      .toEqual(['second', 'third', 'first']);
+
+    await closeSettingsByX();
+    expect(remove.mock.calls.some(([type]) => type === 'pointerdown')).toBe(true);
+    remove.mockRestore();
+
+    await openSettings(pixiv);
+    const reopened = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const position = reopened.querySelector('.pixiv-utils-list-position');
+    position.value = '2';
+    position.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush(2);
+    expect([...reopened.querySelectorAll('.gc-li-t')].map(node => node.textContent))
+      .toEqual(['third', 'second', 'first']);
+
+    await closeSettingsByX();
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('associates list subfield labels with their controls', async () => {
     const pixiv = await loadPixivUtils({
       settings: { SETTINGS_LANGUAGE: 'en', PIXIV_BLOCKED_TAGS: ['alpha'] }

@@ -889,6 +889,19 @@ test('keeps settings touch-sized in the 481-600px band', async ({ page }) => {
   expect((await select.boundingBox()).height).toBeCloseTo(44, 0);
 });
 
+test('disables settings control motion under prefers-reduced-motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+
+  const durations = await page.locator('.gc-p input[type="checkbox"]').evaluateAll(elements =>
+    elements.map(element => getComputedStyle(element).transitionDuration));
+  expect(durations.length).toBeGreaterThan(0);
+  for (const duration of durations) {
+    expect(duration.split(',').every(value => value.trim() === '0s')).toBe(true);
+  }
+});
+
 test('starts colored highlight groups collapsed', async ({ page }) => {
   await openFixture(page, {
     SETTINGS_LANGUAGE: 'en',
@@ -997,6 +1010,18 @@ test('styles settings fields, tabs, and list controls consistently', async ({ pa
   });
   await page.addStyleTag({ content: 'html { font-size: 14px; }' });
   await openSettings(page);
+
+  const frame = await page.locator('.gc-p').evaluate(element => {
+    const style = getComputedStyle(element);
+    return {
+      border: style.borderTopWidth,
+      radius: style.borderTopLeftRadius,
+      background: style.backgroundColor
+    };
+  });
+  expect(frame.border).toBe('1px');
+  expect(frame.radius).not.toBe('0px');
+  expect(frame.background).not.toBe('rgba(0, 0, 0, 0)');
 
   const selectCursor = await page.locator('[data-key="SETTINGS_LANGUAGE"] select')
     .evaluate(element => getComputedStyle(element).cursor);
