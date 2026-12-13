@@ -944,6 +944,47 @@
     return { kind: 'none' };
   };
 
+  // Old-design cards (e.g. the /gaming grid: ytd-grid-video-renderer) carry
+  // no componentProps bridge; their only view data is the #metadata-line
+  // text. Two legacy variants exist (both verified live 2026-12-13):
+  //   - combined single span: "3.3K views · 8h ago" (middle dot separator);
+  //   - two spans: ["1.2M", "Streamed 1d ago"] — the views part is BARE (no
+  //     "views" label).
+  // Combined variant: require both halves around the locale-independent
+  // middle dot, then classify; the age part is what keeps ongoing-live rows
+  // ("428 watching" — no age) on the API path (live thresholds need the
+  // API's isLive + cumulative count anyway). Two-span variant: classify the
+  // first span directly, but trust an EXACT result only when the span is a
+  // bare number — "428 watching" would otherwise read as exact 428 and could
+  // hide a live stream; compact tokens ("1.2M") are safe because they never
+  // hide by themselves. Anything ambiguous fails open to the API.
+  // The `[id="metadata-line"]` attribute selector (not `#metadata-line`) is
+  // deliberate: every card repeats that id, and id-map-based selector
+  // optimizations resolve the first document-wide match instead of the one
+  // inside this element (observable under jsdom).
+  const parseLegacyCardViews = element => {
+    const line = element.querySelector('[id="metadata-line"]');
+    if (!line) return { kind: 'none' };
+    const spans = [...line.children].filter(child => child.tagName === 'SPAN');
+    const viewsText = String(spans[0]?.textContent ?? '').trim();
+    if (!viewsText) return { kind: 'none' };
+
+    if (spans.length === 1) {
+      const separator = viewsText.indexOf('\u00B7');
+      if (separator === -1) return { kind: 'none' };
+      const viewsPart = viewsText.slice(0, separator).trim();
+      const agePart = viewsText.slice(separator + 1).trim();
+      if (!viewsPart || !agePart) return { kind: 'none' };
+      return classifyViewCountText(viewsPart);
+    }
+
+    const classified = classifyViewCountText(viewsText);
+    if (classified.kind === 'exact' && !/^[\d\s.,'’]+$/.test(viewsText)) {
+      return { kind: 'none' };
+    }
+    return classified;
+  };
+
   const getVideoData = async element => {
     const videoID = getVideoID(element);
     if (!videoID) {
@@ -976,9 +1017,14 @@
     }
 
     // DOM view fast path — skip the API whenever the parsed count already
-    // settles every configured threshold (best-effort API reduction).
-    if (payload) {
-      const parsed = parseCardViews(payload);
+    // settles every configured threshold (best-effort API reduction). Lockup
+    // cards carry a componentProps payload; old-design cards (e.g. the
+    // /gaming grid) only render a combined "<views> · <age>" text line.
+    const payloadViews = payload ? parseCardViews(payload) : { kind: 'none' };
+    const parsed = payloadViews.kind === 'none'
+      ? parseLegacyCardViews(element)
+      : payloadViews;
+    if (parsed.kind !== 'none') {
       const maxThreshold = Math.max(
         CONFIG.VIEWS_THRESHOLD ?? 0,
         CONFIG.VIEWS_THRESHOLD_NEW ?? 0,
