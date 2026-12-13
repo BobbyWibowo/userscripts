@@ -45,6 +45,7 @@ const BaseMutationObserver = globalThis.MutationObserver;
 
 let gmStore;
 let addedStyles;
+let menuCommands;
 let mutationObserverRecords;
 let ioInstances;
 let fetchCallLog;
@@ -80,6 +81,7 @@ const defaultResponder = call => {
 const installManagerGlobals = () => {
   gmStore = new Map();
   addedStyles = [];
+  menuCommands = [];
   globalThis.GM_getValue = key => (gmStore.has(key) ? gmStore.get(key) : undefined);
   globalThis.GM_setValue = (key, value) => {
     gmStore.set(key, value);
@@ -88,6 +90,10 @@ const installManagerGlobals = () => {
   globalThis.GM_addStyle = css => {
     addedStyles.push(css);
     return undefined;
+  };
+  globalThis.GM_registerMenuCommand = (name, callback) => {
+    menuCommands.push({ name, callback });
+    return name;
   };
 };
 
@@ -258,6 +264,8 @@ export const loadNoview = async ({ env = {} } = {}) => {
 
   return {
     styles: () => [...addedStyles],
+    menuCommands: () => [...menuCommands],
+    storage: () => new Map(gmStore),
     mutationObservers: () => [...mutationObserverRecords],
     intervalCalls: () => (intervalSpy?.mock.calls ?? []).map(args => [...args])
   };
@@ -550,6 +558,7 @@ export const cleanup = () => {
     if (!record.disconnected) record.observer.disconnect();
   }
   mutationObserverRecords = [];
+  menuCommands = [];
   document.body.innerHTML = '';
   // Tests navigate with history.pushState; the URL persists across tests in
   // this jsdom environment — reset it so every test boots on the allowed '/'.

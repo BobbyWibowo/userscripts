@@ -1127,3 +1127,222 @@ describe('youtube-noview Innertube SAPISID auth', () => {
     expect(call.url).toBe('https://www.youtube.com/youtubei/v1/player');
   });
 });
+
+describe('youtube-noview settings panel', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const installFakeSettings = ({ confirmResult = true } = {}) => {
+    const state = {
+      createCalls: [],
+      openCalls: 0,
+      confirmCalls: [],
+      confirmResult
+    };
+    vi.stubGlobal('UserscriptSettings', {
+      createSettingsPanel: options => {
+        state.createCalls.push(options);
+        return {
+          open: () => {
+            state.openCalls += 1;
+          },
+          hasUnsavedChanges: () => true
+        };
+      },
+      confirm: options => {
+        state.confirmCalls.push(options);
+        return Promise.resolve(state.confirmResult);
+      }
+    });
+    return state;
+  };
+
+  const openFakePanel = async () => {
+    const state = installFakeSettings();
+    const fx = await loadNoview();
+    fx.menuCommands()[0].callback();
+    return { state, fx, options: state.createCalls[0] };
+  };
+
+  it('registers one Settings menu command and creates the panel lazily', async () => {
+    const state = installFakeSettings();
+    const fx = await loadNoview();
+
+    const commands = fx.menuCommands();
+    expect(commands).toHaveLength(1);
+    expect(commands[0].name).toBe('\u2699\uFE0F Settings');
+    expect(state.createCalls).toHaveLength(0);
+
+    commands[0].callback();
+    expect(state.createCalls).toHaveLength(1);
+    expect(state.openCalls).toBe(1);
+
+    commands[0].callback();
+    expect(state.createCalls).toHaveLength(1);
+    expect(state.openCalls).toBe(2);
+  });
+
+  it('exposes the expected field keys, types, defaults, and tabs', async () => {
+    const { options } = await openFakePanel();
+    const { fields } = options;
+
+    expect(Object.keys(fields)).toEqual([
+      'MODE',
+      'DISABLE_STYLES',
+      'DISABLE_HIDE_PROCESSING',
+      'VIEWS_THRESHOLD',
+      'VIEWS_THRESHOLD_NEW',
+      'VIEWS_THRESHOLD_LIVE',
+      'TEXT_BADGE_NEW',
+      'ALLOWED_CHANNEL_IDS',
+      'ALLOWED_PAGE_PATHS',
+      'SELECTORS_VIDEO',
+      'SELECTORS_BADGE_NEW'
+    ]);
+    expect(fields.MODE).toMatchObject({
+      type: 'select',
+      default: 'PROD',
+      tab: 'General',
+      options: { PROD: 'Production', DEV: 'Development' }
+    });
+    expect(fields.DISABLE_STYLES).toMatchObject({ type: 'checkbox', default: false, tab: 'General' });
+    expect(fields.DISABLE_HIDE_PROCESSING).toMatchObject({ type: 'checkbox', default: false, tab: 'General' });
+    expect(fields.VIEWS_THRESHOLD).toMatchObject({ type: 'number', default: 999, tab: 'Thresholds' });
+    expect(fields.VIEWS_THRESHOLD_NEW).toMatchObject({ type: 'number', default: null, tab: 'Thresholds' });
+    expect(fields.VIEWS_THRESHOLD_LIVE).toMatchObject({ type: 'number', default: null, tab: 'Thresholds' });
+    expect(fields.TEXT_BADGE_NEW).toMatchObject({ type: 'text', default: 'New', tab: 'Thresholds' });
+    for (const key of ['ALLOWED_CHANNEL_IDS', 'ALLOWED_PAGE_PATHS']) {
+      expect(fields[key]).toMatchObject({ type: 'textarea', tab: 'Filters' });
+      expect(fields[key].default).toEqual([]);
+    }
+    for (const key of ['SELECTORS_VIDEO', 'SELECTORS_BADGE_NEW']) {
+      expect(fields[key]).toMatchObject({ type: 'textarea', tab: 'Selectors' });
+      expect(fields[key].default).toEqual([]);
+    }
+    expect([...new Set(Object.values(fields).map(field => field.tab))])
+      .toEqual(['General', 'Thresholds', 'Filters', 'Selectors']);
+
+    expect(options).toMatchObject({
+      title: 'YouTube - Hide force-pushed low-view videos',
+      height: 'min(70vh, 560px)',
+      retainPending: true,
+      discardOnCancel: true,
+      reloadOnSave: true
+    });
+    expect(typeof options.onBeforeCancel).toBe('function');
+    expect(typeof options.storage.get).toBe('function');
+    expect(typeof options.storage.set).toBe('function');
+  });
+
+  it('decodes legacy strings and encodes arrays for the textarea fields', async () => {
+    const { options } = await openFakePanel();
+    const { fields } = options;
+
+    expect(fields.ALLOWED_CHANNEL_IDS.decode('UC1, UC2\nUC3')).toBe('UC1\nUC2\nUC3');
+    expect(fields.ALLOWED_CHANNEL_IDS.decode(['UC1', 'UC2'])).toBe('UC1\nUC2');
+    expect(fields.ALLOWED_CHANNEL_IDS.encode('UC1\nUC2,UC3')).toEqual(['UC1', 'UC2', 'UC3']);
+    expect(fields.ALLOWED_CHANNEL_IDS.encode('  \n ')).toEqual([]);
+
+    expect(fields.ALLOWED_PAGE_PATHS.decode('/gaming\n/watch')).toBe('/gaming\n/watch');
+    expect(fields.ALLOWED_PAGE_PATHS.encode('/gaming, /watch')).toEqual(['/gaming', '/watch']);
+
+    // A legacy comma-joined selector stays one line (commas may be syntax).
+    expect(fields.SELECTORS_VIDEO.decode('ytd-a:is(b, c), ytd-d')).toBe('ytd-a:is(b, c), ytd-d');
+    expect(fields.SELECTORS_VIDEO.decode(['a', 'b'])).toBe('a\nb');
+    expect(fields.SELECTORS_VIDEO.encode('a\n:is(b, c)')).toEqual(['a', ':is(b, c)']);
+    expect(fields.SELECTORS_VIDEO.encode('   ')).toBeNull();
+  });
+
+  it('validates custom selectors individually and as a combined list', async () => {
+    const { options } = await openFakePanel();
+    const field = options.fields.SELECTORS_VIDEO;
+
+    expect(field.validate('')).toBe('');
+    expect(field.validate(':is(div, span)\nul > li')).toBe('');
+    const message = field.validate('div[\nspan');
+    expect(message).toContain('Invalid custom selector');
+    expect(message).toContain('div[');
+  });
+
+  it('validates thresholds and normalizes nulls to the stored defaults', async () => {
+    const { options, fx } = await openFakePanel();
+    const { fields, storage } = options;
+
+    expect(fields.VIEWS_THRESHOLD.validate(null)).toContain('required');
+    expect(fields.VIEWS_THRESHOLD.validate(1.5)).not.toBe('');
+    expect(fields.VIEWS_THRESHOLD.validate(-1)).not.toBe('');
+    expect(fields.VIEWS_THRESHOLD.validate(0)).toBe('');
+    expect(fields.VIEWS_THRESHOLD_NEW.validate(null)).toBe('');
+    expect(fields.VIEWS_THRESHOLD_LIVE.validate(null)).toBe('');
+    expect(fields.VIEWS_THRESHOLD_LIVE.validate(10)).toBe('');
+
+    storage.set('VIEWS_THRESHOLD', null);
+    storage.set('VIEWS_THRESHOLD_NEW', null);
+    storage.set('VIEWS_THRESHOLD_NEW', 5);
+    storage.set('ALLOWED_CHANNEL_IDS', ['UC1']);
+
+    const stored = fx.storage();
+    expect(stored.get('VIEWS_THRESHOLD')).toBe(999);
+    expect(stored.get('VIEWS_THRESHOLD_NEW')).toBe(5);
+    expect(stored.get('ALLOWED_CHANNEL_IDS')).toEqual(['UC1']);
+    expect(storage.get('SELECTORS_VIDEO', 'fallback')).toBe('fallback');
+  });
+
+  it('confirms before discarding unsaved changes only when there are any', async () => {
+    const state = installFakeSettings({ confirmResult: false });
+    const fx = await loadNoview();
+    fx.menuCommands()[0].callback();
+    const { onBeforeCancel } = state.createCalls[0];
+
+    expect(await onBeforeCancel({ hasUnsavedChanges: () => false })).toBe(true);
+    expect(state.confirmCalls).toHaveLength(0);
+
+    expect(await onBeforeCancel({ hasUnsavedChanges: () => true })).toBe(false);
+    expect(state.confirmCalls).toHaveLength(1);
+    expect(state.confirmCalls[0].message).toContain('unsaved changes');
+  });
+
+  it('saves to storage only and leaves the startup CONFIG untouched', async () => {
+    const state = installFakeSettings();
+    const fx = await loadNoview();
+    setResponder(viewsResponder({ [vid(1)]: '500' }));
+    fx.menuCommands()[0].callback();
+    const { storage, reloadOnSave } = state.createCalls[0];
+
+    storage.set('VIEWS_THRESHOLD', 0);
+    storage.set('ALLOWED_PAGE_PATHS', ['/nope']);
+
+    const [card] = installPage({ cards: [{ href: watchUrl(vid(1)) }] });
+    navigate();
+    await pump(() => card.dataset.noview_threshold_unmet === '999');
+
+    // CONFIG still holds the startup values: the old threshold hid 500 views
+    // and the startup URL gate still allows '/'.
+    expect(document.documentElement.hasAttribute('data-noview_allowed_page')).toBe(true);
+    expect(reloadOnSave).toBe(true);
+  });
+
+  it('opens the real UserscriptSettings panel with the four tabs', async () => {
+    delete globalThis.UserscriptSettings;
+    await import('../../src/lib/settings-panel.js');
+    try {
+      const fx = await loadNoview();
+      expect(fx.menuCommands()).toHaveLength(1);
+      fx.menuCommands()[0].callback();
+
+      expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
+        .toEqual(['General', 'Thresholds', 'Filters', 'Selectors']);
+      const close = document.querySelector('.us-settings-close');
+      if (close) close.click();
+    } finally {
+      delete globalThis.UserscriptSettings;
+    }
+  });
+});
