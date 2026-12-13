@@ -559,14 +559,15 @@
     if (intersectionObserver !== null) intersectionObserver.disconnect();
     // (No `delay` option: it is ignored unless trackVisibility is enabled,
     // which needs IO v2 support and isn't required for a one-shot signal.)
-    intersectionObserver = new IntersectionObserver(entries => {
+    const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           doVideoWrapped(entry.target);
-          intersectionObserver.unobserve(entry.target);
+          observer.unobserve(entry.target);
         }
       }
     }, { threshold: 0 });
+    intersectionObserver = observer;
   };
 
   updateAllowedPage();
@@ -713,6 +714,7 @@
 
   const SAPISID_CACHE = { value: null, at: 0 };
   const SAPISID_CACHE_TTL_MS = 5 * 60 * 1000;
+  const SAPISID_COOKIE_TIMEOUT_MS = 2000;
   const SAPISID_COOKIE_NAMES = ['SAPISID', '__Secure-3PAPISID', '__Secure-1PAPISID'];
 
   // Minimal SHA-1: crypto.subtle is missing in some sandboxes and test
@@ -776,34 +778,43 @@
     return [h0, h1, h2, h3, h4].map(part => part.toString(16).padStart(8, '0')).join('');
   };
 
-  const readSapisidViaGmCookie = () => new Promise(resolve => {
-    // typeof on an undeclared identifier is safe; a direct reference would
-    // throw on managers without GM_cookie (e.g. Greasemonkey).
-    if (typeof GM_cookie === 'undefined' || typeof GM_cookie.list !== 'function') {
-      resolve(null);
-      return;
-    }
-    try {
-      // The URL must fall inside the script's @match rules — Tampermonkey
-      // rejects GM_cookie.list calls for URLs the script cannot access.
-      GM_cookie.list({ url: 'https://www.youtube.com/' }, (cookies, error) => {
-        if (error || !Array.isArray(cookies)) {
-          resolve(null);
-          return;
-        }
-        for (const name of SAPISID_COOKIE_NAMES) {
-          const found = cookies.find(cookie => cookie?.name === name && cookie?.value);
-          if (found) {
-            resolve(found.value);
+  const readSapisidViaGmCookie = () => {
+    const fromManager = new Promise(resolve => {
+      // typeof on an undeclared identifier is safe; a direct reference would
+      // throw on managers without GM_cookie (e.g. Greasemonkey).
+      if (typeof GM_cookie === 'undefined' || typeof GM_cookie.list !== 'function') {
+        resolve(null);
+        return;
+      }
+      try {
+        // The URL must fall inside the script's @match rules — Tampermonkey
+        // rejects GM_cookie.list calls for URLs the script cannot access.
+        GM_cookie.list({ url: 'https://www.youtube.com/' }, (cookies, error) => {
+          if (error || !Array.isArray(cookies)) {
+            resolve(null);
             return;
           }
-        }
+          for (const name of SAPISID_COOKIE_NAMES) {
+            const found = cookies.find(cookie => cookie?.name === name && cookie?.value);
+            if (found) {
+              resolve(found.value);
+              return;
+            }
+          }
+          resolve(null);
+        });
+      } catch (e) {
         resolve(null);
-      });
-    } catch (e) {
-      resolve(null);
-    }
-  });
+      }
+    });
+
+    // A wedged manager callback must never stall the metadata pipeline: fail
+    // open to the unauthenticated request path after a short grace period.
+    const timedOut = new Promise(resolve => {
+      setTimeout(() => resolve(null), SAPISID_COOKIE_TIMEOUT_MS);
+    });
+    return Promise.race([fromManager, timedOut]);
+  };
 
   const readSapisidFromDocumentCookie = () => {
     for (const name of SAPISID_COOKIE_NAMES) {
@@ -904,6 +915,9 @@
 
   function setupMetadataOnRecieve () {
     const onMessage = event => {
+      // Same-window protocol only: page-embedded frames must not be able to
+      // forge metadata (which could hide a video) or waiter entries.
+      if (event.source !== window) return;
       if (event.data?.type === 'youtube-noview:video-metadata-received') {
         const data = event.data;
         if (data.videoID && data.metadata) {
@@ -1265,6 +1279,12 @@
       return null;
     }
 
+    // Mark the card as in-flight so reconcile/discovery do not start a second
+    // pipeline for it while the metadata request is pending.
+    if (typeof element.dataset.noview_id === 'undefined') {
+      element.dataset.noview_id = videoID;
+    }
+
     const payload = getLockupPayload(findLockupViewModel(element));
 
     // Playlists are skipped outright: visible (noview_views marker set in
@@ -1357,9 +1377,28 @@
     return Array.from(badges).some(badge => badge?.textContent === CONFIG.TEXT_BADGE_NEW);
   };
 
+  const clearCardMarkers = element => {
+    delete element.dataset.noview_id;
+    delete element.dataset.noview_views;
+    delete element.dataset.noview_threshold_unmet;
+    delete element.dataset.noview_channel_ids;
+    delete element.dataset.noview_allowed_channel;
+  };
+
   const doVideo = async element => {
     const data = await getVideoData(element);
     if (!data) {
+      return false;
+    }
+
+    // The element may have been recycled onto another video (or a non-video
+    // target) while the metadata was pending; never write this result onto it.
+    const currentID = getVideoID(element);
+    if (currentID !== data.videoID) {
+      logDebug('Dropped stale video metadata', { videoID: data.videoID, element });
+      // Recycled off-video: the old video's hidden state must not leak onto
+      // whatever the node renders now.
+      if (currentID === null) clearCardMarkers(element);
       return false;
     }
 
@@ -1436,11 +1475,7 @@
   let videoIDWatchInterval = null;
 
   const reprocessAfterIDChange = element => {
-    delete element.dataset.noview_id;
-    delete element.dataset.noview_views;
-    delete element.dataset.noview_threshold_unmet;
-    delete element.dataset.noview_channel_ids;
-    delete element.dataset.noview_allowed_channel;
+    clearCardMarkers(element);
     doVideoWrapped(element);
   };
 
@@ -1461,6 +1496,11 @@
       if (newID && oldID !== newID) {
         elementsAwaitingIDChange.delete(element);
         reprocessAfterIDChange(element);
+      } else if (!newID) {
+        // Recycled into a non-video target: drop the old hidden state
+        // (fail-open) instead of leaving the node styled from a stale video.
+        elementsAwaitingIDChange.delete(element);
+        clearCardMarkers(element);
       }
     }
 
@@ -1485,9 +1525,12 @@
   };
 
   const doVideoWrapped = async element => {
+    const startID = getVideoID(element);
     return doVideo(element)
       .finally(() => {
-        if (typeof element.dataset.noview_views === 'undefined') {
+        // Do not stamp a recycled element: it now shows a different target.
+        if (typeof element.dataset.noview_views === 'undefined' &&
+          (startID === undefined || getVideoID(element) === startID)) {
           element.dataset.noview_views = '';
         }
         waitForVideoIDChange(element);
