@@ -1128,6 +1128,40 @@ describe('youtube-noview Innertube SAPISID auth', () => {
   });
 });
 
+describe('youtube-noview style gating', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('always ships the hiding style alongside the two optional styles', async () => {
+    const styles = (await loadNoview()).styles();
+    expect(styles).toHaveLength(3);
+    expect(styles[0]).toContain('[data-noview_threshold_unmet]');
+    expect(styles[0]).toContain('display: none !important');
+    expect(styles[1]).toContain('visibility: hidden');
+    expect(styles[2]).toContain('font-style: italic');
+  });
+
+  it('DISABLE_STYLES removes only the allowed-channel indicator', async () => {
+    const styles = (await loadNoview({ env: { DISABLE_STYLES: true } })).styles();
+    expect(styles.some(css => css.includes('font-style: italic'))).toBe(false);
+    expect(styles.some(css => css.includes('display: none !important'))).toBe(true);
+    expect(styles.some(css => css.includes('visibility: hidden'))).toBe(true);
+  });
+
+  it('DISABLE_HIDE_PROCESSING removes only the hide-until-processed style', async () => {
+    const styles = (await loadNoview({ env: { DISABLE_HIDE_PROCESSING: true } })).styles();
+    expect(styles.some(css => css.includes('visibility: hidden'))).toBe(false);
+    expect(styles.some(css => css.includes('display: none !important'))).toBe(true);
+    expect(styles.some(css => css.includes('font-style: italic'))).toBe(true);
+  });
+});
 describe('youtube-noview settings panel', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -1214,6 +1248,10 @@ describe('youtube-noview settings panel', () => {
     });
     expect(fields.DISABLE_STYLES).toMatchObject({ type: 'checkbox', default: false, tab: 'General' });
     expect(fields.DISABLE_HIDE_PROCESSING).toMatchObject({ type: 'checkbox', default: false, tab: 'General' });
+    expect(fields.DISABLE_STYLES.label).toBe('Disable allowed-channel styling');
+    expect(fields.DISABLE_STYLES.description).toContain('italic');
+    expect(fields.DISABLE_HIDE_PROCESSING.label).toBe('Disable hide-until-processed styling');
+    expect(fields.DISABLE_HIDE_PROCESSING.description).toContain('until their view counts are processed');
     expect(fields.VIEWS_THRESHOLD).toMatchObject({ type: 'number', default: 999, tab: 'Thresholds' });
     expect(fields.VIEWS_THRESHOLD_NEW).toMatchObject({ type: 'number', default: null, tab: 'Thresholds' });
     expect(fields.VIEWS_THRESHOLD_LIVE).toMatchObject({ type: 'number', default: null, tab: 'Thresholds' });
