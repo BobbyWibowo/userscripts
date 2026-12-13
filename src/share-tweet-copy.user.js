@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.7
+// @version            1.1.8
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -29,6 +29,11 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.8 (2026-12-13)
+   *  - Report failed settings saves and resets instead of leaving the dialog unresolved.
+   *  - Keep unsaved settings when the dialog is closed externally.
+   *  - Avoid closing the Settings panel when a text selection ends on the backdrop.
    *
    * Version 1.1.7 (2026-12-12)
    *  - Explain every template placeholder and optional section directly in the Settings panel.
