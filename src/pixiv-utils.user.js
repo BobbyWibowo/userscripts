@@ -3432,6 +3432,7 @@
     root._readCollapsibleList = () => [...items.children]
       .filter(row => row.classList.contains('gc-li'))
       .map(row => row._listRecord);
+    root._syncCollapsibleList = sync;
     addButton.addEventListener('click', () => {
       const row = buildRow(newRecord());
       row._isNew = true;
@@ -4272,6 +4273,7 @@
       const moveItem = (item, index) => {
         const items = item.parentElement;
         if (!items?.classList.contains('gc-list-items')) return;
+        const list = items.closest('.gc-list');
         const siblings = [...items.children].filter(node => node !== item);
         const from = [...items.children].indexOf(item);
         const destination = Math.min(Math.max(index, 0), siblings.length);
@@ -4284,9 +4286,10 @@
         // highlight, even when the scrollport nudges to uncover the item.
         if (Math.abs(destination - from) > 1) highlightMovedItem(item);
         keepMovedItemVisible(item);
-        // The panel's own list-item input listener updates the correct field,
-        // the correct field, including parent records for nested lists.
-        item.dispatchEvent(new Event('input', { bubbles: true }));
+        // A nested list must sync through its onChange hook so the parent
+        // group's tags array follows DOM order; dispatching on the row would
+        // only make the panel reread the unchanged parent record.
+        list?._syncCollapsibleList?.();
       };
       const onDragStart = event => {
         if (!event.target.closest?.('.pixiv-utils-drag-handle')) return;
