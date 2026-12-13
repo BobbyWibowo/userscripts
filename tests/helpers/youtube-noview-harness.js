@@ -335,9 +335,15 @@ const attachLockupPayload = (element, card) => {
       ? element
       : element.querySelector('ytm-shorts-lockup-view-model-v2');
     if (!lockup) return;
+    // Two live payload shapes: home uses overlayMetadata.secondaryText; the
+    // /gaming Featured/Community Shorts shelves use
+    // overlayMetadata.secondRow.metadataParts[*].text.content.
     const overlayMetadata = {
       primaryText: { content: 'Short title' },
-      ...(card.viewsText !== undefined
+      ...(card.secondRowText !== undefined
+        ? { secondRow: { metadataParts: [{ text: { content: card.secondRowText } }] } }
+        : {}),
+      ...(card.secondRowText === undefined && card.viewsText !== undefined
         ? { secondaryText: { content: card.viewsText } }
         : {})
     };

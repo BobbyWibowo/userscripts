@@ -13,6 +13,7 @@ import {
   lastObserver,
   loadNoview,
   navigate,
+  navigateFinish,
   navigateStart,
   playerPayload,
   pump,
@@ -180,6 +181,32 @@ describe('youtube-noview navigation and reconcile', () => {
     await pump(() => custom.dataset.noview_threshold_unmet === '999');
     expect(custom.dataset.noview_id).toBe(vid(1));
     expect(custom.dataset.noview_views).toBe('500');
+  });
+
+  it('keeps IntersectionObserver targets across a lone yt-navigate-finish', async () => {
+    await loadNoview();
+    setResponder(viewsResponder({ [vid(1)]: '500', [vid(2)]: '500' }));
+    const [visible, below] = installPage({
+      cards: [
+        { href: watchUrl(vid(1)) },
+        { href: watchUrl(vid(2)), hidden: true }
+      ]
+    });
+
+    // Initial load fires yt-navigate-finish without a preceding start; the
+    // eager card processes and the hidden one is observed.
+    navigateFinish();
+    await pump(() => visible.dataset.noview_views !== undefined);
+    expect(lastObserver().targets.has(below)).toBe(true);
+
+    // A stray second finish must reuse the observer instead of recreating it
+    // (recreation drops targets, and the seenCards dedupe then keeps the
+    // reconcile from re-observing — cards stick below the fold forever).
+    navigateFinish();
+    expect(lastObserver().targets.has(below)).toBe(true);
+
+    intersect(below);
+    await pump(() => below.dataset.noview_threshold_unmet === '999');
   });
 
   it('creates the IntersectionObserver without the no-op delay option (#8)', async () => {
@@ -576,6 +603,38 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(fetchCalls()).toHaveLength(0);
     expect(card.dataset.noview_views).toBe('1000');
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
+  });
+
+  it('shorts shelf: secondRow metadata parts settle views without fetching', async () => {
+    await loadNoview();
+    // /gaming Featured/Community Shorts shape: no secondaryText; the count is
+    // in overlayMetadata.secondRow.metadataParts[*].text.content.
+    const [compactCard, exactCard] = installPage({
+      cards: [
+        { href: watchUrl(vid(1)), type: 'shorts', secondRowText: '367K views' },
+        { href: watchUrl(vid(2)), type: 'shorts', secondRowText: '428 views' }
+      ]
+    });
+
+    navigate();
+    await pump(() => compactCard.dataset.noview_views !== undefined);
+    await pump(() => exactCard.dataset.noview_threshold_unmet === '999');
+
+    expect(fetchCalls()).toHaveLength(0);
+    expect(compactCard.dataset.noview_views).toBe('1000');
+    expect(exactCard.dataset.noview_views).toBe('428');
+  });
+
+  it('leaves digit-less secondRow parts (e.g. Live) on the API path', async () => {
+    await loadNoview();
+    const [card] = installPage({
+      cards: [{ href: watchUrl(vid(1)), type: 'shorts', secondRowText: 'Live' }]
+    });
+
+    navigate();
+    await pump(() => card.dataset.noview_views === '5000');
+
+    expect(fetchCalls()).toHaveLength(1);
   });
 
   it('shorts shelf payload is never mistaken for a playlist', async () => {
