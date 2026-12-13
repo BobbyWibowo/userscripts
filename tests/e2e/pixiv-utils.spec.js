@@ -948,6 +948,9 @@ test('starts colored highlight groups collapsed', async ({ page }) => {
     { targetPosition: { x: 10, y: 1 } }
   );
   await expect(nestedList.locator('.pixiv-utils-list-title').first()).toHaveText('other-tag');
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_HIGHLIGHTED_TAGS[0].tags))
+    .toEqual(['other-tag', 'test-tag']);
 });
 
 test('opens a new group item when its type changes to group', async ({ page }) => {
