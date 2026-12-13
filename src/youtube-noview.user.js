@@ -1005,6 +1005,23 @@
     return classified;
   };
 
+  // Old-design cards are inserted before their #metadata-line text renders
+  // (live 2026-12-13: at yt-navigate-finish on /gaming the line is still
+  // empty), so a one-shot parse would fall back to the API for every card.
+  // Poll briefly for the text; give up (API) only when it never appears.
+  const waitForLegacyCardViews = (element, timeoutMs) => new Promise(resolve => {
+    const deadline = Date.now() + timeoutMs;
+    const attempt = () => {
+      const parsed = parseLegacyCardViews(element);
+      if (parsed.kind !== 'none' || Date.now() >= deadline) {
+        resolve(parsed);
+        return;
+      }
+      setTimeout(attempt, 50);
+    };
+    attempt();
+  });
+
   const getVideoData = async element => {
     const videoID = getVideoID(element);
     if (!videoID) {
@@ -1041,9 +1058,14 @@
     // cards carry a componentProps payload; old-design cards (e.g. the
     // /gaming grid) only render a combined "<views> · <age>" text line.
     const payloadViews = payload ? parseCardViews(payload) : { kind: 'none' };
-    const parsed = payloadViews.kind === 'none'
+    let parsed = payloadViews.kind === 'none'
       ? parseLegacyCardViews(element)
       : payloadViews;
+    if (parsed.kind === 'none' && payload === null &&
+      element.matches('ytd-grid-video-renderer')) {
+      // The card element can precede its rendered metadata text by a beat.
+      parsed = await waitForLegacyCardViews(element, 1500);
+    }
     if (parsed.kind !== 'none') {
       const maxThreshold = Math.max(
         CONFIG.VIEWS_THRESHOLD ?? 0,
@@ -1072,7 +1094,14 @@
     // API path: count not settled above (exact ≤ maxThreshold under
     // live/allowlist context, compact with a ≥1000 threshold, missing
     // payload/row) — cache → peer message → throttled Innertube.
-    logDebug('Fetching metadata from API', { videoID, element });
+    logDebug('Fetching metadata from API', {
+      videoID,
+      element,
+      payloadKind: payloadViews.kind,
+      legacyKind: parsed.kind,
+      lineText: String(element.querySelector('[id="metadata-line"]')?.textContent ?? '')
+        .replace(/\s+/g, ' ').trim().slice(0, 60)
+    });
     const metadata = await fetchVideoMetadata(videoID);
     return { videoID, metadata };
   };
