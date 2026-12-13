@@ -11,7 +11,9 @@
 // @grant        GM_addStyle
 // @grant        GM_cookie
 // @grant        GM_getValue
+// @grant        GM_registerMenuCommand
 // @grant        GM_setValue
+// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@a55734e/src/lib/settings-panel.js#sha256=qhOPUvIdOCWAZbjaNni4YTs5xolGCBvdBFNQEoo8rvs=
 // @noframes
 // ==/UserScript==
 
@@ -201,6 +203,198 @@
   if (CONFIG.MODE !== 'PROD') {
     logDebug = log;
     logDebug('CONFIG:', CONFIG);
+  }
+
+  /** SETTINGS PANEL **/
+
+  // The panel edits the CUSTOM additions stored in GM storage (the same values
+  // ENV reads at startup). The presets are always merged back in at runtime,
+  // so they are never shown here. Array-backed fields store arrays;
+  // SELECTORS_* store null when empty so the startup merge does not append an
+  // empty selector (a trailing ", " would fail validation there).
+
+  const linesToEditor = value => (Array.isArray(value) ? value : value == null ? [] : [String(value)])
+    .map(entry => String(entry).trim())
+    .filter(Boolean)
+    .join('\n');
+
+  const commaOrLinesToEditor = value => (Array.isArray(value) ? value : String(value ?? '').split(/[\n,]/))
+    .map(entry => String(entry).trim())
+    .filter(Boolean)
+    .join('\n');
+
+  const editorToLines = text => String(text ?? '')
+    .split(/\r?\n/)
+    .map(entry => entry.trim())
+    .filter(Boolean);
+
+  const editorToCommaOrLines = text => String(text ?? '')
+    .split(/[\n,]/)
+    .map(entry => entry.trim())
+    .filter(Boolean);
+
+  const editorToCustomSelectors = text => {
+    const selectors = editorToLines(text);
+    return selectors.length ? selectors : null;
+  };
+
+  const selectorField = key => ({
+    type: 'textarea',
+    rows: 6,
+    attrs: { spellcheck: 'false' },
+    default: [],
+    decode: linesToEditor,
+    encode: editorToCustomSelectors,
+    validate: value => {
+      const custom = editorToLines(value);
+      const invalid = custom.find(selector => !isSelectorValid(selector));
+      if (invalid !== undefined) return `Invalid custom selector: ${invalid}`;
+      // The runtime uses one combined selector list, so validate that form too.
+      const combined = [PRESETS[key].join(', '), ...custom].join(', ');
+      return isSelectorValid(combined)
+        ? ''
+        : 'Custom selectors are invalid when combined with the presets.';
+    }
+  });
+
+  const thresholdField = nullable => ({
+    type: 'number',
+    min: 0,
+    step: 1,
+    validate: value => {
+      if (value === null || value === undefined || value === '') {
+        return nullable ? '' : 'A views threshold is required.';
+      }
+      if (!Number.isInteger(value)) return 'Enter a whole number.';
+      if (value < 0) return 'Use 0 or a greater number.';
+      return '';
+    }
+  });
+
+  const settingsFields = {
+    MODE: {
+      label: 'Mode',
+      type: 'select',
+      default: 'PROD',
+      options: { PROD: 'Production', DEV: 'Development' },
+      tab: 'General'
+    },
+    DISABLE_STYLES: {
+      label: 'Disable injected styles',
+      type: 'checkbox',
+      default: false,
+      tab: 'General',
+      description: 'The script then hides nothing; it only sets data attributes.'
+    },
+    DISABLE_HIDE_PROCESSING: {
+      label: 'Disable hide-processing rules',
+      type: 'checkbox',
+      default: false,
+      tab: 'General',
+      description: 'Keeps threshold attributes on cards without applying the CSS that hides them.'
+    },
+    VIEWS_THRESHOLD: {
+      label: 'Views threshold',
+      ...thresholdField(false),
+      default: 999,
+      tab: 'Thresholds',
+      description: 'Videos with fewer than this many views are hidden.'
+    },
+    VIEWS_THRESHOLD_NEW: {
+      label: 'New-video views threshold',
+      ...thresholdField(true),
+      default: null,
+      tab: 'Thresholds',
+      description: 'Leave empty to reuse the regular threshold.'
+    },
+    VIEWS_THRESHOLD_LIVE: {
+      label: 'Livestream views threshold',
+      ...thresholdField(true),
+      default: null,
+      tab: 'Thresholds',
+      description: 'Leave empty to reuse the regular threshold. Live streams use the cumulative view count reported by the API.'
+    },
+    TEXT_BADGE_NEW: {
+      label: 'New badge text',
+      type: 'text',
+      default: 'New',
+      tab: 'Thresholds',
+      description: 'Exact badge text YouTube shows for new videos in your locale.'
+    },
+    ALLOWED_CHANNEL_IDS: {
+      label: 'Allowed channel IDs',
+      type: 'textarea',
+      rows: 6,
+      attrs: { spellcheck: 'false' },
+      default: [],
+      decode: commaOrLinesToEditor,
+      encode: editorToCommaOrLines,
+      tab: 'Filters',
+      description: 'One channel ID per line (commas are accepted too). Presets are always included.'
+    },
+    ALLOWED_PAGE_PATHS: {
+      label: 'Allowed page paths',
+      type: 'textarea',
+      rows: 5,
+      attrs: { spellcheck: 'false' },
+      default: [],
+      decode: commaOrLinesToEditor,
+      encode: editorToCommaOrLines,
+      tab: 'Filters',
+      description: 'One URL path per line (commas are accepted too), for example /watch. Presets are always included.'
+    },
+    SELECTORS_VIDEO: {
+      label: 'Custom video selectors',
+      ...selectorField('SELECTORS_VIDEO'),
+      tab: 'Selectors',
+      description: 'One custom selector per line. Commas inside selectors are preserved. Presets are always included.'
+    },
+    SELECTORS_BADGE_NEW: {
+      label: 'Custom new-badge selectors',
+      ...selectorField('SELECTORS_BADGE_NEW'),
+      tab: 'Selectors',
+      description: 'One custom selector per line. Commas inside selectors are preserved. Presets are always included.'
+    }
+  };
+
+  const settingsStorage = {
+    get: (key, fallback) => {
+      const value = GM_getValue(key);
+      return value === null || value === undefined ? fallback : value;
+    },
+    set: (key, value) => {
+      const fallback = ENV_DEFAULTS[key];
+      GM_setValue(
+        key,
+        value === null && fallback !== null ? fallback : value
+      );
+    }
+  };
+
+  let settingsPanel = null;
+  const openSettingsPanel = () => {
+    if (!globalThis.UserscriptSettings) return;
+    settingsPanel ??= globalThis.UserscriptSettings.createSettingsPanel({
+      title: 'YouTube - Hide force-pushed low-view videos',
+      height: 'min(70vh, 560px)',
+      fields: settingsFields,
+      storage: settingsStorage,
+      retainPending: true,
+      discardOnCancel: true,
+      reloadOnSave: true,
+      onBeforeCancel: panel => !panel.hasUnsavedChanges() ||
+        globalThis.UserscriptSettings.confirm({
+          title: 'Discard changes?',
+          message: 'You have unsaved changes. Discard them?',
+          okLabel: 'Discard',
+          cancelLabel: 'Keep editing'
+        })
+    });
+    settingsPanel.open();
+  };
+
+  if (globalThis.UserscriptSettings) {
+    GM_registerMenuCommand('⚙️ Settings', openSettingsPanel);
   }
 
   /** STYLES **/
