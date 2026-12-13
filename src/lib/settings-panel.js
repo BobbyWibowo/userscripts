@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.5
+ * UserscriptSettings 0.1.6
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -47,7 +47,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.5';
+  const VERSION = '0.1.6';
   // eslint-disable-next-line camelcase
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
@@ -423,7 +423,10 @@
     saved: 'Settings saved',
     saveNotice: 'Reload the page to apply your changes.',
     notice: 'Notice',
-    confirm: 'Confirm'
+    confirm: 'Confirm',
+    error: 'Settings error',
+    saveError: 'The settings could not be saved.',
+    resetError: 'The settings could not be reset.'
   };
 
   const resolveText = (value, panel) =>
@@ -1033,7 +1036,9 @@
           class: buttonClass,
           text: this._text(this._labels.reset)
         });
-        resetButton.addEventListener('click', () => this.reset());
+        resetButton.addEventListener('click', () => {
+          this._runAction(() => this.reset(), this._labels.resetError);
+        });
         actions.append(resetButton);
       }
       const cancelButton = makeElement('button', {
@@ -1047,7 +1052,9 @@
         class: primaryClass,
         text: this._text(this._labels.save)
       });
-      saveButton.addEventListener('click', () => this.save());
+      saveButton.addEventListener('click', () => {
+        this._runAction(() => this.save(), this._labels.saveError);
+      });
       this._cancelButton = cancelButton;
       this._resetButton = resetButton;
       actions.append(cancelButton, saveButton);
@@ -1149,6 +1156,25 @@
       }
     }
 
+    async _runAction (action, failureMessage) {
+      try {
+        return await action();
+      } catch (error) {
+        console.error(error);
+        const detail = error instanceof Error && error.message ? ` ${error.message}` : '';
+        try {
+          await showAlert({
+            title: this._text(this._labels.error),
+            message: `${this._text(failureMessage)}${detail}`,
+            okLabel: this._text(this._labels.ok)
+          }, this);
+        } catch (alertError) {
+          console.error(alertError);
+        }
+        return false;
+      }
+    }
+
     async _save ({ notify = true } = {}) {
       if (!this.isOpen || this._saving) return false;
       this._saving = true;
@@ -1169,18 +1195,24 @@
     }
 
     async save () {
-      const saved = await this._save();
-      if (!saved) return false;
-      const notice = this._saveNotice ?? (this._reloadOnSave ? this._labels.saveNotice : null);
-      if (this._options.closeOnSave !== false) this.close(true);
-      if (notice != null && notice !== '') {
-        await showAlert({
-          title: this._labels.saved,
-          message: notice,
-          okLabel: this._labels.ok
-        }, this);
+      const saveButton = this._saveButton;
+      if (saveButton) saveButton.disabled = true;
+      try {
+        const saved = await this._save();
+        if (!saved) return false;
+        const notice = this._saveNotice ?? (this._reloadOnSave ? this._labels.saveNotice : null);
+        if (this._options.closeOnSave !== false) this.close(true);
+        if (notice != null && notice !== '') {
+          await showAlert({
+            title: this._labels.saved,
+            message: notice,
+            okLabel: this._labels.ok
+          }, this);
+        }
+        return true;
+      } finally {
+        if (saveButton?.isConnected) saveButton.disabled = false;
       }
-      return true;
     }
 
     async open (tab) {
@@ -1541,4 +1573,5 @@
     value: api
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+
 
