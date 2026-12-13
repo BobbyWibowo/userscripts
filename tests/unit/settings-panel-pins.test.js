@@ -44,6 +44,6 @@ describe('settings library pins', () => {
     const working = fs.readFileSync(libraryPath, 'utf8');
     expect(sri(committed)).toBe(hash);
     expect(sri(working)).toBe(hash);
-    expect(committed.match(/const VERSION = '([^']+)'/)?.[1]).toBe('0.1.7');
+    expect(committed.match(/const VERSION = '([^']+)'/)?.[1]).toBe('0.1.8');
   });
 });
