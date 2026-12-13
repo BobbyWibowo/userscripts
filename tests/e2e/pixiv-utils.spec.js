@@ -1188,7 +1188,7 @@ test('keeps a pending language choice across close and reopen', async ({ page })
   await openSettings(page);
   await page.locator('[data-key="SETTINGS_LANGUAGE"] select').selectOption('ja');
   await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
-  await page.locator('.gc-f > button').nth(1).click();
+  await page.locator('.gc-hd > button.gc-ib').click();
   await expect(page.locator('.gc-p')).toHaveCount(0);
 
   await openSettings(page);
@@ -1397,7 +1397,7 @@ test('restores dismissed settings edits and warns that they are unsaved', async 
   await field.fill('2500');
 
   // Dismissing with edits must not show the discard confirmation.
-  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  await page.locator('.gc-hd > button.gc-ib').click();
   await expect(page.locator('.gc-p')).toHaveCount(0);
   await expect(page.locator('.pixiv-utils-alert')).toHaveCount(0);
   const warning = page.locator('.pixiv-utils-toast-warning');
@@ -1429,7 +1429,7 @@ test('warns before unload for open and dismissed pending settings edits', async 
   expect(await beforeUnloadWarning()).toBe(false);
 
   await field.fill('2501');
-  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  await page.locator('.gc-hd > button.gc-ib').click();
   expect(await beforeUnloadWarning()).toBe(true);
 
   await openSettings(page);
@@ -1453,7 +1453,7 @@ test('warns about edits made after a save in the same session', async ({ page })
   await expect(page.locator('.gc-p')).toBeVisible();
 
   await field.fill('2600');
-  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  await page.locator('.gc-hd > button.gc-ib').click();
   await expect(page.locator('.gc-p')).toHaveCount(0);
   await expect(page.locator('.pixiv-utils-toast-warning')).toBeVisible();
 
@@ -1635,6 +1635,37 @@ test('applies an imported settings language immediately', async ({ page }) => {
 
   await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
   expect(await page.evaluate(() => window.__pixivSettings.SETTINGS_LANGUAGE)).toBe('ja');
+});
+
+test('confirms and discards edits through Cancel', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Advanced' }).click();
+  const field = page.locator('.gc-p input[type="number"]:visible').first();
+  const original = await field.inputValue();
+  await field.fill('2500');
+
+  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  const confirm = page.locator('.pixiv-utils-alert');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('Discard unsaved changes?');
+  await confirm.locator('.pixiv-utils-alert-cancel').click();
+  await expect(page.locator('.gc-p')).toBeVisible();
+  await expect(field).toHaveValue('2500');
+
+  await page.locator('.gc-f > button', { hasText: 'Cancel' }).click();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.gc-p')).toHaveCount(0);
+  await expect(page.locator('.pixiv-utils-toast-warning')).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  })).toBe(false);
+
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Advanced' }).click();
+  await expect(page.locator('.gc-p input[type="number"]:visible').first()).toHaveValue(original);
 });
 
 test('supports reset cancellation and confirmed reset', async ({ page }) => {

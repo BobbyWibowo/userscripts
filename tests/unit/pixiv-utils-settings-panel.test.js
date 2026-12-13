@@ -22,7 +22,10 @@ if (!hadShowModal) {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 }
 if (!hadClose) {
-  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
 }
 
 afterAll(() => {
@@ -65,6 +68,12 @@ const closeSettings = async () => {
   const parts = panelParts();
   const buttons = [...parts.dlg.querySelectorAll(':scope > form > .gc-f > button')];
   buttons.at(-2)?.click();
+  await flush(2);
+  expect(document.querySelector('dialog.gc-p')).toBeNull();
+};
+
+const closeSettingsByX = async () => {
+  panelParts().dlg.querySelector(':scope > form > .gc-hd > button.gc-ib')?.click();
   await flush(2);
   expect(document.querySelector('dialog.gc-p')).toBeNull();
 };
@@ -210,7 +219,7 @@ describe('settings panel integration', () => {
     parts.buttons().at(-2).click();
     await flush(2);
     await setFieldValue('WAIT_FOR_POLL', '2500');
-    await closeSettings();
+    await closeSettingsByX();
 
     await openSettings(pixiv);
     parts = panelParts();
@@ -219,6 +228,36 @@ describe('settings panel integration', () => {
     await saveSettings();
     expect(pixiv.storage.values.get('WAIT_FOR_POLL')).toBe(2500);
     await closeSettings();
+  });
+
+  it('restores the saved locale when Cancel discards a language preview', async () => {
+    const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
+    await openSettings(pixiv);
+    await setFieldValue('SETTINGS_LANGUAGE', 'ja');
+    expect(pixiv.menuCommands.find(command => command.label.includes('⚙️'))?.label)
+      .toContain('設定');
+
+    const parts = panelParts();
+    [...parts.dlg.querySelectorAll('.gc-f button')]
+      .find(button => button.textContent === 'キャンセル')
+      .click();
+    await flush(2);
+    const confirm = document.querySelector('dialog.pixiv-utils-alert');
+    expect(confirm.textContent).toContain('未保存の変更を破棄しますか？');
+    confirm.querySelector('.pixiv-utils-alert-ok').click();
+    await flush(2);
+
+    expect(document.querySelector('dialog.gc-p')).toBeNull();
+    expect(pixiv.menuCommands.find(command => command.label.includes('⚙️'))?.label)
+      .toContain('Settings');
+    expect(pixiv.storage.values.get('SETTINGS_LANGUAGE')).toBe('en');
+
+    await openSettings(pixiv);
+    expect(panelParts().buttons()[0].textContent).toBe('General');
+    expect(fieldFor('SETTINGS_LANGUAGE').querySelector('select').value)
+      .toBe('en');
+    await closeSettings();
+    expect(pixiv.console.error).toEqual([]);
   });
 
   it('associates list subfield labels with their controls', async () => {

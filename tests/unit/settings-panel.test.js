@@ -243,6 +243,62 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('discards pending edits through Cancel when enabled', async () => {
+    let closed;
+    const panel = await createPanel({
+      title: 'Cancel discard',
+      storage: createStorage({ NAME: 'original' }),
+      retainPending: true,
+      discardOnCancel: true,
+      onBeforeCancel: () => true,
+      onClose: payload => { closed = payload; },
+      fields: { NAME: { type: 'text', default: 'original' } }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="NAME"] input');
+    input.value = 'edited';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    [...document.querySelectorAll('.us-settings-button')]
+      .find(button => button.textContent === 'Cancel')
+      .click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(panel.isOpen).toBe(false);
+    expect(closed).toMatchObject({ saved: false, hasPending: false, discarded: true });
+    expect(dispatchBeforeUnload()).toBe(false);
+
+    panel.open();
+    expect(document.querySelector('[data-key="NAME"] input').value).toBe('original');
+    panel.close();
+  });
+
+  it('keeps the panel open when Cancel is declined', async () => {
+    const confirm = vi.fn(() => false);
+    const panel = await createPanel({
+      title: 'Cancel guard',
+      storage: createStorage({ NAME: 'original' }),
+      retainPending: true,
+      discardOnCancel: true,
+      onBeforeCancel: confirm,
+      fields: { NAME: { type: 'text', default: 'original' } }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="NAME"] input');
+    input.value = 'edited';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    [...document.querySelectorAll('.us-settings-button')]
+      .find(button => button.textContent === 'Cancel')
+      .click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(panel.isOpen).toBe(true);
+    expect(document.querySelector('[data-key="NAME"] input').value).toBe('edited');
+    panel.close();
+  });
+
   it('drops pending edits when retainPending is disabled', async () => {
     const panel = await createPanel({
       title: 'No pending',
