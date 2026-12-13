@@ -52,8 +52,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.10';
-  // eslint-disable-next-line camelcase
+  const VERSION = '0.1.11';
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
     : typeof root.GM_addStyle === 'function' ? root.GM_addStyle : null;
