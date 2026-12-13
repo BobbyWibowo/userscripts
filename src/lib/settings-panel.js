@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.9
+ * UserscriptSettings 0.1.10
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -20,10 +20,11 @@
  * placeholder, required, disabled, readOnly, options, min, max, step, rows,
  * attrs, depends(values), validate(value, values), decode, encode, render,
  * get, set, and save. Text values such as title, labels, field.label, option
- * labels, descriptions, and saveNotice may also be functions that receive the
- * panel, so a host can resolve translations at render time and call
- * panel.refreshText() after changing locale. refreshText also re-evaluates a
- * function footerContent so localized footer text follows the new locale.
+ * labels, and saveNotice may also be functions that receive the panel, so a
+ * host can resolve translations at render time and call panel.refreshText()
+ * after changing locale. field.description receives (values, panel).
+ * refreshText also re-evaluates a function footerContent so localized footer
+ * text follows the new locale.
  *
  * Set reloadOnSave to show the built-in reload notice after a successful save.
  * The optional height (any CSS length) and width overrides the default panel
@@ -42,7 +43,8 @@
  * discardOnCancel is enabled, Cancel prompts through onBeforeCancel and clears
  * pending edits while X, backdrop, and Escape keep retainPending semantics.
  * Panel methods include open, close, cancel, save, reset, reload, reinit,
- * refreshText, getValues, getInitialValues, getChangedKeys, and set.
+ * refreshText, getValues, getInitialValues, getChangedKeys, and set. Value
+ * queries return empty or undefined values before the panel is opened.
  */
 /* global GM_addStyle */
 (function (root) {
@@ -50,7 +52,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.9';
+  const VERSION = '0.1.10';
   // eslint-disable-next-line camelcase
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
@@ -688,7 +690,9 @@
       if (!this._footerHost || !this._footerContent) return;
       const content = this._footerContent(this);
       if (!content) return;
-      this._footerNodes = [].concat(content).map(node =>
+      const rawNodes = [].concat(content).flatMap(node =>
+        node && node.nodeType === 11 ? [...node.childNodes] : [node]);
+      this._footerNodes = rawNodes.map(node =>
         node && typeof node === 'object' && typeof node.nodeType === 'number'
           ? node
           : document.createTextNode(String(node)));
@@ -1087,8 +1091,17 @@
         event.preventDefault();
         this.close(false);
       });
+      let backdropPointerDown = false;
+      dialog.addEventListener('pointerdown', event => {
+        backdropPointerDown = event.target === dialog;
+      }, true);
       dialog.addEventListener('click', event => {
-        if (event.target === dialog) this.close(false);
+        const fromBackdrop = event.target === dialog && backdropPointerDown;
+        backdropPointerDown = false;
+        if (fromBackdrop) this.close(false);
+      });
+      dialog.addEventListener('pointercancel', () => {
+        backdropPointerDown = false;
       });
       dialog.addEventListener('close', () => {
         if (dialog._usClosing) {
