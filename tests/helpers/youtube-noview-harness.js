@@ -3,10 +3,11 @@
  *
  * The userscript is a single IIFE with no exports: ENV/CONFIG merging, style
  * injection, and navigation listeners all run at import behind userscript
- * globals. Tests stub GM_* / sentinel / IntersectionObserver / fetch, import
- * the script per test (vi.resetModules()), and drive it black-box through DOM
- * fixtures, yt-navigate-* events, the captured sentinel callback, manual
- * MessageEvents, and a mocked fetch.
+ * globals. Tests stub GM_* / IntersectionObserver / fetch and track the
+ * script's MutationObserver instances, import the script per test
+ * (vi.resetModules()), and drive it black-box through DOM fixtures (discovery
+ * uses the real MutationObserver; its frame scan is timer-driven under fake
+ * timers), yt-navigate-* events, manual MessageEvents, and a mocked fetch.
  *
  * jsdom bridges (this script is unusually layout-sensitive):
  * - getClientRects() always returns [] (no layout engine), which would make
@@ -38,9 +39,13 @@ import { vi } from 'vitest';
 
 const SCRIPT_SPECIFIER = '../../src/youtube-noview.user.js';
 
+// Captured before any test wraps the global, so repeated loads never stack
+// wrappers (each load subclasses the pristine jsdom implementation).
+const BaseMutationObserver = globalThis.MutationObserver;
+
 let gmStore;
 let addedStyles;
-let sentinelCalls;
+let mutationObserverRecords;
 let ioInstances;
 let fetchCallLog;
 let fetchHeld;
@@ -86,14 +91,30 @@ const installManagerGlobals = () => {
   };
 };
 
-const installSentinelStub = () => {
-  sentinelCalls = [];
-  globalThis.sentinel = {
-    on: (selector, callback) => {
-      sentinelCalls.push({ selector, callback });
-    },
-    off: () => {},
-    reset: () => {}
+/**
+ * Track every MutationObserver the script creates. Discovery uses a real
+ * observer (jsdom implements it), so stale instances from a previous test's
+ * import must be disconnected in cleanup() — otherwise they would keep
+ * reacting to the next test's DOM fixtures.
+ */
+const installMutationObserverTracker = () => {
+  mutationObserverRecords = [];
+  globalThis.MutationObserver = class TrackedMutationObserver extends BaseMutationObserver {
+    constructor (callback) {
+      super(callback);
+      const record = { observer: this, observeCalls: [], disconnected: false };
+      const observe = this.observe.bind(this);
+      const disconnect = this.disconnect.bind(this);
+      this.observe = (target, options) => {
+        record.observeCalls.push({ target, options });
+        return observe(target, options);
+      };
+      this.disconnect = () => {
+        record.disconnected = true;
+        disconnect();
+      };
+      mutationObserverRecords.push(record);
+    }
   };
 };
 
@@ -207,7 +228,7 @@ const flushMicrotasks = async () => {
  */
 export const loadNoview = async ({ env = {} } = {}) => {
   installManagerGlobals();
-  installSentinelStub();
+  installMutationObserverTracker();
   installIntersectionObserverStub();
   patchClientRects();
   installAbortTimeoutRecorder();
@@ -225,8 +246,9 @@ export const loadNoview = async ({ env = {} } = {}) => {
     await import(SCRIPT_SPECIFIER);
     await flushMicrotasks();
     // waitPageLoaded() resolves via DOMContentLoaded only when readyState is
-    // still 'loading'; cover that case explicitly.
-    if (sentinelCalls.length === 0) {
+    // still 'loading'; cover that case explicitly. The observer is created
+    // inside that boot promise, so its absence means boot has not completed.
+    if (mutationObserverRecords.length === 0) {
       document.dispatchEvent(new Event('DOMContentLoaded'));
       await flushMicrotasks();
     }
@@ -236,7 +258,7 @@ export const loadNoview = async ({ env = {} } = {}) => {
 
   return {
     styles: () => [...addedStyles],
-    sentinelCalls: () => [...sentinelCalls],
+    mutationObservers: () => [...mutationObserverRecords],
     intervalCalls: () => (intervalSpy?.mock.calls ?? []).map(args => [...args])
   };
 };
@@ -482,6 +504,11 @@ export const cleanup = () => {
     target.removeEventListener(type, listener, options);
   }
   capturedListeners = [];
+  // Discovery observers from previous loads must not see the next test's DOM.
+  for (const record of mutationObserverRecords || []) {
+    if (!record.disconnected) record.observer.disconnect();
+  }
+  mutationObserverRecords = [];
   document.body.innerHTML = '';
   // Tests navigate with history.pushState; the URL persists across tests in
   // this jsdom environment — reset it so every test boots on the allowed '/'.
@@ -495,5 +522,6 @@ export const cleanup = () => {
   fetchResponder = null;
   fetchHoldEnabled = false;
   fetchHeld = [];
+  if (BaseMutationObserver) globalThis.MutationObserver = BaseMutationObserver;
   vi.unstubAllGlobals();
 };

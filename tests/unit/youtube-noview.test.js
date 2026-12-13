@@ -60,13 +60,14 @@ describe('youtube-noview boot and config', () => {
     vi.useRealTimers();
   });
 
-  it('registers sentinel with the combined preset selectors and injects the core styles', async () => {
+  it('registers a single MutationObserver and injects the core styles', async () => {
     const fx = await loadNoview();
 
-    const handlers = fx.sentinelCalls();
-    expect(handlers).toHaveLength(1);
-    expect(handlers[0].selector).toContain('ytd-rich-item-renderer');
-    expect(handlers[0].selector).toContain('ytd-player .ytp-suggestion-set');
+    const observers = fx.mutationObservers();
+    expect(observers).toHaveLength(1);
+    expect(observers[0].observeCalls).toHaveLength(1);
+    expect(observers[0].observeCalls[0].target).toBe(document.documentElement);
+    expect(observers[0].observeCalls[0].options).toEqual({ childList: true, subtree: true });
 
     const styles = fx.styles();
     expect(styles[0]).toContain('data-noview_threshold_unmet');
@@ -82,7 +83,6 @@ describe('youtube-noview boot and config', () => {
 
     expect(fx.styles()[1]).toContain('ytd-custom-card');
     expect(fx.styles()[1]).toContain('ytd-rich-item-renderer');
-    expect(fx.sentinelCalls()[0].selector).toContain('ytd-custom-card');
   });
 
   it('falls back to presets when a custom selector from storage is invalid (#5)', async () => {
@@ -96,7 +96,7 @@ describe('youtube-noview boot and config', () => {
     // Script must keep running: styles exist and cards still process.
     expect(fx.styles()[1]).toContain('ytd-rich-item-renderer');
     expect(fx.styles()[1]).not.toContain('div[');
-    expect(fx.sentinelCalls()).toHaveLength(1);
+    expect(fx.mutationObservers()).toHaveLength(1);
 
     setResponder(viewsResponder({ [vid(1)]: '500' }));
     const [card] = installPage({ cards: [{ href: watchUrl(vid(1)) }] });
@@ -135,7 +135,7 @@ describe('youtube-noview navigation and reconcile', () => {
     vi.useRealTimers();
   });
 
-  it('processes cards already in the DOM at yt-navigate-finish without sentinel (#1)', async () => {
+  it('processes cards already in the DOM at yt-navigate-finish via reconcile (#1)', async () => {
     await loadNoview();
     setResponder(viewsResponder({ [vid(1)]: '500' }));
     const [card] = installPage({ cards: [{ href: watchUrl(vid(1)) }] });
@@ -164,6 +164,22 @@ describe('youtube-noview navigation and reconcile', () => {
 
     expect(done.dataset.noview_id).toBe('PRESET');
     expect(done.dataset.noview_views).toBeUndefined();
+  });
+
+  it('discovers cards appended after navigation through the mutation scan, including custom selectors', async () => {
+    await loadNoview({ env: { SELECTORS_VIDEO: 'ytd-custom-card' } });
+    setResponder(viewsResponder({ [vid(1)]: '500' }));
+    installPage({ cards: [] });
+    navigate();
+
+    // Appended after the reconcile already ran: only the observer can find it.
+    const custom = document.createElement('ytd-custom-card');
+    custom.innerHTML = `<a href="${watchUrl(vid(1))}">video</a>`;
+    document.getElementById('contents').appendChild(custom);
+
+    await pump(() => custom.dataset.noview_threshold_unmet === '999');
+    expect(custom.dataset.noview_id).toBe(vid(1));
+    expect(custom.dataset.noview_views).toBe('500');
   });
 
   it('creates the IntersectionObserver without the no-op delay option (#8)', async () => {
