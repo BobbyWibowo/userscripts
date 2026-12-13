@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.4
+ * UserscriptSettings 0.1.5
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -47,7 +47,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.4';
+  const VERSION = '0.1.5';
   // eslint-disable-next-line camelcase
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
@@ -593,12 +593,21 @@
     }
 
     _values () {
-      if (!this.isOpen) return this._pending || cloneValue(this._baselineValues);
-      const values = {};
-      for (const [key, state] of this._states) {
-        values[key] = valueFromControl(state, this);
+      return this._currentValues() ?? {};
+    }
+
+    _currentValues () {
+      const canReadControls = this._dialog && !this._dialog._usClosing && this._states.size;
+      if (canReadControls) {
+        const values = {};
+        for (const [key, state] of this._states) {
+          values[key] = valueFromControl(state, this);
+        }
+        return values;
       }
-      return values;
+      if (this._pending) return this._pending;
+      if (Object.keys(this._baseline).length) return cloneValue(this._baselineValues);
+      return null;
     }
 
     _rebaseVisibleValues () {
@@ -612,7 +621,7 @@
     }
 
     _hasUnsavedChanges () {
-      const values = this.isOpen ? this._values() : this._pending;
+      const values = this._currentValues();
       if (!values) return false;
       return Object.entries(this._baseline).some(([key, baseline]) =>
         this._fields[key]?.save !== false && stableJson(values[key]) !== baseline);
@@ -1532,3 +1541,4 @@
     value: api
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+
