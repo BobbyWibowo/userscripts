@@ -217,6 +217,32 @@ describe('shared settings panel', () => {
     expect(dispatchBeforeUnload()).toBe(false);
   });
 
+  it('retains edits when the dialog is closed externally', async () => {
+    const panel = await createPanel({
+      title: 'External close',
+      storage: createStorage({ NAME: 'original' }),
+      retainPending: true,
+      fields: {
+        NAME: { type: 'text', default: 'original' }
+      }
+    });
+
+    panel.open();
+    const input = document.querySelector('[data-key="NAME"] input');
+    input.value = 'edited';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const dialog = panel.dialog;
+    dialog.open = false;
+    dialog.dispatchEvent(new Event('close'));
+    expect(panel.isOpen).toBe(false);
+    expect(dispatchBeforeUnload()).toBe(true);
+
+    panel.open();
+    expect(document.querySelector('[data-key="NAME"] input').value).toBe('edited');
+    panel.close();
+  });
+
   it('drops pending edits when retainPending is disabled', async () => {
     const panel = await createPanel({
       title: 'No pending',
