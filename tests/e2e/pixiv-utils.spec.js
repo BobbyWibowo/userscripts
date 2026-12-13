@@ -1560,6 +1560,19 @@ test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
     .toBe('edited-tag');
 });
 
+test('rejects an empty date locale before saving', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en', DATE_CONVERSION_LOCALES: 'en-GB' });
+  await openSettings(page);
+  const locale = page.locator('#DATE_CONVERSION_LOCALES');
+  await locale.fill('');
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+
+  await expect(page.locator('[data-key="DATE_CONVERSION_LOCALES"] .us-settings-error'))
+    .toContainText('valid locale');
+  await expect(page.locator('.gc-p')).toBeVisible();
+  expect(await page.evaluate(() => window.__pixivSettings.DATE_CONVERSION_LOCALES)).toBe('en-GB');
+});
+
 test('keeps invalid tag rules unsaved and the settings panel open', async ({ page }) => {
   const invalid = [{ value: '', regex: false }];
   await openFixture(page, { SETTINGS_LANGUAGE: 'en', PIXIV_BLOCKED_TAGS: invalid });
