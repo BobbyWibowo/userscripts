@@ -1576,6 +1576,38 @@ test('keeps invalid tag rules unsaved and the settings panel open', async ({ pag
     .toEqual(invalid);
 });
 
+test('normalizes cleared numeric settings and legacy nulls in backups', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    FLOATING_TOOLTIPS_STATIONARY_DELAY: null
+  });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Tooltips' }).click();
+  const delay = page.locator('#FLOATING_TOOLTIPS_STATIONARY_DELAY');
+  await expect(delay).toHaveValue('500');
+  await delay.fill('');
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  expect(await page.evaluate(() => window.__pixivSettings.FLOATING_TOOLTIPS_STATIONARY_DELAY))
+    .toBe(500);
+
+  await page.locator('.gc-tb > button', { hasText: 'Backup' }).click();
+  const textarea = page.locator('.pixiv-utils-backup textarea');
+  await page.locator('.pixiv-utils-backup-buttons button', { hasText: 'Export' }).click();
+  const exported = JSON.parse(await textarea.inputValue());
+  expect(exported.FLOATING_TOOLTIPS_STATIONARY_DELAY).toBe(500);
+
+  await textarea.fill(JSON.stringify({ FLOATING_TOOLTIPS_STATIONARY_DELAY: null }));
+  await page.locator('.pixiv-utils-backup-buttons button', { hasText: 'Import' }).click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  expect(await page.evaluate(() => window.__pixivSettings.FLOATING_TOOLTIPS_STATIONARY_DELAY))
+    .toBe(500);
+});
+
 test('supports reset cancellation and confirmed reset', async ({ page }) => {
   await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
   await openSettings(page);
