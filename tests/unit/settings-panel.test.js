@@ -816,6 +816,61 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('reports rejected saves and re-enables the save button', async () => {
+    let rejectSave;
+    const panel = await createPanel({
+      title: 'Save failure',
+      storage: createStorage(),
+      closeOnSave: false,
+      onBeforeSave: () => new Promise((resolve, reject) => {
+        rejectSave = reject;
+      }),
+      fields: { VALUE: { type: 'text', default: 'before' } }
+    });
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    panel.open();
+    const save = document.querySelector('.us-settings-button-primary');
+    save.click();
+    await tick();
+    expect(save.disabled).toBe(true);
+
+    rejectSave(new Error('save boom'));
+    await tick();
+    await tick();
+    expect(save.disabled).toBe(false);
+    expect(panel.isOpen).toBe(true);
+    expect(document.querySelector('.us-alert-message').textContent)
+      .toContain('The settings could not be saved. save boom');
+    document.querySelector('.us-alert .us-settings-button-primary').click();
+    await tick();
+    panel.close();
+  });
+
+  it('reports rejected resets from the reset button', async () => {
+    const panel = await createPanel({
+      title: 'Reset failure',
+      storage: createStorage(),
+      showReset: true,
+      onBeforeReset: async () => { throw new Error('reset boom'); },
+      fields: { VALUE: { type: 'text', default: 'value' } }
+    });
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    panel.open();
+    [...document.querySelectorAll('.us-settings-button')]
+      .find(button => button.textContent === 'Reset')
+      .click();
+    await tick();
+    await tick();
+    expect(panel.isOpen).toBe(true);
+    expect(document.querySelector('.us-alert-message').textContent)
+      .toContain('The settings could not be reset. reset boom');
+    document.querySelector('.us-alert .us-settings-button-primary').click();
+    await tick();
+    panel.close();
+  });
+
   it('cancels reset without changing values or storage', async () => {
     const storage = createStorage();
     const onReset = vi.fn();
