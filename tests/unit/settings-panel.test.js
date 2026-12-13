@@ -123,7 +123,6 @@ describe('shared settings panel', () => {
     const style = document.createElement('style');
     const addStyle = vi.fn(css => {
       style.textContent = css;
-      style.dataset.userscriptSettings = '';
       document.head.append(style);
       return style;
     });
@@ -132,7 +131,8 @@ describe('shared settings panel', () => {
       const library = await loadLibrary();
       library.ensureStyles();
       library.ensureStyles();
-      expect(addStyle).toHaveBeenCalledTimes(1);
+      expect(addStyle).toHaveBeenCalledOnce();
+      expect(addStyle).toHaveBeenCalledWith(library.css);
       expect(document.querySelectorAll('style[data-userscript-settings]')).toHaveLength(1);
       expect(style.textContent).toBe(library.css);
     } finally {
