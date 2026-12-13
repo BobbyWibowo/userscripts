@@ -28,6 +28,23 @@ const pinned = userscripts.map(file => {
   return { file, ref: match[1], hash: `sha256=${match[2]}` };
 });
 
+const isShallow = execFileSync(
+  'git',
+  ['rev-parse', '--is-shallow-repository'],
+  { cwd: root, encoding: 'utf8' }
+).trim() === 'true';
+const hasPinnedRevision = (() => {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${pinned[0].ref}^{commit}`], {
+      cwd: root,
+      stdio: 'ignore'
+    });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
 describe('settings library pins', () => {
   it('keeps every consumer on the same immutable library revision', () => {
     expect(new Set(pinned.map(entry => entry.ref)).size).toBe(1);
@@ -38,7 +55,7 @@ describe('settings library pins', () => {
     expect(sri('a\r\nb\rc')).toBe(sri('a\nb\nc'));
   });
 
-  it('matches the pinned revision, working tree, and SRI hash', () => {
+  it.skipIf(isShallow && !hasPinnedRevision)('matches the pinned revision, working tree, and SRI hash', () => {
     const [{ ref, hash }] = pinned;
     const committed = execFileSync(
       'git',
