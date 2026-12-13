@@ -1621,6 +1621,22 @@ test('normalizes cleared numeric settings and legacy nulls in backups', async ({
     .toBe(500);
 });
 
+test('applies an imported settings language immediately', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Backup' }).click();
+  const textarea = page.locator('.pixiv-utils-backup textarea');
+  await textarea.fill(JSON.stringify({ SETTINGS_LANGUAGE: 'ja' }));
+  await page.locator('.pixiv-utils-backup-buttons button', { hasText: 'Import' }).click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+
+  await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
+  expect(await page.evaluate(() => window.__pixivSettings.SETTINGS_LANGUAGE)).toBe('ja');
+});
+
 test('supports reset cancellation and confirmed reset', async ({ page }) => {
   await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
   await openSettings(page);
