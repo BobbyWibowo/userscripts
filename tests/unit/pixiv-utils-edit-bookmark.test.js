@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanupPixivUtils,
   flush,
+  installDialogPolyfill,
   loadFixture,
   loadPixivUtils
 } from '../helpers/pixiv-utils-harness.js';
+
+const restoreDialog = installDialogPolyfill();
 
 describe('pixiv-utils edit bookmark', () => {
   beforeEach(() => {
@@ -16,14 +19,28 @@ describe('pixiv-utils edit bookmark', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads bookmark tags through fetch when the edit-bookmark button is clicked', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
+  afterAll(() => {
+    restoreDialog();
+  });
 
+  const mountCard = () => {
+    const card = document.querySelector('#card-marker');
+    card.__vue__ = {
+      _props: {
+        item: { id: '16112932', userId: '1111', tags: [] }
+      }
+    };
+    return card;
+  };
+
+  const observeCard = async (pixiv, turns = 6) => {
+    const card = mountCard();
+    await pixiv.observeImageCard(card);
+    await flush(turns);
+    return card;
+  };
+
+  it('loads bookmark tags through fetch when the edit-bookmark button is clicked', async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => ({ body: { tags: { public: [{ tag: 'foo', cnt: 2 }] } } })
@@ -31,13 +48,7 @@ describe('pixiv-utils edit bookmark', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
-
-    const card = document.querySelector('#card-marker');
-    const vueProps = { id: '16112932', userId: '1111', tags: [] };
-    card.__vue__ = { _props: { item: vueProps } };
-
-    await pixiv.observeImageCard(card);
-    await flush(4);
+    const card = await observeCard(pixiv, 4);
 
     const button = card.querySelector('.pixiv_utils_edit_bookmark');
     expect(button).not.toBeNull();
@@ -54,13 +65,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('shows saveFailed when saving bookmark tags fails', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
@@ -75,13 +79,7 @@ describe('pixiv-utils edit bookmark', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
-
-    const card = document.querySelector('#card-marker');
-    const vueProps = { id: '16112932', userId: '1111', tags: [] };
-    card.__vue__ = { _props: { item: vueProps } };
-
-    await pixiv.observeImageCard(card);
-    await flush(6);
+    const card = await observeCard(pixiv);
 
     const button = card.querySelector('.pixiv_utils_edit_bookmark');
     expect(button).not.toBeNull();
@@ -109,36 +107,17 @@ describe('pixiv-utils edit bookmark', () => {
     const pixiv = await loadPixivUtils({
       settings: { SETTINGS_LANGUAGE: 'en', ENABLE_EDIT_BOOKMARK: false }
     });
-
-    const card = document.querySelector('#card-marker');
-    const vueProps = { id: '16112932', userId: '1111', tags: [] };
-    card.__vue__ = { _props: { item: vueProps } };
-
-    await pixiv.observeImageCard(card);
-    await flush(6);
+    const card = await observeCard(pixiv);
 
     expect(card.querySelector('.pixiv_utils_edit_bookmark')).toBeNull();
     expect(card.querySelector('.pixiv_utils_edit_bookmark_container')).toBeNull();
   });
 
   it('opens the bookmark href instead of a panel when ENABLE_FANCY_EDIT_BOOKMARK is false', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const pixiv = await loadPixivUtils({
       settings: { SETTINGS_LANGUAGE: 'en', ENABLE_FANCY_EDIT_BOOKMARK: false }
     });
-
-    const card = document.querySelector('#card-marker');
-    const vueProps = { id: '16112932', userId: '1111', tags: [] };
-    card.__vue__ = { _props: { item: vueProps } };
-
-    await pixiv.observeImageCard(card);
-    await flush(6);
+    const card = await observeCard(pixiv);
 
     const button = card.querySelector('.pixiv_utils_edit_bookmark');
     expect(button).not.toBeNull();
@@ -157,16 +136,9 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   const openPanelForCard = async pixiv => {
-    const card = document.querySelector('#card-marker');
-    const vueProps = { id: '16112932', userId: '1111', tags: [] };
-    card.__vue__ = { _props: { item: vueProps } };
-
-    await pixiv.observeImageCard(card);
-    await flush(4);
-
+    const card = await observeCard(pixiv, 4);
     card.querySelector('.pixiv_utils_edit_bookmark').click();
     await flush(6);
-
     return document.querySelector('.pixiv-utils-edit-bookmark-panel');
   };
 
@@ -197,13 +169,6 @@ describe('pixiv-utils edit bookmark', () => {
     fetchMock.mock.calls.filter(([url]) => String(url).includes(fragment)).length;
 
   it('retries a transiently failing save operation until it succeeds', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     let removeTagsCalls = 0;
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
@@ -245,13 +210,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('refreshes the panel and reports a partial save when a later operation fails', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     // Server-side state: removing "foo" commits, but adding "bar" never works.
     let serverTags = ['foo'];
     const fetchMock = vi.fn(async (url) => {
@@ -305,13 +263,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('reports a complete failure without refreshing when nothing was committed', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
@@ -353,13 +304,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('retries transient failures when loading bookmark state', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     let dataCalls = 0;
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
@@ -390,13 +334,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('shows a loading indicator on the save button while saving', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     // Hold the save request in flight so the loading state is observable.
     let resolveSave;
     const fetchMock = vi.fn(async (url) => {
@@ -450,13 +387,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('shows the loading spinner in the status area while fetching tags on first open', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     // Hold the tag list request in flight so the loading state is observable.
     let resolveTags;
     const fetchMock = vi.fn(async (url) => {
@@ -475,13 +405,7 @@ describe('pixiv-utils edit bookmark', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
-
-    const card = document.querySelector('#card-marker');
-    const vueProps = { id: '16112932', userId: '1111', tags: [] };
-    card.__vue__ = { _props: { item: vueProps } };
-
-    await pixiv.observeImageCard(card);
-    await flush(4);
+    const card = await observeCard(pixiv, 4);
 
     card.querySelector('.pixiv_utils_edit_bookmark').click();
     await flush(2);
@@ -501,13 +425,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('shows a loading spinner on the refresh button while refreshing', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     let resolveTags;
     let tagsCalls = 0;
     const fetchMock = vi.fn(async (url) => {
@@ -555,13 +472,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('disables and styles the refresh and save buttons while fetching bookmark data', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     // Hold the tag list request in flight so the disabled state is observable.
     let resolveTags;
     const fetchMock = vi.fn(async (url) => {
@@ -606,13 +516,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('shows the reload button spinner while fetching bookmark state after the tags load', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     // Tags resolve immediately; the bookmark data request stays in flight.
     let resolveData;
     const fetchMock = vi.fn(async (url) => {
@@ -654,13 +557,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('bypasses the browser cache on every bookmark API request', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
@@ -703,13 +599,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('keeps the cached tag list after a save and moves the counts of the changed tags', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     let serverTags = ['foo'];
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
@@ -759,13 +648,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('creates a cache entry for a tag created in the panel, with a count of one', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     let serverTags = ['foo'];
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
@@ -808,13 +690,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('drops a tag from the cache when its last item is removed', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     let serverTags = ['foo'];
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
@@ -855,13 +730,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('adjusts the counts of the operations that succeeded when a later one fails', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     // Removing "foo" commits; adding "bar" never succeeds.
     let serverTags = ['foo'];
     const fetchMock = vi.fn(async (url) => {
@@ -905,13 +773,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('renders the privacy options as a segmented radio control', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
@@ -970,13 +831,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('submits the selected privacy segment as the bookmark restrict value', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
@@ -1020,13 +874,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('styles form controls and backup buttons without native browser styling', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
@@ -1077,13 +924,6 @@ describe('pixiv-utils edit bookmark', () => {
   });
 
   it('pads the status row only while it shows a message or spinner', async () => {
-    if (!('showModal' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    }
-    if (!('close' in HTMLDialogElement.prototype)) {
-      HTMLDialogElement.prototype.close = function () { this.open = false; };
-    }
-
     const fetchMock = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes('bookmark/tags')) {
