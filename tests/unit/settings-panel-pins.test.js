@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const root = process.cwd();
+const root = execFileSync(
+  'git',
+  ['rev-parse', '--show-toplevel'],
+  { encoding: 'utf8' }
+).trim();
 const libraryPath = path.join(root, 'src/lib/settings-panel.js');
 const userscripts = [
   'src/pixiv-utils.user.js',
@@ -44,6 +48,6 @@ describe('settings library pins', () => {
     const working = fs.readFileSync(libraryPath, 'utf8');
     expect(sri(committed)).toBe(hash);
     expect(sri(working)).toBe(hash);
-    expect(committed.match(/const VERSION = '([^']+)'/)?.[1]).toBe('0.1.9');
+    expect(committed.match(/const VERSION = '([^']+)'/)?.[1]).toBe('0.1.10');
   });
 });
