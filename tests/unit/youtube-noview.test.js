@@ -1294,13 +1294,20 @@ describe('youtube-noview style gating', () => {
     vi.useRealTimers();
   });
 
-  it('always ships the hiding style alongside the two optional styles', async () => {
+  it('always ships the hiding style and panel typography alongside the two optional styles', async () => {
     const styles = (await loadNoview()).styles();
-    expect(styles).toHaveLength(3);
+    expect(styles).toHaveLength(4);
     expect(styles[0]).toContain('[data-noview_threshold_unmet]');
     expect(styles[0]).toContain('display: none !important');
     expect(styles[1]).toContain('visibility: hidden');
     expect(styles[2]).toContain('font-style: italic');
+    // Threshold inputs and the list editors are monospace in the panel.
+    expect(styles[3]).toContain('font-family: ui-monospace');
+    expect(styles[3]).toContain('[data-key="ALLOWED_CHANNEL_IDS"] textarea');
+    expect(styles[3]).toContain('[data-key^="SELECTORS_"] textarea');
+    for (const key of ['VIEWS_THRESHOLD', 'VIEWS_THRESHOLD_NEW', 'VIEWS_THRESHOLD_LIVE']) {
+      expect(styles[3]).toContain(`[data-key="${key}"] input`);
+    }
   });
 
   it('DISABLE_STYLES removes only the allowed-channel indicator', async () => {
@@ -1541,6 +1548,40 @@ describe('youtube-noview settings panel', () => {
       expect(stored.get('VIEWS_THRESHOLD_NEW')).toBeNull();
       expect(stored.get('VIEWS_THRESHOLD_LIVE')).toBeNull();
       expect(stored.get('ALLOWED_CHANNEL_IDS')).toEqual([]);
+
+      const close = document.querySelector('.us-settings-close');
+      if (close) close.click();
+    } finally {
+      delete globalThis.UserscriptSettings;
+    }
+  });
+
+  it('shows live entry counts in the allowed-list labels', async () => {
+    delete globalThis.UserscriptSettings;
+    await import('../../src/lib/settings-panel.js');
+    try {
+      const fx = await loadNoview();
+      fx.menuCommands()[0].callback();
+
+      const channelBox = document.querySelector('[data-key="ALLOWED_CHANNEL_IDS"] textarea');
+      const channelLabel = document.querySelector('[data-key="ALLOWED_CHANNEL_IDS"] .us-settings-label');
+      expect(channelLabel.textContent).toBe('Allowed channel IDs (0)');
+
+      channelBox.value = 'UC1, UC2\n\n UC3 ';
+      channelBox.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(channelLabel.textContent).toBe('Allowed channel IDs (3)');
+      const channelCount = channelLabel.querySelector('.noview-entry-count');
+      expect(channelCount.tagName).toBe('SPAN');
+      expect(channelCount.textContent).toBe('(3)');
+
+      const pathBox = document.querySelector('[data-key="ALLOWED_PAGE_PATHS"] textarea');
+      const pathLabel = document.querySelector('[data-key="ALLOWED_PAGE_PATHS"] .us-settings-label');
+      expect(pathLabel.textContent).toBe('Allowed page paths (0)');
+
+      pathBox.value = '/watch\n/gaming, /nope';
+      pathBox.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(pathLabel.textContent).toBe('Allowed page paths (3)');
+      expect(pathLabel.querySelector('.noview-entry-count').textContent).toBe('(3)');
 
       const close = document.querySelector('.us-settings-close');
       if (close) close.click();
