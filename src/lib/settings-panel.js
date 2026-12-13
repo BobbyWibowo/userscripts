@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.10
+ * UserscriptSettings 0.1.11
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
