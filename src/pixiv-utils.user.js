@@ -5757,7 +5757,7 @@
     gap: 8px;
   }
   /* Responsive settings layout */
-  @media (max-width: 480px) {
+  @media (max-width: 600px) {
     .gc-p {
       position: fixed; inset: 0; margin: 0;
       width: 100vw !important; max-width: none !important;
@@ -5770,6 +5770,11 @@
     .gc-p .gc-hd {
       padding: 10px 12px;
       padding-top: max(10px, env(safe-area-inset-top));
+    }
+    .gc-p .gc-hd > button.gc-ib {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
     }
     .gc-p .gc-b {
       padding: 10px 12px;
@@ -5795,6 +5800,10 @@
     }
     .gc-p .pixiv-utils-group-toggle,
     .gc-p .gc-list-add {
+      min-height: 44px;
+    }
+    .gc-p .us-settings-check,
+    .gc-p .gc-li-b .gc-ck {
       min-height: 44px;
     }
     .gc-p .gc-f > .gc-h {
