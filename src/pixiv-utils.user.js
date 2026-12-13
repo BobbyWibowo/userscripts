@@ -551,6 +551,10 @@
 
   const ENV_KEYS = Object.keys(ENV_DEFAULTS);
   const settingOrDefault = (key, value) => value ?? ENV_DEFAULTS[key];
+  const normalizeStoredValue = (key, value) =>
+    value === null && Object.hasOwn(ENV_DEFAULTS, key) && ENV_DEFAULTS[key] !== null
+      ? ENV_DEFAULTS[key]
+      : value;
   const getSetting = key => settingOrDefault(key, GM_getValue(key, ENV_DEFAULTS[key]));
 
   const ENV = {};
@@ -3987,6 +3991,10 @@
       const imported = JSON.parse(json);
       if (!isPlainObject(imported)) throw new TypeError(tr('backup.objectError'));
       if (!Object.keys(imported).length) throw new Error(tr('backup.emptyObject'));
+      for (const key of Object.keys(imported)) {
+        if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
+        imported[key] = normalizeStoredValue(key, imported[key]);
+      }
       validateBackupSettings(imported);
       const importedKeys = Object.keys(imported)
         .filter(key => key !== _PREBUILT_KEY && !key.startsWith('PREF_'));
@@ -4035,7 +4043,8 @@
       };
       addButton(tr('backup.export'), () => {
         textarea.value = settingsJson(Object.fromEntries(
-          GM_listValues().filter(key => key !== _PREBUILT_KEY && !key.startsWith('PREF_')).map(key => [key, GM_getValue(key)])));
+          GM_listValues().filter(key => key !== _PREBUILT_KEY && !key.startsWith('PREF_'))
+            .map(key => [key, normalizeStoredValue(key, GM_getValue(key))])));
       });
       addButton(tr('backup.copy'), async () => {
         if (!textarea.value.trim()) return showAlert(tr('backup.emptyCopy'));
@@ -4533,10 +4542,10 @@
 
   const settingsChangedKeys = new Set();
   const settingsStorage = {
-    get: (key, fallback) => GM_getValue(key, fallback),
+    get: (key, fallback) => normalizeStoredValue(key, GM_getValue(key, fallback)),
     set: (key, value) => {
       settingsChangedKeys.add(key);
-      GM_setValue(key, value);
+      GM_setValue(key, normalizeStoredValue(key, value));
     }
   };
   const settingsClassAliases = {
