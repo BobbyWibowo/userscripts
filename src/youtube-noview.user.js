@@ -12,11 +12,8 @@
 // @grant        GM_cookie
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @require      https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
 // @noframes
 // ==/UserScript==
-
-/* global sentinel */
 
 (function () {
   'use strict';
@@ -328,7 +325,7 @@
   let intersectionObserver = null;
 
   // True while location.pathname matches ALLOWED_PAGE_PATHS. Gates the
-  // sentinel, the ID watcher and reconciliation, and drives the
+  // mutation scanner, the ID watcher and reconciliation, and drives the
   // [data-noview_allowed_page] attribute that scopes the hide CSS.
   let allowedPage = false;
 
@@ -353,7 +350,7 @@
 
   // Invariant: allowedPage ⇒ observer non-null. The observer must therefore
   // exist as soon as allowedPage can be true — including at boot, before the
-  // first yt-navigate-finish (the sentinel may fire in that window).
+  // first yt-navigate-finish (mutations may deliver cards in that window).
   const createIntersectionObserver = () => {
     if (intersectionObserver !== null) intersectionObserver.disconnect();
     // (No `delay` option: it is ignored unless trackVisibility is enabled,
@@ -382,6 +379,7 @@
     allowedPage = false;
     applyAllowedPageAttribute();
     playerNavGeneration += 1;
+    resetScanState();
 
     // Clear previous intersection observer.
     if (intersectionObserver !== null) {
@@ -402,16 +400,10 @@
 
     createIntersectionObserver();
 
-    // Reconcile videos already in the DOM. Sentinel only fires on animationstart
-    // (once per match), so elements matched while allowedPage was false — e.g.
-    // rendered between yt-navigate-start and yt-navigate-finish — would otherwise
-    // be skipped forever. Skip nodes already processed to avoid duplicate
-    // waitForVideoIDChange intervals.
-    for (const element of document.querySelectorAll(CONFIG.SELECTORS_VIDEO)) {
-      if (typeof element.dataset.noview_id === 'undefined') {
-        processNewElement(element);
-      }
-    }
+    // Reconcile videos already in the DOM: the mutation scanner skips
+    // everything while off-URL, so elements rendered between yt-navigate-start
+    // and yt-navigate-finish reach their first scan only here.
+    reconcileVideos();
   });
 
   /** MAIN **/
@@ -1179,15 +1171,119 @@
     }
   };
 
-  /** SENTINEL */
+  /** DOM DISCOVERY **/
+
+  // Performance-first element discovery. One shared MutationObserver replaces
+  // the per-selector animation watcher: the callback only collects added
+  // element nodes (no selector work), and selector matching runs once per
+  // animation frame over just those subtrees — never over the whole document.
+  // Work stays proportional to newly added DOM: processed or in-flight cards
+  // are skipped (the ID watcher owns element reuse) and the queue is deduped
+  // per page lifetime.
+  const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
+  // Hot mutation noise that can never be a video card. SVG internals are
+  // excluded by the namespace check alone.
+  const IGNORED_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'LINK', 'META', 'TITLE', 'HEAD', 'TEMPLATE', 'NOSCRIPT'
+  ]);
+
+  let seenCards = new WeakSet();
+  let scanRoots = [];
+  let scanFrame = null;
+
+  const resetScanState = () => {
+    // The intersection observer is recreated on every navigation, so targets
+    // that were deferred to it must be collectable again by reconciliation.
+    seenCards = new WeakSet();
+    scanRoots = [];
+    if (scanFrame !== null) {
+      if (scanFrame.raf !== null) cancelAnimationFrame(scanFrame.raf);
+      clearTimeout(scanFrame.timeout);
+      scanFrame = null;
+    }
+  };
+
+  const enqueueCard = element => {
+    if (seenCards.has(element)) return;
+    seenCards.add(element);
+    // Processed (or in-flight) cards are only re-checked by the ID watcher.
+    if (typeof element.dataset.noview_id !== 'undefined' ||
+      typeof element.dataset.noview_views !== 'undefined') {
+      return;
+    }
+    processNewElement(element);
+  };
+
+  const runScan = () => {
+    const roots = scanRoots;
+    scanRoots = [];
+    const selector = CONFIG.SELECTORS_VIDEO;
+    for (const root of roots) {
+      if (!root.isConnected) continue;
+      if (root.matches(selector)) {
+        // A matched root is a card; descending further would double-process
+        // the same card through nested selectors.
+        enqueueCard(root);
+      } else if (root.querySelector(selector)) {
+        // Existence gate: the full match only runs when the subtree can hit.
+        for (const element of root.querySelectorAll(selector)) {
+          enqueueCard(element);
+        }
+      }
+    }
+  };
+
+  const scheduleScan = () => {
+    if (scanFrame !== null) return;
+    const run = () => {
+      if (scanFrame === null) return;
+      const frame = scanFrame;
+      scanFrame = null;
+      if (frame.raf !== null) cancelAnimationFrame(frame.raf);
+      clearTimeout(frame.timeout);
+      runScan();
+    };
+    // Frame-aligned where possible; the timer is a safety net for background
+    // tabs (rAF pauses there) and for timer-driven environments.
+    const raf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(run)
+      : null;
+    const timeout = setTimeout(run, 100);
+    scanFrame = { raf, timeout };
+  };
+
+  const onMutations = mutations => {
+    if (!allowedPage) return;
+    let added = false;
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.namespaceURI !== HTML_NAMESPACE) continue;
+        if (IGNORED_TAGS.has(node.tagName)) continue;
+        scanRoots.push(node);
+        added = true;
+      }
+    }
+    if (added) scheduleScan();
+  };
+
+  const reconcileVideos = () => {
+    for (const element of document.querySelectorAll(CONFIG.SELECTORS_VIDEO)) {
+      enqueueCard(element);
+    }
+  };
+
+  /** BOOT **/
 
   waitPageLoaded().then(() => {
     setupMetadataOnRecieve();
 
-    sentinel.on(CONFIG.SELECTORS_VIDEO, element => {
-      if (allowedPage) {
-        processNewElement(element);
-      }
-    });
+    // One observer for the page lifetime. The URL gate inside onMutations
+    // decides whether collected mutations are acted on; boot and
+    // navigate-finish reconciliation cover everything it skips.
+    const mutationObserver = new MutationObserver(onMutations);
+    mutationObserver.observe(document.documentElement, { childList: true, subtree: true });
+
+    if (allowedPage) reconcileVideos();
   });
 })();
