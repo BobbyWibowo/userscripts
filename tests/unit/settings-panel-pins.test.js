@@ -12,8 +12,9 @@ const userscripts = [
 ];
 const requirePattern = /@require\s+https:\/\/cdn\.jsdelivr\.net\/gh\/BobbyWibowo\/userscripts@([^/\s]+)\/src\/lib\/settings-panel\.js#sha256=([A-Za-z0-9+/=]+)/;
 
+const normalize = content => content.replace(/\r\n?/g, '\n');
 const sri = content => `sha256=${createHash('sha256')
-  .update(content)
+  .update(normalize(content))
   .digest('base64')}`;
 
 const pinned = userscripts.map(file => {
@@ -29,6 +30,10 @@ describe('settings library pins', () => {
     expect(new Set(pinned.map(entry => entry.hash)).size).toBe(1);
   });
 
+  it('normalizes line endings before hashing', () => {
+    expect(sri('a\r\nb\rc')).toBe(sri('a\nb\nc'));
+  });
+
   it('matches the pinned revision, working tree, and SRI hash', () => {
     const [{ ref, hash }] = pinned;
     const committed = execFileSync(
@@ -39,6 +44,6 @@ describe('settings library pins', () => {
     const working = fs.readFileSync(libraryPath, 'utf8');
     expect(sri(committed)).toBe(hash);
     expect(sri(working)).toBe(hash);
-    expect(committed.match(/const VERSION = '([^']+)'/)?.[1]).toBe('0.1.4');
+    expect(committed.match(/const VERSION = '([^']+)'/)?.[1]).toBe('0.1.7');
   });
 });
