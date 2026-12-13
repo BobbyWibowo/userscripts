@@ -282,10 +282,14 @@ const buildCard = (card, id) => {
   if (card.type === 'grid') {
     // Old-design card (live: /gaming grid) — no lockup. Without ageText the
     // metadata line is one combined "<views> · <age>" span; with ageText it
-    // is the two-span variant ([bare views][age]), also seen live.
-    const line = card.ageText === undefined
-      ? `<div id="metadata-line"><span>${card.viewsText ?? '90M views \u00B7 1mo ago'}</span></div>`
-      : `<div id="metadata-line"><span>${card.viewsText ?? '90M'}</span><span>${card.ageText}</span></div>`;
+    // is the two-span variant ([bare views][age]), also seen live. With
+    // lateViewsText the line starts empty and is filled on a timer, mirroring
+    // YouTube rendering the text after the card element exists.
+    const line = card.lateViewsText !== undefined
+      ? '<div id="metadata-line"></div>'
+      : card.ageText === undefined
+        ? `<div id="metadata-line"><span>${card.viewsText ?? '90M views \u00B7 1mo ago'}</span></div>`
+        : `<div id="metadata-line"><span>${card.viewsText ?? '90M'}</span><span>${card.ageText}</span></div>`;
     return `
     <ytd-grid-video-renderer id="${id}"${hidden}>
       <div id="dismissible">
@@ -329,7 +333,19 @@ const buildCard = (card, id) => {
  * misleading ("2.7 million") so tests prove it is not parsed as the count.
  */
 const attachLockupPayload = (element, card) => {
-  if (card.type === 'grid') return;
+  if (card.type === 'grid') {
+    if (card.lateViewsText !== undefined) {
+      const line = element.querySelector('[id="metadata-line"]');
+      if (line) {
+        setTimeout(() => {
+          const span = document.createElement('span');
+          span.textContent = card.lateViewsText;
+          line.append(span);
+        }, card.lateViewsDelayMs ?? 300);
+      }
+    }
+    return;
+  }
   if (card.type === 'shorts') {
     const lockup = element.matches('ytm-shorts-lockup-view-model-v2')
       ? element

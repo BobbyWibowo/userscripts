@@ -605,6 +605,38 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
   });
 
+  it('waits for late-rendered legacy metadata instead of fetching', async () => {
+    await loadNoview();
+    // YouTube inserts the grid card before its #metadata-line text renders
+    // (document-start execution); a one-shot parse would fetch the API.
+    const [card] = installPage({
+      cards: [{
+        href: watchUrl(vid(1)),
+        type: 'grid',
+        lateViewsText: '90M views \u00B7 1mo ago',
+        lateViewsDelayMs: 300
+      }]
+    });
+
+    navigate();
+    await pump(() => card.dataset.noview_views !== undefined);
+
+    expect(fetchCalls()).toHaveLength(0);
+    expect(card.dataset.noview_views).toBe('1000');
+  });
+
+  it('falls back to the API when legacy metadata never renders', async () => {
+    await loadNoview();
+    const [card] = installPage({
+      cards: [{ href: watchUrl(vid(1)), type: 'grid', viewsText: '' }]
+    });
+
+    navigate();
+    await pump(() => card.dataset.noview_views === '5000', 8000);
+
+    expect(fetchCalls()).toHaveLength(1);
+  });
+
   it('shorts shelf: secondRow metadata parts settle views without fetching', async () => {
     await loadNoview();
     // /gaming Featured/Community Shorts shape: no secondaryText; the count is
