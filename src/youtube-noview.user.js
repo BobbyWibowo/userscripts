@@ -124,16 +124,20 @@
   // Extend hard-coded preset values with user-defined custom values, if applicable.
   for (const key of Object.keys(ENV)) {
     if (key.startsWith('SELECTORS_')) {
-      const preset = Array.isArray(PRESETS[key]) ? PRESETS[key].join(', ') : (PRESETS[key] || '');
-      if (!isSelectorValid(preset)) {
-        // Presets are shipped with the script — if they don't validate
-        // (e.g. a browser without :has()), there is nothing usable to run.
-        console.error(`${key} preset contains invalid selector =`, preset);
-        return;
+      const presetList = (Array.isArray(PRESETS[key]) ? PRESETS[key] : [PRESETS[key]])
+        .filter(candidate => typeof candidate === 'string' && isSelectorValid(candidate));
+      const preset = presetList.join(', ');
+      if (!preset) {
+        // Presets are shipped with the script. On an engine that rejects them
+        // all (e.g. no :has()), degrade instead of aborting the whole script:
+        // discovery for this key is disabled, everything else keeps working.
+        console.error(`${key} has no usable preset selector; discovery disabled for it`);
+        CONFIG[key] = '';
+        continue;
       }
       CONFIG[key] = preset;
       if (ENV[key]) {
-        const custom = Array.isArray(ENV[key]) ? ENV[key].join(', ') : ENV[key];
+        const custom = Array.isArray(ENV[key]) ? ENV[key].join(', ') : String(ENV[key]);
         const combined = `${preset}, ${custom}`;
         if (isSelectorValid(combined)) {
           CONFIG[key] = combined;
@@ -150,7 +154,13 @@
       // Copy: pushing custom values must not mutate the preset itself.
       CONFIG[key] = [...PRESETS[key]];
       if (ENV[key]) {
-        const customValues = Array.isArray(ENV[key]) ? ENV[key] : ENV[key].split(',').map(s => s.trim());
+        // Storage could be corrupted (e.g. a number typed into the manager's
+        // storage editor); only strings and arrays are acceptable here, and a
+        // non-string value must never throw during the config build.
+        const raw = ENV[key];
+        const customValues = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [])
+          .map(entry => String(entry).trim())
+          .filter(Boolean);
         CONFIG[key].push(...customValues);
       }
     } else {
@@ -298,7 +308,7 @@
       ...thresholdField(false),
       default: 999,
       tab: 'Thresholds',
-      description: 'Videos with fewer than this many views are hidden.'
+      description: 'Videos with this many views or fewer are hidden.'
     },
     VIEWS_THRESHOLD_NEW: {
       label: 'New-video views threshold',
@@ -319,7 +329,7 @@
       type: 'text',
       default: 'New',
       tab: 'Thresholds',
-      description: 'Exact badge text YouTube shows for new videos in your locale.'
+      description: 'Exact badge text YouTube shows for new videos in your locale. Leave empty to disable New-video detection.'
     },
     ALLOWED_CHANNEL_IDS: {
       label: 'Allowed channel IDs',
@@ -406,7 +416,7 @@
     }
   `);
 
-  if (!CONFIG.DISABLE_HIDE_PROCESSING) {
+  if (!CONFIG.DISABLE_HIDE_PROCESSING && CONFIG.SELECTORS_VIDEO) {
     // Page gating is URL-based, which CSS cannot express — the script marks
     // the current state on <html> (applied in updateAllowedPage below) and
     // the hide rules hang off that attribute.
@@ -1028,7 +1038,12 @@
 
     let videoID;
     if (urlObject.searchParams.has('v') && ['/watch', '/watch/'].includes(urlObject.pathname)) {
-      videoID = urlObject.searchParams.get('v');
+      const candidate = urlObject.searchParams.get('v');
+      // YouTube IDs are exactly 11 URL-safe chars; validate so a corrupt or
+      // hostile value cannot become a plain-object cache key (__proto__).
+      if (candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate)) {
+        videoID = candidate;
+      }
     } else if (urlObject.pathname.match(/^\/embed\/|^\/shorts\/|^\/live\//)) {
       try {
         const id = urlObject.pathname.split('/')[2];
@@ -1062,8 +1077,16 @@
     const data = lockupViewModel?.componentProps?.data;
     if (data === null || data === undefined) return null;
     if (typeof data !== 'object' && typeof data !== 'function') return null;
-    const symbols = Object.getOwnPropertySymbols(data);
-    if (symbols.length) return data[symbols[0]]?.value ?? data[symbols[0]];
+    // Probe every symbol: a live sample had symbols but no payload at index 0,
+    // so trusting symbols[0] can miss the real envelope (and return an
+    // unrelated value). Accept the first payload-shaped value instead.
+    for (const symbol of Object.getOwnPropertySymbols(data)) {
+      const candidate = data[symbol]?.value ?? data[symbol];
+      if (candidate && typeof candidate === 'object' &&
+        (candidate.metadata || candidate.overlayMetadata || candidate.contentType)) {
+        return candidate;
+      }
+    }
     // Bare string-keyed object = shorts payload; a symbol-less function is
     // not a payload (fail open to the API).
     return typeof data === 'object' ? data : null;
@@ -1084,21 +1107,27 @@
   };
 
   // Classify a view-count display string into exact / compact / none.
-  // Works for both desktop PLAY_ARROW tokens ("70K", "428", "1,234") and
-  // shorts secondaryText ("428 views", "2.7M views"). Never feed raw text
-  // into viewCount — doVideo parseInt's it, so compact must become a safe
-  // synthetic number upstream. Errors toward fail-open (miss a hide) and
-  // never toward a false hide:
-  // - no ASCII digit → none → API (also routes non-Latin-digit exacts to
-  //   the API instead of misreading them as compact);
-  // - first token not pure digits after stripping separators → attached
-  //   unit ("2.7M", "12万") → compact (decimals only occur with scales);
-  // - leading run of pure numeric tokens → space-grouped exact ("1 234");
-  // - a following token decides: punctuation ("Mio.", "тыс.") or ≤3 chars
-  //   ("M", "K") → unit → compact; pure letters ≥4 ("views", "vues",
-  //   "Aufrufe") → label → exact; anything else → compact (safe default).
-  // Known limit: labels of ≤3 letters (ja 回視聴, ko 조회수, hi बार) read as
-  // units → those shorts' <1000 counts fail open (miss, never false-hide).
+  // Works for desktop PLAY_ARROW tokens ("70K", "428"), shorts secondaryText
+  // ("428 views", "2.7M views") and legacy grid text. Never feed raw text into
+  // viewCount — doVideo parseInt's it, so compact must become a safe synthetic
+  // number upstream. Errors toward fail-open (miss a hide) and never toward a
+  // false hide:
+  // - no ASCII digit → none → API (also routes non-Latin-digit exacts to the
+  //   API instead of misreading them);
+  // - first token not pure digits after stripping separators → attached unit
+  //   ("2.7M", "12万") → compact (decimals only occur with scales);
+  // - a leading run of pure numeric tokens is joined ("1 234"), but exact is
+  //   trusted only for a SINGLE separator-free token. YouTube prints exact
+  //   counts below 1000, while grouped or multi-token runs share their shape
+  //   with compact units in locales that use space-separated scale words
+  //   ("1,2 млрд", "1.2 מיליון"): trusting those would read the mantissa
+  //   (12) and false-hide a billion-view video. Such runs are compact (miss,
+  //   never false-hide);
+  // - exact then only needs the following token: letters ≥4 (a "views" label)
+  //   keeps it exact; punctuation ("Mio."), ≤3-char units ("M", "K") or
+  //   anything non-letter make it compact.
+  // Known limit: labels of ≤3 letters (ja 回視聴, ko 조회수, hi बार) and
+  // no-space labels ("428次观看") read as units → those <1000 counts fail open.
   const classifyViewCountText = raw => {
     const text = String(raw ?? '').trim();
     if (!/\d/.test(text)) return { kind: 'none' };
@@ -1111,14 +1140,27 @@
       run.push(strip(tokens[i]));
       i++;
     }
-    if (run.length === 0) return { kind: 'none' };
     const value = Number(run.join(''));
+    if (run.length !== 1 || !/^\d+$/.test(tokens[0])) return { kind: 'compact' };
     const next = tokens[i];
     if (next === undefined) return { kind: 'exact', value };
     if (/[^\p{L}]/u.test(next)) return { kind: 'compact' };
     if (next.length <= 3) return { kind: 'compact' };
     if (/^\p{L}+$/u.test(next)) return { kind: 'exact', value };
     return { kind: 'compact' };
+  };
+
+  // Shorts rows can show a live count instead of a view count ("428
+  // watching"), and there is no PLAY_ARROW icon gate on the shorts payload
+  // paths. Exact is therefore trusted only when the whole string is a bare
+  // number; compact is always safe (it can only settle as visible). Labelled
+  // exacts take the API path, which is authoritative and throttled.
+  const classifyShortsText = text => {
+    const parsed = classifyViewCountText(text);
+    if (parsed.kind === 'exact' && !/^[\d\s.,'’]+$/.test(text)) {
+      return { kind: 'none' };
+    }
+    return parsed;
   };
 
   // View count from card props: desktop lockups carry a PLAY_ARROW metadata
@@ -1140,18 +1182,19 @@
     // home stores the count in overlayMetadata.secondaryText ("2.7M views"),
     // while the /gaming Featured/Community Shorts shelves put it in
     // overlayMetadata.secondRow.metadataParts[*].text.content ("367K views",
-    // 2026-12-13). Both feed the same classifier; digit-less parts (e.g.
-    // "Live") fail open to the API.
+    // 2026-12-13). Both feed classifyShortsText, so a live "watching" row or a
+    // non-view part (an age string that would read as a small exact count)
+    // can never be trusted as the view count.
     const secondary = payload?.overlayMetadata?.secondaryText?.content;
     if (typeof secondary === 'string' && secondary.trim()) {
-      return classifyViewCountText(secondary);
+      return classifyShortsText(secondary);
     }
     const secondRowParts = payload?.overlayMetadata?.secondRow?.metadataParts;
     if (Array.isArray(secondRowParts)) {
       for (const part of secondRowParts) {
         const text = String(part?.text?.content ?? '').trim();
         if (!text) continue;
-        const parsed = classifyViewCountText(text);
+        const parsed = classifyShortsText(text);
         if (parsed.kind !== 'none') return parsed;
       }
     }
@@ -1305,7 +1348,7 @@
     // rich-items) are handled too; no lockup → not "new" (fail-open to the
     // default threshold).
     const lockupViewModel = findLockupViewModel(element);
-    if (!lockupViewModel) {
+    if (!lockupViewModel || !CONFIG.SELECTORS_BADGE_NEW) {
       return false;
     }
     const badges = lockupViewModel.querySelectorAll(CONFIG.SELECTORS_BADGE_NEW);
@@ -1507,6 +1550,7 @@
     const roots = scanRoots;
     scanRoots = [];
     const selector = CONFIG.SELECTORS_VIDEO;
+    if (!selector) return;
     for (const root of roots) {
       if (!root.isConnected) continue;
       if (root.matches(selector)) {
@@ -1557,6 +1601,7 @@
   };
 
   const reconcileVideos = () => {
+    if (!CONFIG.SELECTORS_VIDEO) return;
     for (const element of document.querySelectorAll(CONFIG.SELECTORS_VIDEO)) {
       enqueueCard(element);
     }
