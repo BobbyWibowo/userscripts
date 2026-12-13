@@ -3703,7 +3703,7 @@
           const locale = value.trim();
           if (!locale) return tr('validation.localeRequired');
           try {
-            new Intl.DateTimeFormat(locale);
+            Intl.DateTimeFormat(locale);
           } catch (error) {
             return error.message;
           }
