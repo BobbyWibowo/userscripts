@@ -398,7 +398,12 @@
     }
     logDebug('Page allowed, waiting for videos\u2026');
 
-    createIntersectionObserver();
+    // Only (re)create the observer when navigation actually disposed it
+    // (yt-navigate-start). YouTube also fires a lone yt-navigate-finish on
+    // initial load; recreating there would silently drop every observed
+    // target below the fold — and the per-page seenCards dedupe then keeps
+    // reconcile from re-observing them, leaving those cards stuck forever.
+    if (intersectionObserver === null) createIntersectionObserver();
 
     // Reconcile videos already in the DOM: the mutation scanner skips
     // everything while off-URL, so elements rendered between yt-navigate-start
@@ -937,9 +942,24 @@
       const text = String(playArrow.text?.content ?? '').trim();
       if (text) return classifyViewCountText(text);
     }
+    // Shorts shelves come in two payload shapes (both verified live):
+    // home stores the count in overlayMetadata.secondaryText ("2.7M views"),
+    // while the /gaming Featured/Community Shorts shelves put it in
+    // overlayMetadata.secondRow.metadataParts[*].text.content ("367K views",
+    // 2026-12-13). Both feed the same classifier; digit-less parts (e.g.
+    // "Live") fail open to the API.
     const secondary = payload?.overlayMetadata?.secondaryText?.content;
     if (typeof secondary === 'string' && secondary.trim()) {
       return classifyViewCountText(secondary);
+    }
+    const secondRowParts = payload?.overlayMetadata?.secondRow?.metadataParts;
+    if (Array.isArray(secondRowParts)) {
+      for (const part of secondRowParts) {
+        const text = String(part?.text?.content ?? '').trim();
+        if (!text) continue;
+        const parsed = classifyViewCountText(text);
+        if (parsed.kind !== 'none') return parsed;
+      }
     }
     return { kind: 'none' };
   };
