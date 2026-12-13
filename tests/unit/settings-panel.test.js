@@ -85,6 +85,53 @@ describe('shared settings panel', () => {
     panel.close();
   });
 
+  it('applies field attrs to textarea, select, and input controls', async () => {
+    const panel = await createPanel({
+      storage: createStorage(),
+      fields: {
+        NOTES: {
+          type: 'textarea',
+          label: 'Notes',
+          tab: 'General',
+          default: '',
+          attrs: { spellcheck: 'false', autocomplete: 'off', title: null }
+        },
+        MODE: {
+          type: 'select',
+          label: 'Mode',
+          tab: 'General',
+          default: 'prod',
+          options: { prod: 'Production' },
+          attrs: { autocomplete: 'off' }
+        },
+        IDS: {
+          type: 'text',
+          label: 'IDs',
+          tab: 'General',
+          default: '',
+          attrs: { inputmode: 'numeric', pattern: '[0-9]+' }
+        }
+      }
+    });
+
+    panel.open();
+
+    // Textareas used to drop attrs entirely (spellcheck declarations were inert).
+    const textarea = document.querySelector('[data-key="NOTES"] textarea');
+    expect(textarea.getAttribute('spellcheck')).toBe('false');
+    expect(textarea.getAttribute('autocomplete')).toBe('off');
+    // Nullish attr values are skipped, not stringified.
+    expect(textarea.hasAttribute('title')).toBe(false);
+
+    const select = document.querySelector('[data-key="MODE"] select');
+    expect(select.getAttribute('autocomplete')).toBe('off');
+
+    const input = document.querySelector('[data-key="IDS"] input');
+    expect(input.getAttribute('inputmode')).toBe('numeric');
+    expect(input.getAttribute('pattern')).toBe('[0-9]+');
+    panel.close();
+  });
+
   it('supports keyboard tab navigation with roving focus', async () => {
     const panel = await createPanel({
       title: 'Keyboard tabs',
