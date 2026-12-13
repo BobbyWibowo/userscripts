@@ -81,5 +81,15 @@ export default [
     rules: {
       ...userscriptOverrides
     }
+  },
+  {
+    // Manager APIs (GM_cookie.list and friends) use payload-first callbacks;
+    // the Node error-first convention this rule enforces does not apply.
+    files: [
+      'tests/**/*.js'
+    ],
+    rules: {
+      'n/no-callback-literal': 'off'
+    }
   }
 ]
