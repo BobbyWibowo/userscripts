@@ -13,7 +13,7 @@
 // @grant        GM_getValue
 // @grant        GM_registerMenuCommand
 // @grant        GM_setValue
-// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@902236d/src/lib/settings-panel.js#sha256=S6lZKQPmUDn5Qt9U6PWy6zMA/qgkIvFKveZRlHXmX4o=
+// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@f9962b5/src/lib/settings-panel.js#sha256=WmD1Ms69TJ/PciADZkoTzLLdT7+pbHoNzx9IRo7ERzg=
 // @noframes
 // ==/UserScript==
 
