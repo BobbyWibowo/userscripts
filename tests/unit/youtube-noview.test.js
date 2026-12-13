@@ -116,6 +116,10 @@ describe('youtube-noview boot and config', () => {
     expect(logSpy.mock.calls.some(c => String(c[0]).includes('Hid video'))).toBe(false);
 
     logSpy.mockClear();
+    // Dispose the PROD instance first: it would otherwise observe the same
+    // card (and its early in-flight noview_id marker would make the DEV
+    // instance skip it), hiding the DEV log this test asserts.
+    cleanup();
     await loadNoview({ env: { MODE: 'DEV' } });
     setResponder(viewsResponder({ [vid(2)]: '500' }));
     const [devCard] = installPage({ cards: [{ href: watchUrl(vid(2)) }] });
@@ -574,21 +578,38 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
   });
 
-  it('shorts shelf: exact secondaryText views settle the decision without fetching', async () => {
+  it('routes labelled exact shorts rows to the API (watching guard)', async () => {
+    await loadNoview();
+    // Shorts rows carry no PLAY_ARROW icon gate, so a live row can look like
+    // an exact view count ("428 watching"). Labelled exacts therefore take the
+    // API path, which is authoritative; compact values still settle locally.
+    const [viewCard, watchingCard] = installPage({
+      cards: [
+        { href: watchUrl(vid(1)), type: 'shorts', viewsText: '428 views' },
+        { href: watchUrl(vid(2)), type: 'shorts', viewsText: '428 watching' }
+      ]
+    });
+
+    navigate();
+    await pump(() => viewCard.dataset.noview_views !== undefined &&
+      watchingCard.dataset.noview_views !== undefined);
+
+    expect(fetchCalls()).toHaveLength(2);
+    expect(viewCard.dataset.noview_views).toBe('5000');
+    expect(watchingCard.dataset.noview_views).toBe('5000');
+  });
+
+  it('trusts a bare-number shorts row as exact', async () => {
     await loadNoview();
     const [card] = installPage({
-      cards: [{ href: watchUrl(vid(1)), type: 'shorts', viewsText: '428 views' }]
+      cards: [{ href: watchUrl(vid(1)), type: 'shorts', viewsText: '428' }]
     });
 
     navigate();
     await pump(() => card.dataset.noview_threshold_unmet === '999');
 
-    // Exact 428 ≤ 999 → hidden via the DOM only. The fixture's a11y text
-    // says "2.7 million" — if it were parsed instead of secondaryText the
-    // card would have been judged ≥1000 and left visible.
     expect(fetchCalls()).toHaveLength(0);
     expect(card.dataset.noview_views).toBe('428');
-    expect(card.dataset.noview_threshold_unmet).toBe('999');
   });
 
   it('shorts shelf: compact secondaryText acts as ≥1000 without fetching', async () => {
@@ -637,24 +658,26 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(fetchCalls()).toHaveLength(1);
   });
 
-  it('shorts shelf: secondRow metadata parts settle views without fetching', async () => {
+  it('shorts shelf: secondRow parts settle compact locally and route labelled exacts to the API', async () => {
     await loadNoview();
     // /gaming Featured/Community Shorts shape: no secondaryText; the count is
-    // in overlayMetadata.secondRow.metadataParts[*].text.content.
-    const [compactCard, exactCard] = installPage({
+    // in overlayMetadata.secondRow.metadataParts[*].text.content. Parts can be
+    // ambiguous (an age part must never read as an exact count).
+    const [compactCard, exactCard, bareCard] = installPage({
       cards: [
         { href: watchUrl(vid(1)), type: 'shorts', secondRowText: '367K views' },
-        { href: watchUrl(vid(2)), type: 'shorts', secondRowText: '428 views' }
+        { href: watchUrl(vid(2)), type: 'shorts', secondRowText: '428 views' },
+        { href: watchUrl(vid(3)), type: 'shorts', secondRowText: '428' }
       ]
     });
 
     navigate();
-    await pump(() => compactCard.dataset.noview_views !== undefined);
-    await pump(() => exactCard.dataset.noview_threshold_unmet === '999');
+    await pump(() => compactCard.dataset.noview_views === '1000');
+    await pump(() => exactCard.dataset.noview_views === '5000');
+    await pump(() => bareCard.dataset.noview_threshold_unmet === '999');
 
-    expect(fetchCalls()).toHaveLength(0);
-    expect(compactCard.dataset.noview_views).toBe('1000');
-    expect(exactCard.dataset.noview_views).toBe('428');
+    expect(fetchCalls()).toHaveLength(1);
+    expect(bareCard.dataset.noview_views).toBe('428');
   });
 
   it('leaves digit-less secondRow parts (e.g. Live) on the API path', async () => {
@@ -802,15 +825,16 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
 
   it('skips the API for an exact count that exceeds every configured threshold', async () => {
     await loadNoview({ env: { ALLOWED_CHANNEL_IDS: ['UC_allowed'] } });
-    // Exact 1,234,567 > max(999, 0, 0): never hidden, whatever the
-    // API's isLive / parent channels could say.
-    const [card] = installPage({ cards: [{ href: watchUrl(vid(1)), viewsText: '1,234,567' }] });
+    // Exact 1,500 > max(999, 0, 0): never hidden, whatever the API's
+    // isLive / parent channels could say. (Grouped or compact strings are
+    // treated as compact by the classifier, so a bare token is used here.)
+    const [card] = installPage({ cards: [{ href: watchUrl(vid(1)), viewsText: '1500' }] });
 
     navigate();
     await pump(() => card.dataset.noview_views !== undefined);
 
     expect(fetchCalls()).toHaveLength(0);
-    expect(card.dataset.noview_views).toBe('1234567');
+    expect(card.dataset.noview_views).toBe('1500');
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
   });
 
@@ -947,6 +971,25 @@ describe('youtube-noview shared ID watcher', () => {
     expect(card.dataset.noview_id).toBe(idB);
     expect(card.dataset.noview_threshold_unmet).toBe('999');
     expect(card.dataset.noview_views).toBe('500');
+  });
+
+  it('clears the hidden state when a processed card is recycled off-video (#10)', async () => {
+    await loadNoview();
+    const id = vid(1);
+    setResponder(viewsResponder({ [id]: '500' }));
+    const [card] = installPage({ cards: [{ href: watchUrl(id) }] });
+
+    navigate();
+    await pump(() => card.dataset.noview_threshold_unmet === '999');
+
+    // The node now renders something without a video target.
+    card.querySelector('a').remove();
+
+    await vi.advanceTimersByTimeAsync(1100);
+
+    expect(card.dataset.noview_id).toBeUndefined();
+    expect(card.dataset.noview_views).toBeUndefined();
+    expect(card.dataset.noview_threshold_unmet).toBeUndefined();
   });
 });
 
@@ -1112,6 +1155,22 @@ describe('youtube-noview Innertube SAPISID auth', () => {
 
     const call = await runOneFetch();
 
+    expect(call.options.headers.Authorization).toBe(
+      sapisidHeaderFor('DOCSAPISID', call.at, window.location.origin)
+    );
+  });
+
+  it('fails open when GM_cookie never answers instead of stalling the fetch (#7)', async () => {
+    document.cookie = 'SAPISID=DOCSAPISID';
+    vi.stubGlobal('GM_cookie', { list: vi.fn() });
+    await loadNoview();
+
+    const startedAt = Date.now();
+    const call = await runOneFetch();
+
+    // The wedged manager callback costs at most the grace period, then the
+    // request proceeds unauthenticated via the document.cookie fallback.
+    expect(call.at - startedAt).toBeGreaterThanOrEqual(2000);
     expect(call.options.headers.Authorization).toBe(
       sapisidHeaderFor('DOCSAPISID', call.at, window.location.origin)
     );
@@ -1377,6 +1436,16 @@ describe('youtube-noview settings panel', () => {
 
       expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
         .toEqual(['General', 'Thresholds', 'Filters', 'Selectors']);
+
+      // Saving through the real library round-trips the encoded shapes:
+      // list fields persist as arrays, cleared optional numbers as null.
+      document.querySelector('.us-settings-button-primary').click();
+      const stored = fx.storage();
+      expect(stored.get('VIEWS_THRESHOLD')).toBe(999);
+      expect(stored.get('VIEWS_THRESHOLD_NEW')).toBeNull();
+      expect(stored.get('VIEWS_THRESHOLD_LIVE')).toBeNull();
+      expect(stored.get('ALLOWED_CHANNEL_IDS')).toEqual([]);
+
       const close = document.querySelector('.us-settings-close');
       if (close) close.click();
     } finally {

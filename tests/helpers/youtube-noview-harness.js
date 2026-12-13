@@ -492,15 +492,17 @@ export const receivedMetadata = ({ viewCount = '5000', channelIDs = null, author
 });
 
 /** Deliver a peer-instance payload synchronously (bypasses jsdom postMessage queuing). */
-export const dispatchReceived = (videoID, metadata) => {
+export const dispatchReceived = (videoID, metadata, options = {}) => {
   window.dispatchEvent(new window.MessageEvent('message', {
-    data: { type: 'youtube-noview:video-metadata-received', videoID, metadata }
+    data: { type: 'youtube-noview:video-metadata-received', videoID, metadata },
+    source: options.source === undefined ? window : options.source
   }));
 };
 
-export const dispatchRequested = videoID => {
+export const dispatchRequested = (videoID, options = {}) => {
   window.dispatchEvent(new window.MessageEvent('message', {
-    data: { type: 'youtube-noview:video-metadata-requested', videoID }
+    data: { type: 'youtube-noview:video-metadata-requested', videoID },
+    source: options.source === undefined ? window : options.source
   }));
 };
 
