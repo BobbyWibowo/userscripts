@@ -908,6 +908,7 @@
       'message.save': 'Settings saved. Reload the page to apply changes.',
       'message.reset': 'Settings reset. Reload the page to apply changes.',
       'message.resetConfirm': 'Reset all settings to their defaults?',
+      'message.cancelConfirm': 'Discard unsaved changes?',
       'message.openError': 'Failed to open settings: {error}',
       'message.validation': '{key}: {error}',
       'toast.settingsUnsaved': 'Your settings changes are still unsaved.',
@@ -1169,6 +1170,7 @@
       'message.save': '設定を保存しました。反映するにはページを再読み込みしてください。',
       'message.reset': '設定をリセットしました。反映するにはページを再読み込みしてください。',
       'message.resetConfirm': 'すべての設定を既定値に戻しますか？',
+      'message.cancelConfirm': '未保存の変更を破棄しますか？',
       'message.openError': '設定画面を開けませんでした：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '設定の変更はまだ保存されていません。',
@@ -1430,6 +1432,7 @@
       'message.save': '设置已保存。请重新加载页面以应用更改。',
       'message.reset': '设置已重置。请重新加载页面以应用更改。',
       'message.resetConfirm': '确定要将所有设置恢复为默认值吗？',
+      'message.cancelConfirm': '放弃未保存的更改？',
       'message.openError': '无法打开设置界面：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '设置更改尚未保存。',
@@ -1691,6 +1694,7 @@
       'message.save': '設定已儲存。請重新載入頁面以套用更改。',
       'message.reset': '設定已重設。請重新載入頁面以套用更改。',
       'message.resetConfirm': '確定將所有設定恢復至預設值？',
+      'message.cancelConfirm': '放棄未儲存的更改？',
       'message.openError': '無法開啟設定：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '設定變更尚未儲存。',
@@ -1952,6 +1956,7 @@
       'message.save': '設定已儲存。請重新載入頁面以套用變更。',
       'message.reset': '設定已重設。請重新載入頁面以套用變更。',
       'message.resetConfirm': '確定要將所有設定還原為預設值嗎？',
+      'message.cancelConfirm': '放棄未儲存的變更？',
       'message.openError': '無法開啟設定介面：{error}',
       'message.validation': '{key}：{error}',
       'toast.settingsUnsaved': '設定變更尚未儲存。',
@@ -6029,8 +6034,11 @@
     // construction node (cleared on close).
     observedSettingsActive = true;
     try {
+      const pendingLanguage = settingsPanel?.getChangedKeys?.().includes('SETTINGS_LANGUAGE')
+        ? settingsPanel.get('SETTINGS_LANGUAGE')
+        : undefined;
       const previousLocale = settingsUiLocale;
-      settingsUiLocale = resolveSettingsLocale(getSetting('SETTINGS_LANGUAGE'));
+      settingsUiLocale = resolveSettingsLocale(pendingLanguage ?? getSetting('SETTINGS_LANGUAGE'));
       if (previousLocale !== settingsUiLocale) refreshMenuCommands();
       await waitPageLoaded();
       if (!globalThis.UserscriptSettings) {
@@ -6056,6 +6064,7 @@
           cacheBody: true,
           showReset: true,
           retainPending: true,
+          discardOnCancel: true,
           closeOnSave: false,
           footerContent: () => {
             const wrapper = document.createElement('div');
@@ -6068,6 +6077,9 @@
             wrapper.append(button);
             return wrapper;
           },
+          onBeforeCancel: panel => panel.hasUnsavedChanges()
+            ? showConfirm(tr('message.cancelConfirm'))
+            : true,
           onBeforeReset: () => showConfirm(tr('message.resetConfirm')),
           onBeforeSave: values => {
             for (const [key, highlighted] of [
@@ -6099,9 +6111,16 @@
             refreshSettingsEnhancements(panel);
             setupSettingsPanelListeners(panel);
           },
-          onClose: ({ saved, hasPending }) => {
+          onClose: ({ saved, hasPending, discarded }) => {
             observedSettingsActive = false;
             settingsActiveTabIndex = settingsPanel?.activeTabIndex ?? settingsActiveTabIndex;
+            if (discarded) {
+              const locale = resolveSettingsLocale(getSetting('SETTINGS_LANGUAGE'));
+              if (locale !== settingsUiLocale) {
+                settingsUiLocale = locale;
+                refreshMenuCommands();
+              }
+            }
             if (!saved && hasPending) showToast(tr('toast.settingsUnsaved'), { warning: true });
             disposeListOrderControls(settingsPanel);
           },
