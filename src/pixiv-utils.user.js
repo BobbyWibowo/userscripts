@@ -4020,9 +4020,21 @@
         GM_setValue(key, imported[key]);
       }
       GM_setValue(_PREBUILT_KEY, null);
+      const importedLanguage = imported.SETTINGS_LANGUAGE;
+      if (importedLanguage !== undefined) {
+        const locale = resolveSettingsLocale(importedLanguage);
+        if (locale !== settingsUiLocale) {
+          settingsUiLocale = locale;
+          refreshMenuCommands();
+        }
+      }
       if (panel?.isOpen) {
         panel.reload();
-        refreshSettingsEnhancements(panel, false);
+        if (importedLanguage !== undefined && settingsPanelLocale !== settingsUiLocale) {
+          reinitSettingsPanel(settingsUiLocale);
+        } else {
+          refreshSettingsEnhancements(panel, false);
+        }
       }
       showAlert(tr('backup.imported'));
       return true;
