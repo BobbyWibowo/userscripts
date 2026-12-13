@@ -993,6 +993,66 @@ describe('youtube-noview shared ID watcher', () => {
   });
 });
 
+describe('youtube-noview metadata fetch retries', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('retries a failed fetch with backoff and settles once it succeeds (#6)', async () => {
+    await loadNoview();
+    const id = vid(1);
+    const succeed = playerResponder({ viewCount: '500' });
+    let attempts = 0;
+    setResponder(call => {
+      attempts += 1;
+      return attempts === 1 ? failResponder(call) : succeed(call);
+    });
+
+    const [card] = installPage({ cards: [{ href: watchUrl(id) }] });
+    navigate();
+    await pump(() => card.dataset.noview_views === '');
+    expect(fetchCalls()).toHaveLength(1);
+    expect(card.dataset.noview_threshold_unmet).toBeUndefined();
+
+    // Base delay elapsed: the retry runs and the now-known count hides it.
+    await vi.advanceTimersByTimeAsync(15_000);
+    await pump(() => card.dataset.noview_threshold_unmet === '999');
+    expect(fetchCalls()).toHaveLength(2);
+    expect(card.dataset.noview_views).toBe('500');
+  });
+
+  it('stops after three retries and leaves the card visible (#6)', async () => {
+    await loadNoview();
+    const id = vid(2);
+    setResponder(failResponder);
+
+    const [card] = installPage({ cards: [{ href: watchUrl(id) }] });
+    navigate();
+    await pump(() => card.dataset.noview_views === '');
+    expect(fetchCalls()).toHaveLength(1);
+
+    // Backoff is 15 s, 30 s, then 60 s: four attempts in total.
+    await vi.advanceTimersByTimeAsync(15_000);
+    await pump(() => fetchCalls().length === 2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pump(() => fetchCalls().length === 3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await pump(() => fetchCalls().length === 4);
+
+    // Budget exhausted: no further requests, card stays fail-open visible.
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fetchCalls()).toHaveLength(4);
+    expect(card.dataset.noview_views).toBe('');
+    expect(card.dataset.noview_threshold_unmet).toBeUndefined();
+  });
+});
+
 describe('youtube-noview peer metadata protocol', () => {
   beforeEach(() => {
     vi.useFakeTimers();
