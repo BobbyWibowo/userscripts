@@ -118,6 +118,30 @@ describe('settings panel integration', () => {
     expect(pixiv.console.error).toEqual([]);
   });
 
+  it('restores each tab scroll position after keyboard tab switching', async () => {
+    const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    const first = parts.buttons()[0];
+
+    parts.body.scrollTop = 120;
+    parts.body.dispatchEvent(new Event('scroll'));
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(activeTabIndex(parts)).toBe(1);
+    expect(parts.body.scrollTop).toBe(0);
+
+    parts.body.scrollTop = 240;
+    parts.body.dispatchEvent(new Event('scroll'));
+    parts.buttons()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(activeTabIndex(parts)).toBe(0);
+    expect(parts.body.scrollTop).toBe(120);
+
+    await closeSettings();
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('saves selector lines as arrays and invalidates selector cache entries', async () => {
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
     await openSettings(pixiv);
