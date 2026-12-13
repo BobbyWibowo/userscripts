@@ -171,6 +171,14 @@
     }
   }
 
+  /* Technical retry tuning for failed metadata fetches. Not user config:
+   * transient Innertube failures leave the card visible (fail-open) and are
+   * retried a bounded number of times with exponential backoff, so a single
+   * hiccup does not strand a card until the next navigation. */
+  const METADATA_FETCH_MAX_RETRIES = 3;
+  const METADATA_RETRY_BASE_DELAY_MS = 15_000;
+  const METADATA_RETRY_MAX_DELAY_MS = 120_000;
+
   /* Reduce a URL-ish string to a comparable pathname. Used for both stored
    * patterns and location.pathname, so they can only ever match each other:
    * - a full URL pattern (https://host/watch?v=x) loses its origin,
@@ -1385,6 +1393,46 @@
     delete element.dataset.noview_allowed_channel;
   };
 
+  // Bounded retry state for cards whose metadata fetch failed (null view
+  // count). WeakMap: an entry dies with its element, and the timer clears the
+  // reference when it fires, so long sessions cannot accumulate stale cards.
+  const metadataRetries = new WeakMap(); // element -> { retries, videoID, timer }
+
+  const scheduleMetadataRetry = (element, videoID) => {
+    if (!element.isConnected || !allowedPage) return;
+    const current = metadataRetries.get(element);
+    // A retry for the same video is already queued; never stack them.
+    if (current && current.videoID === videoID && current.timer !== null) return;
+    if (current && current.timer !== null) clearTimeout(current.timer);
+    const retries = current && current.videoID === videoID ? current.retries : 0;
+    if (retries >= METADATA_FETCH_MAX_RETRIES) {
+      metadataRetries.delete(element);
+      return;
+    }
+    const delay = Math.min(
+      METADATA_RETRY_BASE_DELAY_MS * 2 ** retries,
+      METADATA_RETRY_MAX_DELAY_MS
+    );
+    const state = { retries, videoID, timer: null };
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      if (!element.isConnected || !allowedPage) {
+        metadataRetries.delete(element);
+        return;
+      }
+      // Retry only while the card still shows the video that failed.
+      const currentID = getVideoID(element);
+      if (currentID !== videoID) {
+        if (currentID === null) clearCardMarkers(element);
+        metadataRetries.delete(element);
+        return;
+      }
+      metadataRetries.set(element, { retries: retries + 1, videoID, timer: null });
+      reprocessAfterIDChange(element);
+    }, delay);
+    metadataRetries.set(element, state);
+  };
+
   const doVideo = async element => {
     const data = await getVideoData(element);
     if (!data) {
@@ -1433,6 +1481,10 @@
 
     if (!data.metadata || data.metadata.viewCount === null) {
       logDebug('Unable to access views data', { videoID: data.videoID, element });
+      // Transient (throttling, timeout, navigation-dropped request): retry a
+      // bounded number of times instead of leaving the card unprocessed for
+      // the rest of the page lifetime. The card stays visible meanwhile.
+      scheduleMetadataRetry(element, data.videoID);
       return false;
     }
 
