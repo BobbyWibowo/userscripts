@@ -1,5 +1,5 @@
 /**
- * UserscriptSettings 0.1.7
+ * UserscriptSettings 0.1.8
  *
  * Shared, storage-agnostic settings dialog for Tampermonkey userscripts.
  * Loaded as a classic script; exposes globalThis.UserscriptSettings.
@@ -47,7 +47,7 @@
 
   if (root.UserscriptSettings) return;
 
-  const VERSION = '0.1.7';
+  const VERSION = '0.1.8';
   // eslint-disable-next-line camelcase
   const managerAddStyle = typeof GM_addStyle === 'function'
     ? GM_addStyle
@@ -1586,6 +1586,3 @@
     value: api
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
-
-
-
