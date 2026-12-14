@@ -205,6 +205,7 @@ Open **Settings** from the userscript manager menu. The panel uses the same per-
 | `ENV_MAX_TWEET_WEIGHT` | `440` | Maximum weighted tweet length. Negative disables the limit. Invalid values use the default. |
 | `ENV_MAX_TWEET_LINES` | `15` | Maximum non-empty lines. Negative disables the limit. Invalid values use the default. |
 | `ENV_USER_TEMPLATE` | built-in template | Custom output template using placeholders and optional sections below. |
+| `ENV_SHIFT_TEMPLATE` | `{{link}}` | Alternate template used only when the copy button is Shift-clicked. |
 | `ENV_LINK_HOST` | disabled | Optional host override for copied status permalinks, such as `vxtwitter.com`, `fxtwitter.com`, or `unfurlx.com`. Accepts a hostname or URL; copied links use `https://`. |
 
 Available placeholders:
@@ -217,12 +218,13 @@ Available placeholders:
 - `{{quote}}`
 - `{{mediaCount}}`
 - `{{link}}`
+- `{{linkNoHost}}`
 
-`{{mediaCount}}` expands to the typed multi-line media summary. `{{reply}}` and `{{quote}}` expand to their context blocks, and `{{replyTo}}` expands to the `↩️` marker when a parent is present.
+`{{mediaCount}}` expands to the typed multi-line media summary. `{{reply}}` and `{{quote}}` expand to their context blocks, and `{{replyTo}}` expands to the `↩️` marker when a parent is present. `{{link}}` applies the configured link host; `{{linkNoHost}}` always uses the original X/Twitter host.
 
 Optional sections are written as `{{#key}}...{{/key}}`, for example `{{#quote}}{{quote}}{{/quote}}`. When the value is empty, the entire section is omitted, including any separators inside it. Templates that contain at least one section preserve whitespace exactly, including extra blank lines and trailing newlines. Templates without sections keep the compact spacing behavior.
 
-`ENV_LINK_HOST` only changes the canonical status permalink; links in tweet text, media, and link cards are untouched. It is disabled by default. Common choices are `vxtwitter.com`, `fxtwitter.com`, and `unfurlx.com`. Reload X after changing the setting.
+`ENV_SHIFT_TEMPLATE` is used only for Shift-click copies; a normal click uses `ENV_USER_TEMPLATE`. Its default copies only the canonical status link. Empty template fields are treated as unset and fall back to their defaults; unchanged defaults are not written to storage. `ENV_LINK_HOST` only changes the canonical status permalink; links in tweet text, media, and link cards are untouched. It is disabled by default. Common choices are `vxtwitter.com`, `fxtwitter.com`, and `unfurlx.com`. Reload X after changing either setting.
 
 ### Installation and usage
 
