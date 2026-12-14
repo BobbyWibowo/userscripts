@@ -325,11 +325,13 @@
 
   dialog.us-settings [data-key="ENV_MAX_TWEET_WEIGHT"] input,
   dialog.us-settings [data-key="ENV_MAX_TWEET_LINES"] input,
-  dialog.us-settings [data-key="ENV_USER_TEMPLATE"] textarea {
+  dialog.us-settings [data-key="ENV_USER_TEMPLATE"] textarea,
+  dialog.us-settings [data-key="ENV_SHIFT_TEMPLATE"] textarea {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   }
 
-  dialog.us-settings [data-key="ENV_USER_TEMPLATE"] .us-settings-description {
+  dialog.us-settings [data-key="ENV_USER_TEMPLATE"] .us-settings-description,
+  dialog.us-settings [data-key="ENV_SHIFT_TEMPLATE"] .us-settings-description {
     white-space: pre-line;
   }
 
@@ -374,6 +376,7 @@
    * @type {Object}
    * @property {string} MODE 'DEV' || 'PROD'
    * @property {string} USER_TEMPLATE
+   * @property {string} SHIFT_TEMPLATE
    * @property {string} LINK_HOST
    * @property {number|string} MAX_TWEET_WEIGHT
    * @property {number|string} MAX_TWEET_LINES
@@ -381,6 +384,7 @@
   const ENV = {
     MODE: GM_getValue('ENV_MODE', 'PROD'),
     USER_TEMPLATE: GM_getValue('ENV_USER_TEMPLATE'),
+    SHIFT_TEMPLATE: GM_getValue('ENV_SHIFT_TEMPLATE'),
     LINK_HOST: GM_getValue('ENV_LINK_HOST', ''),
     MAX_TWEET_WEIGHT: GM_getValue('ENV_MAX_TWEET_WEIGHT'),
     MAX_TWEET_LINES: GM_getValue('ENV_MAX_TWEET_LINES')
@@ -420,7 +424,8 @@
     replyTo: ({ tweetElement }) => findReplyTo({ tweetElement }),
     quote: ({ tweetElement }) => findQuote({ tweetElement }),
     mediaCount: ({ tweetElement }) => findMediaSummary({ tweetElement }),
-    link: ({ tweetElement }) => findLink({ tweetElement })
+    link: ({ tweetElement }) => findLink({ tweetElement }),
+    linkNoHost: ({ tweetElement }) => findLinkNoHost({ tweetElement })
   };
 
   /**
@@ -434,9 +439,15 @@
     '{{#link}}\n\n{{link}}{{/link}}',
     '{{#quote}}\n\n{{quote}}{{/quote}}'
   ].join('');
-  const UserTemplate = typeof ENV.USER_TEMPLATE === 'string' && ENV.USER_TEMPLATE
-    ? ENV.USER_TEMPLATE
-    : defaultTemplate;
+  const UserTemplate = normalizeTemplate(ENV.USER_TEMPLATE, defaultTemplate);
+  const defaultShiftTemplate = '{{link}}';
+  const ShiftTemplate = normalizeTemplate(ENV.SHIFT_TEMPLATE, defaultShiftTemplate);
+
+  function normalizeTemplate (value, fallback) {
+    return typeof value === 'string' && value !== '' ? value : fallback;
+  }
+
+  const templateSettingKeys = new Set(['ENV_USER_TEMPLATE', 'ENV_SHIFT_TEMPLATE']);
 
   const settingsFields = {
     ENV_MODE: {
@@ -474,15 +485,31 @@
       label: 'User template',
       type: 'textarea',
       default: defaultTemplate,
+      emptyValue: null,
       rows: 10,
       tab: 'Template',
       description: [
         'Available placeholders:',
-        '{{username}} display name, {{userId}} @handle, {{tweetText}} tweet body.',
-        '{{reply}} immediate parent block, {{replyTo}} reply marker, {{quote}} quoted-tweet block.',
-        '{{mediaCount}} typed media and link summary, {{link}} canonical status link.',
+        '{{username}} display name',
+        '{{userId}} @handle',
+        '{{tweetText}} tweet body',
+        '{{reply}} immediate parent block',
+        '{{replyTo}} reply marker',
+        '{{quote}} quoted-tweet block',
+        '{{mediaCount}} typed media and link summary',
+        '{{link}} canonical status link (with configured host)',
+        '{{linkNoHost}} canonical status link (without host replacement)',
         'Optional sections use {{#key}}...{{/key}} and are omitted entirely when their value is empty.'
       ].join('\n')
+    },
+    ENV_SHIFT_TEMPLATE: {
+      label: 'Shift-click template',
+      type: 'textarea',
+      default: defaultShiftTemplate,
+      emptyValue: null,
+      rows: 4,
+      tab: 'Template',
+      description: 'Used only when the copy button is Shift-clicked. Supports the same placeholders as the user template.'
     }
   };
 
@@ -495,9 +522,14 @@
       storage: {
         get: (key, fallback) => {
           const value = GM_getValue(key);
-          return value == null ? fallback : value;
+          if (value == null) return fallback;
+          if (templateSettingKeys.has(key) && value === '') return fallback;
+          return value;
         },
-        set: (key, value) => GM_setValue(key, value)
+        set: (key, value) => GM_setValue(
+          key,
+          templateSettingKeys.has(key) && value === '' ? null : value
+        )
       },
       fields: settingsFields,
       retainPending: true,
@@ -528,6 +560,18 @@
     const desiredLeft = buttonRect.left + buttonRect.width / 2 - tooltipRect.width / 2;
     const shift = Math.max(edgeGap, Math.min(desiredLeft, window.innerWidth - tooltipRect.width - edgeGap)) - desiredLeft;
     tooltip.style.setProperty('--tooltip-shift', `${shift}px`);
+  }
+
+  /**
+   * Updates the success tooltip text before focus paints it.
+   * @param {Element} button - Copy button.
+   * @param {boolean} isShift - Whether this is a Shift-click copy.
+   */
+  function setCopyTooltipMode (button, isShift) {
+    button.querySelector('.tooltip')?.setAttribute(
+      'data-text-end',
+      isShift ? 'Shift copied' : 'Copied'
+    );
   }
 
   /**
@@ -788,6 +832,7 @@
     }
 
     copyButton.addEventListener('click', e => handleTweetCopyClick({ e, tweetElement }));
+    copyButton.addEventListener('mousedown', e => setCopyTooltipMode(copyButton, e.shiftKey));
     copyButton.addEventListener('mouseenter', () => positionTooltip(copyButton));
     copyButtonState.set(tweetElement, {
       button: copyButton,
@@ -812,10 +857,12 @@
   function handleTweetCopyClick ({ e, tweetElement }) {
     e.stopPropagation();
     e.currentTarget.classList.remove('copy-failed');
+    setCopyTooltipMode(e.currentTarget, e.shiftKey);
     positionTooltip(e.currentTarget);
 
     try {
-      const text = formatTweet({ tweetElement });
+      const template = e.shiftKey ? ShiftTemplate : UserTemplate;
+      const text = formatTweet({ tweetElement, template });
       copyTextToClipboard({ tweetElement, text });
     } catch (error) {
       handleCopyError({ tweetElement, error });
@@ -1342,9 +1389,10 @@
   /**
    * Resolves an X/Twitter status link without accepting external lookalikes.
    * @param {HTMLAnchorElement} link - Status-like anchor.
+   * @param {boolean} replaceHost - Whether to apply the configured host.
    * @returns {string} Canonical origin and status path, or empty.
    */
-  function getCanonicalStatusLink (link) {
+  function getCanonicalStatusLink (link, replaceHost = true) {
     let url;
     try {
       url = new URL(link.href);
@@ -1356,24 +1404,42 @@
     }
     const match = url.pathname.match(/^(.*\/status\/\d+)/);
     if (!match) return '';
-    return `${LINK_HOST ? `https://${LINK_HOST}` : url.origin}${match[1]}`;
+    const origin = replaceHost && LINK_HOST ? `https://${LINK_HOST}` : url.origin;
+    return `${origin}${match[1]}`;
   }
 
   /**
-   * Finds the link from a tweet element.
+   * Finds a status link from a tweet element.
+   * @param {Object} param - Object containing the tweet element.
+   * @param {Element} param.tweetElement - The tweet element.
+   * @param {boolean} replaceHost - Whether to apply ENV_LINK_HOST.
+   * @returns {string} tweet link.
+   */
+  function findStatusLink ({ tweetElement }, replaceHost = true) {
+    const quoteContext = findQuoteContext(tweetElement);
+    for (const link of tweetElement.querySelectorAll(SELECTORS.STATUS_LINK)) {
+      if (quoteContext?.contains(link)) continue;
+      const statusLink = getCanonicalStatusLink(link, replaceHost);
+      if (statusLink) return statusLink;
+    }
+    return '';
+  }
+
+  /**
+   * Finds the canonical status link with the configured host replacement.
    * @param {Object} param - Object containing the tweet element.
    * @param {Element} param.tweetElement - The tweet element.
    * @returns {string} tweet link.
    */
-  const findLink = ({ tweetElement }) => {
-    const quoteContext = findQuoteContext(tweetElement);
-    for (const link of tweetElement.querySelectorAll(SELECTORS.STATUS_LINK)) {
-      if (quoteContext?.contains(link)) continue;
-      const statusLink = getCanonicalStatusLink(link);
-      if (statusLink) return statusLink;
-    }
-    return '';
-  };
+  const findLink = params => findStatusLink(params, true);
+
+  /**
+   * Finds the canonical status link without host replacement.
+   * @param {Object} param - Object containing the tweet element.
+   * @param {Element} param.tweetElement - The tweet element.
+   * @returns {string} tweet link.
+   */
+  const findLinkNoHost = params => findStatusLink(params, false);
 
   /**
    * Finds the quoted article inside a tweet, if present.
@@ -1507,12 +1573,13 @@
    * Formats the tweet data according to the user-defined template.
    * @param {Object} param - Object containing the tweet element.
    * @param {Element} param.tweetElement - The tweet element.
+   * @param {string} [param.template] - Template to render.
    * @returns {string} Formatted tweet data.
    */
-  function formatTweet ({ tweetElement }) {
-    const leading = UserTemplate.match(/^\s*/)?.[0] ?? '';
-    const trailing = UserTemplate.match(/\s*$/)?.[0] ?? '';
-    const { text, hasSections } = renderTemplate(UserTemplate, tweetElement);
+  function formatTweet ({ tweetElement, template = UserTemplate }) {
+    const leading = template.match(/^\s*/)?.[0] ?? '';
+    const trailing = template.match(/\s*$/)?.[0] ?? '';
+    const { text, hasSections } = renderTemplate(template, tweetElement);
     if (hasSections) {
       return text;
     }
