@@ -56,6 +56,8 @@ describe('Share Tweet Copy', () => {
     expect(options[0].retainPending).toBe(true);
     expect(options[0].fields.ENV_MODE.default).toBe('PROD');
     expect(options[0].fields.ENV_USER_TEMPLATE.default).toContain('{{username}}');
+    expect(options[0].fields.ENV_SHIFT_TEMPLATE.default).toBe('{{link}}');
+    expect(options[0].fields.ENV_SHIFT_TEMPLATE.tab).toBe('Template');
     const templateInfo = options[0].fields.ENV_USER_TEMPLATE.description;
     for (const placeholder of [
       '{{username}}',
@@ -65,10 +67,14 @@ describe('Share Tweet Copy', () => {
       '{{replyTo}}',
       '{{quote}}',
       '{{mediaCount}}',
-      '{{link}}'
+      '{{link}}',
+      '{{linkNoHost}}'
     ]) {
       expect(templateInfo).toContain(placeholder);
     }
+    const templateLines = templateInfo.split('\n');
+    expect(templateLines).toContain('{{link}} canonical status link (with configured host)');
+    expect(templateLines).toContain('{{linkNoHost}} canonical status link (without host replacement)');
     expect(templateInfo).toContain('{{#key}}...{{/key}}');
     const reload = options[0].footerContent();
     expect(reload.textContent).toBe('Reload page');
@@ -79,11 +85,19 @@ describe('Share Tweet Copy', () => {
     expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_MAX_TWEET_WEIGHT"\] input[\s\S]*font-family: ui-monospace/);
     expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_MAX_TWEET_LINES"\] input[\s\S]*font-family: ui-monospace/);
     expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_USER_TEMPLATE"\] textarea[\s\S]*font-family: ui-monospace/);
+    expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_SHIFT_TEMPLATE"\] textarea[\s\S]*font-family: ui-monospace/);
     expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_USER_TEMPLATE"\] \.us-settings-description[\s\S]*white-space: pre-line/);
+    expect(css).toMatch(/dialog\.us-settings \[data-key="ENV_SHIFT_TEMPLATE"\] \.us-settings-description[\s\S]*white-space: pre-line/);
     expect(css).toMatch(/dialog\.us-settings \.share-tweet-copy-settings-reload[\s\S]*margin-right: auto/);
 
     options[0].storage.set('ENV_MODE', 'DEV');
     expect(stored.ENV_MODE).toBe('DEV');
+    options[0].storage.set('ENV_USER_TEMPLATE', '');
+    options[0].storage.set('ENV_SHIFT_TEMPLATE', '');
+    expect(stored.ENV_USER_TEMPLATE).toBeNull();
+    expect(stored.ENV_SHIFT_TEMPLATE).toBeNull();
+    expect(options[0].storage.get('ENV_USER_TEMPLATE', 'default')).toBe('default');
+    expect(options[0].storage.get('ENV_SHIFT_TEMPLATE', 'default')).toBe('default');
 
     commands[0].callback();
     expect(options).toHaveLength(1);
@@ -106,7 +120,9 @@ describe('Share Tweet Copy', () => {
       '[data-key="ENV_USER_TEMPLATE"] .us-settings-description'
     );
     expect(templateInfo.textContent).toContain('{{mediaCount}}');
+    expect(templateInfo.textContent).toContain('{{linkNoHost}}');
     expect(templateInfo.textContent).toContain('{{#key}}...{{/key}}');
+    expect(document.querySelector('[data-key="ENV_SHIFT_TEMPLATE"] textarea')).not.toBeNull();
     const reload = document.querySelector('.share-tweet-copy-settings-reload');
     expect(reload).not.toBeNull();
     expect(reload.textContent).toBe('Reload page');
@@ -135,6 +151,23 @@ describe('Share Tweet Copy', () => {
     await tick();
     expect(stored.ENV_MAX_TWEET_WEIGHT).toBe(25);
     expect(Object.hasOwn(stored, 'ENV_MODE')).toBe(false);
+    expect(Object.hasOwn(stored, 'ENV_USER_TEMPLATE')).toBe(false);
+    expect(Object.hasOwn(stored, 'ENV_SHIFT_TEMPLATE')).toBe(false);
+  });
+
+  it('prefills template defaults when stored values are empty', async () => {
+    vi.resetModules();
+    delete globalThis.UserscriptSettings;
+    await import('../../src/lib/settings-panel.js');
+    const stored = { ENV_USER_TEMPLATE: '', ENV_SHIFT_TEMPLATE: '' };
+    const api = await loadShareTweetCopy({ settings: stored });
+    api.menuCommands()[0].callback();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(document.querySelector('[data-key="ENV_USER_TEMPLATE"] textarea').value)
+      .toContain('{{username}}');
+    expect(document.querySelector('[data-key="ENV_SHIFT_TEMPLATE"] textarea').value)
+      .toBe('{{link}}');
   });
 
   it('watches timeline articles with Sentinel and inserts one button per tweet', async () => {
@@ -847,6 +880,19 @@ describe('Share Tweet Copy', () => {
     expect(api.copiedText()).toContain('📷 1 image');
   });
 
+  it('falls back to default templates for empty template settings', async () => {
+    const api = await loadShareTweetCopy({
+      settings: { ENV_USER_TEMPLATE: '', ENV_SHIFT_TEMPLATE: '' }
+    });
+    const button = await openTweet(api);
+    await clickCopy(button);
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+    expect(api.copiedText()).toContain('Hello');
+
+    await clickCopy(button, { shift: true });
+    expect(api.copiedText()).toBe('https://x.com/testuser/status/1234567890');
+  });
+
   it('falls back to the default template when USER_TEMPLATE is not a string', async () => {
     const api = await loadShareTweetCopy({ settings: { ENV_USER_TEMPLATE: 42 } });
     await clickCopy(await openTweet(api));
@@ -919,6 +965,59 @@ describe('Share Tweet Copy', () => {
     });
     await clickCopy(await openTweet(api));
     expect(api.copiedText()).toBe('  Test User  \n\n\n');
+  });
+
+  it('uses the link-only template for a Shift-click copy', async () => {
+    const api = await loadShareTweetCopy({ settings: { ENV_LINK_HOST: 'vxtwitter.com' } });
+    const button = await openTweet(api, {
+      statusHref: '/testuser/status/123?s=20',
+      media: true
+    });
+    button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, shiftKey: true }));
+    expect(button.querySelector('.tooltip').getAttribute('data-text-end')).toBe('Shift copied');
+    await clickCopy(button, { shift: true });
+    expect(api.copiedText()).toBe('https://vxtwitter.com/testuser/status/123');
+    expect(button.querySelector('.tooltip').getAttribute('data-text-end')).toBe('Shift copied');
+
+    button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(button.querySelector('.tooltip').getAttribute('data-text-end')).toBe('Copied');
+    await clickCopy(button);
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+    expect(button.querySelector('.tooltip').getAttribute('data-text-end')).toBe('Copied');
+  });
+
+  it('supports custom Shift-click templates and the raw link placeholder', async () => {
+    const api = await loadShareTweetCopy({
+      settings: {
+        ENV_LINK_HOST: 'fxtwitter.com',
+        ENV_SHIFT_TEMPLATE: '{{username}} | {{link}} | {{linkNoHost}}'
+      }
+    });
+    const button = await openTweet(api, {
+      statusHref: '/testuser/status/123',
+      textHtml: 'Normal click text'
+    });
+
+    await clickCopy(button);
+    expect(api.copiedText()).toContain('Normal click text');
+
+    await clickCopy(button, { shift: true });
+    expect(api.copiedText()).toBe(
+      'Test User | https://fxtwitter.com/testuser/status/123 | https://x.com/testuser/status/123'
+    );
+  });
+
+  it('makes the raw status link available to normal templates', async () => {
+    const api = await loadShareTweetCopy({
+      settings: {
+        ENV_LINK_HOST: 'unfurlx.com',
+        ENV_USER_TEMPLATE: '{{linkNoHost}} :: {{link}}'
+      }
+    });
+    await clickCopy(await openTweet(api, { statusHref: '/testuser/status/123' }));
+    expect(api.copiedText()).toBe(
+      'https://x.com/testuser/status/123 :: https://unfurlx.com/testuser/status/123'
+    );
   });
 
   it('finds username and user ID in a single query per tweet', async () => {

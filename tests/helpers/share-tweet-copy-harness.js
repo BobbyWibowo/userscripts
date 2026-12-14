@@ -424,8 +424,16 @@ export const buildPhotoOverlay = ({ galleryHtml = '', article, parent = null, re
   return { dialog, gallery, sidebar };
 };
 
-export const clickCopy = async button => {
-  button.click();
+export const clickCopy = async (button, { shift = false } = {}) => {
+  if (shift) {
+    button.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      shiftKey: true
+    }));
+  } else {
+    button.click();
+  }
   await new Promise(resolve => setTimeout(resolve, 0));
 };
 
