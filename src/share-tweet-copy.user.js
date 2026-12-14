@@ -2,7 +2,7 @@
 // @name               Share Tweet Copy
 // @name:zh-CN         推文复制分享
 // @namespace          https://github.com/BobbyWibowo
-// @version            1.1.8
+// @version            1.1.9
 // @description        Copy tweets on Twitter/X in a clean, quote-ready format for easy sharing.
 // @description:zh-CN  一键复制 Twitter/X 推文为整洁、可直接引用的格式，方便分享。
 // @author             GinWU, Bobby Wibowo
@@ -19,7 +19,7 @@
 // @grant              GM_registerMenuCommand
 // @grant              GM_setValue
 // @require            https://cdn.jsdelivr.net/npm/sentinel-js@0.0.7/dist/sentinel.min.js#sha256-S8rx06n8uSoJCmTdVlxdMN8x+vDYoC+++ssWvEj4M6s=
-// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@902236d/src/lib/settings-panel.js#sha256=S6lZKQPmUDn5Qt9U6PWy6zMA/qgkIvFKveZRlHXmX4o=
+// @require            https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@3420e75/src/lib/settings-panel.js#sha256=A1cfnH1qXsL3OXp7J23a+S2s0jboUQsbX6ETi2ooaFU=
 // ==/UserScript==
 
 /* global sentinel */
@@ -29,6 +29,13 @@
 
   /**
    * Change Log
+   *
+   * Version 1.1.9 (2026-12-14)
+   *  - Add the Shift-click template setting and default it to the canonical status link.
+   *  - Add the {{linkNoHost}} placeholder for a canonical status link without host replacement.
+   *  - Show Shift clicks in the success tooltip before focus paints, avoiding a stale Copied label.
+   *  - Treat empty template settings as invalid, prefill defaults in Settings, and avoid persisting unchanged defaults.
+   *  - Align the shared settings-panel dependency with the metadata-aligned 0.1.12 revision.
    *
    * Version 1.1.8 (2026-12-13)
    *  - Report failed settings saves and resets instead of leaving the dialog unresolved.
