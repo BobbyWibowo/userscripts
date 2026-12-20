@@ -1666,6 +1666,38 @@ test('edits the block-even-when-highlighted flag on a blocked tag', async ({ pag
     .toEqual([{ value: 'alpha', regex: false, flags: '', blockHighlighted: true }]);
 });
 
+test('toggles a list item from the full header without triggering on header controls', async ({ page }) => {
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_BLOCKED_TAGS: ['alpha', 'bravo', 'charlie']
+  });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+
+  const list = page.locator('#PIXIV_BLOCKED_TAGS');
+  const row = list.locator('.gc-li').first();
+  const box = await row.boundingBox();
+  await page.mouse.click(box.x + 3, box.y + box.height / 2);
+  await expect(row.locator('.gc-li-b')).toBeVisible();
+
+  await row.locator('.pixiv-utils-list-position').click();
+  await expect(row.locator('.gc-li-b')).toBeVisible();
+  await row.locator('.pixiv-utils-drag-handle').click();
+  await expect(row.locator('.gc-li-b')).toBeVisible();
+
+  await row.locator('.pixiv-utils-list-move[data-list-move="down"]').click();
+  const movedRow = list.locator('.gc-li', { hasText: 'alpha' });
+  await expect(movedRow.locator('.gc-li-b')).toBeVisible();
+  const movedBox = await movedRow.boundingBox();
+  await page.mouse.click(movedBox.x + 3, movedBox.y + movedBox.height / 2);
+  await expect(movedRow.locator('.gc-li-b')).toBeHidden();
+
+  await movedRow.locator('.pixiv-utils-list-move[data-list-move="up"]').click();
+  await expect(movedRow.locator('.gc-li-b')).toBeHidden();
+  await movedRow.locator('.gc-bd').click();
+  await expect(movedRow).toHaveCount(0);
+});
+
 test('shows a one-row indicator for blocked tags that block when highlighted on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openFixture(page, {

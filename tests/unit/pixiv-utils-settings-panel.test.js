@@ -406,6 +406,57 @@ describe('settings panel integration', () => {
     expect(pixiv.console.error).toEqual([]);
   });
 
+  it('toggles a list item from its full header while ignoring header controls', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_BLOCKED_TAGS: ['alpha', 'bravo']
+      }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons()[2].click();
+    await flush(2);
+
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const row = list.querySelector('.gc-li');
+    const head = row.querySelector('.gc-li-h');
+    const body = () => row.querySelector('.gc-li-b');
+
+    head.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(body().hidden).toBe(false);
+
+    head.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(body().hidden).toBe(true);
+
+    for (const selector of [
+      '.pixiv-utils-list-position',
+      '.pixiv-utils-drag-handle',
+      '.pixiv-utils-list-move[data-list-move="down"]'
+    ]) {
+      const control = head.querySelector(selector);
+      expect(control).not.toBeNull();
+      control.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flush(1);
+      expect(body().hidden).toBe(true);
+    }
+
+    head.querySelector('.pixiv-utils-list-title')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(body().hidden).toBe(false);
+    body().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(body().hidden).toBe(false);
+
+    head.querySelector('.gc-bd').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(row.isConnected).toBe(false);
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('selects the position index text on focus and clamps moved indexes', async () => {
     const tags = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel'];
     const pixiv = await loadPixivUtils({
