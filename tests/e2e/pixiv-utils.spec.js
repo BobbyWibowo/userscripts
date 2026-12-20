@@ -1631,6 +1631,8 @@ test('edits the block-even-when-highlighted flag on a blocked tag', async ({ pag
   await openSettings(page);
   await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
   const list = page.locator('#PIXIV_BLOCKED_TAGS');
+  const indicator = list.locator('.gc-li-h .pixiv-utils-list-indicator').first();
+  await expect(indicator).toBeHidden();
   await list.locator('.gc-li-t').first().click();
 
   const checkbox = list.locator('input[id$="_blockHighlighted"]');
@@ -1655,11 +1657,58 @@ test('edits the block-even-when-highlighted flag on a blocked tag', async ({ pag
   expect(layout.label).toContain('Block even when highlighted');
 
   await checkbox.check();
+  await expect(indicator).toBeVisible();
+  await expect(indicator).toHaveAttribute('aria-label', 'Block even when highlighted');
   await page.locator('.gc-f > button', { hasText: 'Save' }).click();
   await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
   await page.locator('.pixiv-utils-alert-ok').click();
   expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS))
     .toEqual([{ value: 'alpha', regex: false, flags: '', blockHighlighted: true }]);
+});
+
+test('shows a one-row indicator for blocked tags that block when highlighted on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFixture(page, {
+    SETTINGS_LANGUAGE: 'en',
+    PIXIV_BLOCKED_TAGS: [
+      { value: 'alpha', regex: false, flags: '', blockHighlighted: true },
+      'bravo'
+    ]
+  });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+
+  const list = page.locator('#PIXIV_BLOCKED_TAGS');
+  const first = list.locator('.gc-li').first();
+  const second = list.locator('.gc-li').nth(1);
+  const indicator = first.locator('.gc-li-h .pixiv-utils-list-indicator');
+  await expect(indicator).toBeVisible();
+  await expect(indicator).toHaveAttribute('aria-label', 'Block even when highlighted');
+  await expect(second.locator('.gc-li-h .pixiv-utils-list-indicator')).toBeHidden();
+
+  const layout = await first.locator('.gc-li-h').evaluate(head => {
+    const title = head.querySelector('.gc-li-t');
+    const indicator = head.querySelector('.pixiv-utils-list-indicator');
+    const elements = [
+      title.querySelector('.pixiv-utils-list-title'),
+      indicator,
+      ...[...head.children].filter(element => element !== title)
+    ];
+    const centers = elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    return {
+      flexWrap: getComputedStyle(head).flexWrap,
+      titleWrap: getComputedStyle(title).flexWrap,
+      indicatorInTitle: indicator.parentElement === title,
+      centerSpread: Math.max(...centers) - Math.min(...centers)
+    };
+  });
+  expect(layout.flexWrap).toBe('nowrap');
+  expect(layout.titleWrap).toBe('nowrap');
+  expect(layout.indicatorInTitle).toBe(true);
+  expect(layout.centerSpread).toBeLessThan(2);
 });
 
 test('normalizes cleared numeric settings and legacy nulls in backups', async ({ page }) => {

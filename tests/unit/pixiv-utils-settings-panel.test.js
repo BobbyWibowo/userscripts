@@ -377,6 +377,9 @@ describe('settings panel integration', () => {
 
     const list = document.getElementById('PIXIV_BLOCKED_TAGS');
     const row = list.querySelector('.gc-li');
+    const headerIndicator = row.querySelector('.gc-li-h .pixiv-utils-list-indicator');
+    expect(headerIndicator).not.toBeNull();
+    expect(headerIndicator.hidden).toBe(true);
     row.querySelector('.gc-li-t').click();
     await flush(2);
     const body = row.querySelector('.gc-li-b');
@@ -391,6 +394,9 @@ describe('settings panel integration', () => {
     checkbox.checked = true;
     checkbox.dispatchEvent(new Event('change', { bubbles: true }));
     await flush(1);
+    expect(headerIndicator.hidden).toBe(false);
+    expect(headerIndicator.getAttribute('aria-label')).toBe('Block even when highlighted');
+    expect(headerIndicator.title).toBe('Block even when highlighted');
     await saveSettings();
 
     expect(pixiv.storage.get('PIXIV_BLOCKED_TAGS')).toEqual([
