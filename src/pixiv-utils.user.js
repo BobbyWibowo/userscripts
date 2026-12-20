@@ -3480,7 +3480,10 @@
         ensureBody().hidden = false;
         updateTitle();
       };
-      title.addEventListener('click', toggleBody);
+      row.addEventListener('click', event => {
+        if (event.target.closest?.('.gc-li-b, button, input, select, textarea, a, label')) return;
+        toggleBody();
+      });
       title.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
@@ -5466,6 +5469,7 @@
     padding: 4px 3px;
     border-bottom: 0;
     background: transparent;
+    cursor: pointer;
   }
   .gc-p .gc-li:has(> .gc-li-b:not([hidden])) > .gc-li-h {
     padding-bottom: 6px;
@@ -5868,6 +5872,7 @@
     font: inherit;
     font-size: 13px;
     text-align: center;
+    cursor: text;
   }
   .gc-p .pixiv-utils-drag-handle {
     display: inline-flex;
