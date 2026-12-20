@@ -115,6 +115,23 @@ describe('settings panel integration', () => {
     expect(pixiv.console.error).toEqual([]);
   });
 
+  it('explains that blocked artwork removal follows the React layout', async () => {
+    const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons().find(button => button.textContent === 'Filtering').click();
+    await flush(2);
+
+    const field = fieldFor('PIXIV_REMOVE_BLOCKED');
+    expect(field.querySelector('label').textContent).toBe('Remove blocked artwork');
+    const description = field.querySelector('.us-settings-description').textContent;
+    expect(description).toContain('React layout');
+    expect(description).toContain('served on mobile');
+    expect(description).toContain('Vue layout');
+    await closeSettings();
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('restores each tab scroll position after keyboard tab switching', async () => {
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
     await openSettings(pixiv);
