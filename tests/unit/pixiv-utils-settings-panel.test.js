@@ -195,6 +195,19 @@ describe('settings panel integration', () => {
     const order = [...pane.querySelectorAll('[data-key]')].map(field => field.dataset.key);
     expect(order.indexOf('ADD_IMAGE_ARTIST')).toBeLessThan(order.indexOf('LINK_COMMENT_USERNAMES'));
     expect(order.indexOf('LINK_COMMENT_USERNAMES')).toBeLessThan(order.indexOf('PIXIV_BLOCKED_USERS'));
+
+    const artist = fieldFor('ADD_IMAGE_ARTIST');
+    expect(artist.querySelector('label').textContent).toBe('Add artist tag to image cards');
+    expect(artist.querySelector('.us-settings-description').textContent)
+      .toContain('no visible native artist link');
+    expect(artist.querySelector('.us-settings-description').textContent)
+      .not.toContain('desktop and mobile');
+    const comments = fieldFor('LINK_COMMENT_USERNAMES');
+    expect(comments.querySelector('label').textContent).toBe('Clickable usernames in comments');
+    expect(comments.querySelector('.us-settings-description').textContent)
+      .toContain('React layout on mobile');
+    expect(comments.querySelector('.us-settings-description').textContent)
+      .not.toContain('desktop and mobile');
     await closeSettings();
     expect(pixiv.console.error).toEqual([]);
   });
