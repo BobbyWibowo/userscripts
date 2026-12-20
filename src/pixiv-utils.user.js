@@ -5876,7 +5876,7 @@
     }
     .gc-p .gc-tb {
       max-width: calc(100% - 20px);
-      margin: 6px 10px 8px;
+      margin: 6px 10px 0;
       padding: 4px;
     }
     .gc-p .gc-tb > button {
@@ -5895,10 +5895,6 @@
     }
     .gc-p .pixiv-utils-group-toggle,
     .gc-p .gc-list-add {
-      min-height: 44px;
-    }
-    .gc-p .us-settings-check,
-    .gc-p .gc-li-b .gc-ck {
       min-height: 44px;
     }
     .gc-p .gc-f > .gc-h {
