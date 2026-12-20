@@ -3224,6 +3224,16 @@
       }
       return svg;
     }
+    if (kind === 'blocked') {
+      const circle = document.createElementNS(namespace, 'circle');
+      circle.setAttribute('cx', '8');
+      circle.setAttribute('cy', '8');
+      circle.setAttribute('r', '5.5');
+      const slash = document.createElementNS(namespace, 'path');
+      slash.setAttribute('d', 'M4.1 4.1l7.8 7.8');
+      svg.append(circle, slash);
+      return svg;
+    }
     const path = document.createElementNS(namespace, 'path');
     path.setAttribute('d', kind === 'close'
       ? 'M4 4l8 8M12 4l-8 8'
@@ -3283,7 +3293,12 @@
       toggle.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 3l5 5-5 5"/></svg>';
       const titleText = document.createElement('span');
       titleText.className = 'pixiv-utils-list-title';
-      title.append(toggle, titleText);
+      const indicator = document.createElement('span');
+      indicator.className = 'pixiv-utils-list-indicator';
+      indicator.hidden = true;
+      indicator.setAttribute('role', 'img');
+      indicator.append(createListControlIcon('blocked'));
+      title.append(toggle, titleText, indicator);
       let body = null;
       const controls = [];
       const updateTitle = () => {
@@ -3292,6 +3307,11 @@
         title.setAttribute('aria-expanded', String(expanded));
         const index = [...items.children].indexOf(row);
         titleText.textContent = s.itemTitle?.(record, index) || '';
+        const indicatorLabel = s.itemIndicator?.(record, index) || '';
+        indicator.hidden = !indicatorLabel;
+        indicator.title = indicatorLabel;
+        if (indicatorLabel) indicator.setAttribute('aria-label', indicatorLabel);
+        else indicator.removeAttribute('aria-label');
       };
       const refreshVisibility = () => {
         for (const control of controls) {
@@ -3827,6 +3847,11 @@
                 row: 'blockHighlighted'
               }
             };
+        if (!highlighted) {
+          field.itemIndicator = r => r.blockHighlighted === true
+            ? tr('rule.blockHighlighted')
+            : '';
+        }
         field.description = tr('rule.regexInfo');
       } else if (key === 'DATE_CONVERSION_OPTIONS') {
         Object.assign(field, dateOptionsField);
@@ -5461,6 +5486,7 @@
     min-width: 0;
     color: var(--pixiv-utils-ui-text);
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
   }
@@ -5488,6 +5514,28 @@
     min-width: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
+  }
+  .gc-p .pixiv-utils-list-indicator {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    color: var(--pixiv-utils-ui-accent);
+    line-height: 0;
+  }
+  .gc-p .pixiv-utils-list-indicator[hidden] {
+    display: none;
+  }
+  .gc-p .pixiv-utils-list-indicator svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   /* Keep tab geometry stable; use a filled selected state instead of the
      active bottom underline, which clashed with the legacy tab strip. */
