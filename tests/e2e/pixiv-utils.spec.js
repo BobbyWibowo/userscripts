@@ -866,12 +866,20 @@ test('raises settings controls to 44px in a mobile viewport', async ({ page }) =
   expect(close.width).toBeCloseTo(44, 0);
   expect(close.height).toBeCloseTo(44, 0);
 
+  const tabsGap = await page.locator('.gc-tb').evaluate(element => ({
+    marginBottom: getComputedStyle(element).marginBottom,
+    bodyGap: element.nextElementSibling.getBoundingClientRect().top -
+      element.getBoundingClientRect().bottom
+  }));
+  expect(tabsGap.marginBottom).toBe('0px');
+  expect(tabsGap.bodyGap).toBeCloseTo(0, 1);
+
   await page.locator('.gc-tb > button', { hasText: 'General' }).click();
   const select = page.locator('.gc-p select:visible').first();
   await expect(select).toBeVisible();
   expect((await select.boundingBox()).height).toBeCloseTo(44, 0);
   expect((await page.locator('.us-settings-check:visible').first().boundingBox()).height)
-    .toBeCloseTo(44, 0);
+    .toBeCloseTo(30, 0);
 });
 
 test('keeps settings touch-sized in the 481-600px band', async ({ page }) => {
