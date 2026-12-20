@@ -573,18 +573,30 @@
   const isPlainStoredObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const isStoredTagRule = entry => typeof entry === 'string' ||
     (Array.isArray(entry) && typeof entry[0] === 'string' && (entry.length === 1 || typeof entry[1] === 'string'));
-  const sanitizeStoredTagRules = value => {
+  const isStoredBlockedTagRule = entry => isStoredTagRule(entry) ||
+    (isPlainStoredObject(entry) &&
+      typeof entry.value === 'string' &&
+      (entry.regex === undefined || typeof entry.regex === 'boolean') &&
+      (entry.flags === undefined || typeof entry.flags === 'string') &&
+      (entry.blockHighlighted === undefined || typeof entry.blockHighlighted === 'boolean'));
+  const sanitizeStoredTagRules = (value, highlighted = true) => {
     const malformed = [];
     const sanitized = [];
     value.forEach((entry, index) => {
-      if (isStoredTagRule(entry)) {
+      if (highlighted) {
+        if (isStoredTagRule(entry)) {
+          sanitized.push(entry);
+        } else if (isPlainStoredObject(entry) && Array.isArray(entry.tags) && entry.tags.every(isStoredTagRule)) {
+          sanitized.push({
+            tags: entry.tags,
+            ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
+            ...(typeof entry.color === 'string' ? { color: entry.color } : {})
+          });
+        } else {
+          malformed.push(`item ${index}`);
+        }
+      } else if (isStoredBlockedTagRule(entry)) {
         sanitized.push(entry);
-      } else if (isPlainStoredObject(entry) && Array.isArray(entry.tags) && entry.tags.every(isStoredTagRule)) {
-        sanitized.push({
-          tags: entry.tags,
-          ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
-          ...(typeof entry.color === 'string' ? { color: entry.color } : {})
-        });
       } else {
         malformed.push(`item ${index}`);
       }
@@ -616,7 +628,10 @@
         if (!Array.isArray(value)) {
           resetToDefault('expected an array of rules or null');
         } else {
-          const { sanitized, malformed } = sanitizeStoredTagRules(value);
+          const { sanitized, malformed } = sanitizeStoredTagRules(
+            value,
+            key === 'PIXIV_HIGHLIGHTED_TAGS'
+          );
           if (malformed.length) {
             console.error(`[Pixiv Utils]: Ignoring malformed rule(s) ${malformed.join(', ')} in ${key}.`);
             ENV[key] = sanitized.length ? sanitized : null;
@@ -751,6 +766,7 @@
       'rule.groupTags': 'Group tags',
       'rule.collapse': 'Collapse tags',
       'rule.expand': 'Expand tags',
+      'rule.blockHighlighted': 'Block even when highlighted',
       'rule.listRequired': 'Expected a list of rules.',
       'rule.needsText': '{location}: enter a tag or regex.',
       'rule.itemLocation': '{tab} tab, item {item}',
@@ -788,7 +804,7 @@
       'label.PIXIV_HIGHLIGHTED_BYPASS_BLOCK': 'Do not block highlighted artwork',
       'field.highlightInfo': 'Leave blank for the default (#32cd32). Use "transparent" to hide borders without disabling highlight bypass.',
       'field.highlightFastInfo': 'An uncolored match still checks later groups for an explicit color. If none match, the default color is used.',
-      'field.highlightBypassInfo': 'Does not override UTags blocking.',
+      'field.highlightBypassInfo': 'Does not override UTags blocking or blocked tags marked "Block even when highlighted".',
       // Tooltip settings.
       'label.ENABLE_FLOATING_TOOLTIPS': 'Use Floating UI tooltips',
       'label.FLOATING_TOOLTIPS_STATIONARY_DELAY': 'Stationary mouse delay',
@@ -1014,6 +1030,7 @@
       'rule.groupTags': 'グループ内のタグ',
       'rule.collapse': 'タグを折りたたむ',
       'rule.expand': 'タグを展開',
+      'rule.blockHighlighted': 'ハイライト時もブロック',
       'rule.listRequired': 'ルールのリストを指定してください。',
       'rule.needsText': '{location}：タグまたは正規表現を入力してください。',
       'rule.itemLocation': '{tab}タブの項目 {item}',
@@ -1051,7 +1068,7 @@
       'label.PIXIV_HIGHLIGHTED_BYPASS_BLOCK': 'ハイライトした作品はブロックしない',
       'field.highlightInfo': '空欄の場合は既定色（#32cd32）を使用します。「transparent」を指定すると、ブロック回避機能を維持したまま枠線を非表示にできます。',
       'field.highlightFastInfo': '色なしのグループが一致しても、後続の色付きグループを探します。見つからなければ既定色を使用します。',
-      'field.highlightBypassInfo': 'UTags によるブロックは回避できません。',
+      'field.highlightBypassInfo': 'UTags によるブロックや、「ハイライト時もブロック」が有効なブロック対象タグのルールは回避できません。',
       // Tooltip settings.
       'label.ENABLE_FLOATING_TOOLTIPS': 'Floating UI ツールチップを使用',
       'label.FLOATING_TOOLTIPS_STATIONARY_DELAY': 'マウス停止後の待ち時間',
@@ -1277,6 +1294,7 @@
       'rule.groupTags': '分组内的标签',
       'rule.collapse': '收起标签',
       'rule.expand': '展开标签',
+      'rule.blockHighlighted': '高亮时仍屏蔽',
       'rule.listRequired': '请提供规则列表。',
       'rule.needsText': '{location}：请输入标签或正则表达式。',
       'rule.itemLocation': '{tab}选项卡，第 {item} 项',
@@ -1314,7 +1332,7 @@
       'label.PIXIV_HIGHLIGHTED_BYPASS_BLOCK': '不屏蔽已高亮的作品',
       'field.highlightInfo': '留空时使用默认颜色（#32cd32）。设为“transparent”可隐藏边框，同时保留高亮作品绕过屏蔽的功能。',
       'field.highlightFastInfo': '匹配到未设置颜色的分组后，仍会查找后续有颜色的分组；若无匹配，则使用默认颜色。',
-      'field.highlightBypassInfo': '无法绕过 UTags 的屏蔽。',
+      'field.highlightBypassInfo': '无法绕过 UTags 的屏蔽，也无法绕过已勾选“高亮时仍屏蔽”的屏蔽标签规则。',
       // Tooltip settings.
       'label.ENABLE_FLOATING_TOOLTIPS': '使用 Floating UI 工具提示',
       'label.FLOATING_TOOLTIPS_STATIONARY_DELAY': '鼠标停止后的延迟',
@@ -1540,6 +1558,7 @@
       'rule.groupTags': '群組標籤',
       'rule.collapse': '摺疊標籤',
       'rule.expand': '展開標籤',
+      'rule.blockHighlighted': '高亮時仍屏蔽',
       'rule.listRequired': '請提供規則列表。',
       'rule.needsText': '{location}：請輸入標籤或正則表達式。',
       'rule.itemLocation': '{tab}分頁，第 {item} 項',
@@ -1577,7 +1596,7 @@
       'label.PIXIV_HIGHLIGHTED_BYPASS_BLOCK': '不要屏蔽已高亮顯示的作品',
       'field.highlightInfo': '留空即使用預設顏色（#32cd32）。填入「transparent」可隱藏邊框，並保留高亮作品略過屏蔽的功能。',
       'field.highlightFastInfo': '匹配到未設定顏色的群組後，仍會尋找後續設有顏色的群組；若無匹配，則使用預設顏色。',
-      'field.highlightBypassInfo': '不能略過 UTags 的屏蔽。',
+      'field.highlightBypassInfo': '不能略過 UTags 的屏蔽，亦不能略過已勾選「高亮時仍屏蔽」的屏蔽標籤規則。',
       // Tooltip settings.
       'label.ENABLE_FLOATING_TOOLTIPS': '使用 Floating UI 提示框',
       'label.FLOATING_TOOLTIPS_STATIONARY_DELAY': '鼠標停下後的延遲時間',
@@ -1803,6 +1822,7 @@
       'rule.groupTags': '群組內標籤',
       'rule.collapse': '收合標籤',
       'rule.expand': '展開標籤',
+      'rule.blockHighlighted': '醒目標示時仍屏蔽',
       'rule.listRequired': '請提供規則清單。',
       'rule.needsText': '{location}：請輸入標籤或正規表示式。',
       'rule.itemLocation': '{tab}索引標籤，第 {item} 項',
@@ -1840,7 +1860,7 @@
       'label.PIXIV_HIGHLIGHTED_BYPASS_BLOCK': '不要屏蔽已醒目標示的作品',
       'field.highlightInfo': '留空將使用預設顏色（#32cd32）。設為「transparent」可隱藏邊框，同時保留醒目標示作品的屏蔽略過功能。',
       'field.highlightFastInfo': '符合未設定顏色的群組後，仍會尋找後續設有顏色的群組；若無符合者，則使用預設顏色。',
-      'field.highlightBypassInfo': '無法略過 UTags 的屏蔽。',
+      'field.highlightBypassInfo': '無法略過 UTags 的屏蔽，也無法略過已勾選「醒目標示時仍屏蔽」的屏蔽標籤規則。',
       // Tooltip settings.
       'label.ENABLE_FLOATING_TOOLTIPS': '使用 Floating UI 工具提示',
       'label.FLOATING_TOOLTIPS_STATIONARY_DELAY': '滑鼠停止移動後的延遲',
@@ -2982,14 +3002,30 @@
   const editorTag = value => Array.isArray(value)
     ? { value: value[0], regex: true, flags: value[1] || '' }
     : { value, regex: false, flags: '' };
+  const editorBlockedTag = value => isPlainObject(value)
+    ? {
+        value: typeof value.value === 'string' ? value.value : '',
+        regex: value.regex === true,
+        flags: value.regex === true && typeof value.flags === 'string' ? value.flags : '',
+        blockHighlighted: value.blockHighlighted === true
+      }
+    : { ...editorTag(value), blockHighlighted: false };
   const storedTag = value => value.regex
     ? [value.value, value.flags || '']
     : value.value;
+  const storedBlockedTag = value => value.blockHighlighted
+    ? {
+        value: value.value,
+        regex: Boolean(value.regex),
+        flags: value.regex ? value.flags || '' : '',
+        blockHighlighted: true
+      }
+    : storedTag(value);
 
   const tagsToEditor = (value, highlighted = false) => {
     if (typeof value === 'string') value = value.split(',').map(s => s.trim()).filter(Boolean);
     if (!Array.isArray(value)) return [];
-    if (!highlighted) return value.map(editorTag);
+    if (!highlighted) return value.map(editorBlockedTag);
     return value.map(entry => isPlainObject(entry)
       ? {
           type: 'group',
@@ -3005,7 +3041,7 @@
 
   const tagsFromEditor = (value, highlighted = false) => {
     if (!Array.isArray(value)) return [];
-    if (!highlighted) return value.map(storedTag);
+    if (!highlighted) return value.map(storedBlockedTag);
     return value.map(entry => entry.type === 'group'
       ? {
           tags: (entry.tags || []).map(storedTag),
@@ -3103,7 +3139,9 @@
     const check = (rules, getLocation) => {
       for (const [index, rule] of rules.entries()) {
         const location = getLocation(index);
-        if (!rule || typeof rule.value !== 'string') return tr('rule.needsText', { location });
+        if (!rule || typeof rule.value !== 'string' || !rule.value.trim()) {
+          return tr('rule.needsText', { location });
+        }
         if (!rule.regex) continue;
         const flags = rule.flags || '';
         const regexError = validateTagRegex(rule.value, flags);
@@ -3780,7 +3818,15 @@
                 depends: r => r.type === 'group'
               }
             }
-          : tagRuleSchema();
+          : {
+              ...tagRuleSchema(),
+              blockHighlighted: {
+                type: 'checkbox',
+                label: tr('rule.blockHighlighted'),
+                default: false,
+                row: 'blockHighlighted'
+              }
+            };
         field.description = tr('rule.regexInfo');
       } else if (key === 'DATE_CONVERSION_OPTIONS') {
         Object.assign(field, dateOptionsField);
@@ -3919,6 +3965,13 @@
         typeof value[0] !== 'string' || typeof value[1] !== 'string') return false;
       return validTagRegexFlags(value[1]);
     };
+    const blockedRuleValid = value => textRuleValid(value) || (
+      isPlainObject(value) &&
+      typeof value.value === 'string' &&
+      (value.regex === undefined || typeof value.regex === 'boolean') &&
+      (value.flags === undefined || typeof value.flags === 'string') &&
+      (value.blockHighlighted === undefined || typeof value.blockHighlighted === 'boolean')
+    );
     const validateTagArray = (key, value, highlighted) => {
       if (value === null) return;
       // Keep compatibility with legacy comma-separated custom-tag settings.
@@ -3931,7 +3984,7 @@
             (entry.color !== undefined && typeof entry.color !== 'string')) {
             throw new TypeError(`${key}: invalid colored group.`);
           }
-        } else if (!textRuleValid(entry)) {
+        } else if (highlighted ? !textRuleValid(entry) : !blockedRuleValid(entry)) {
           throw new TypeError(`${key}: invalid literal tag or regex [pattern, flags].`);
         }
       }
@@ -6283,47 +6336,85 @@
   // Malformed stored rules are reported by setting name and skipped, so one
   // corrupt rule cannot abort initialization or disable its sibling rules.
   const compileTagRules = (tags, combineRegexes, settingName) => {
-    const result = { string: new Set(), regexp: [] };
+    const result = {
+      string: new Set(),
+      regexp: [],
+      blockHighlightedString: new Set(),
+      blockHighlightedRegexp: []
+    };
     const byFlags = new Map();
-    const invalid = [];
+    const blockedByFlags = new Map();
+    const invalid = new Set();
     const compile = (pattern, flags) => {
       try {
         return new RegExp(pattern, flags);
       } catch (error) {
-        invalid.push(`/${pattern}/${flags || ''} (${error.message})`);
+        invalid.add(`/${pattern}/${flags || ''} (${error.message})`);
         return null;
       }
     };
-    for (const tag of tags || []) {
-      if (typeof tag === 'string') {
-        result.string.add(tag);
-      } else if (Array.isArray(tag)) {
-        const flags = tag[1] || '';
-        if (combineRegexes) {
-          if (!byFlags.has(flags)) byFlags.set(flags, []);
-          byFlags.get(flags).push(tag[0]);
-        } else {
-          const regex = compile(tag[0], flags);
-          if (regex) result.regexp.push(regex);
-        }
-      }
-    }
-    if (combineRegexes) {
-      for (const [flags, patterns] of byFlags) {
+    const groupByFlags = (groups, flags, pattern) => {
+      if (!groups.has(flags)) groups.set(flags, []);
+      groups.get(flags).push(pattern);
+    };
+    const compileGroups = (groups, target) => {
+      for (const [flags, patterns] of groups) {
         try {
-          result.regexp.push(new RegExp(patterns.join('|'), flags));
+          target.push(new RegExp(patterns.join('|'), flags));
         } catch {
           // One bad pattern must not disable its whole flags group: fall back
           // to compiling the remaining patterns individually.
           for (const pattern of patterns) {
             const regex = compile(pattern, flags);
-            if (regex) result.regexp.push(regex);
+            if (regex) target.push(regex);
           }
         }
       }
+    };
+    for (const tag of tags || []) {
+      let value;
+      let flags;
+      let regex;
+      let blockHighlighted;
+      if (typeof tag === 'string') {
+        value = tag;
+        flags = '';
+        regex = false;
+        blockHighlighted = false;
+      } else if (Array.isArray(tag) && typeof tag[0] === 'string') {
+        value = tag[0];
+        flags = tag[1] || '';
+        regex = true;
+        blockHighlighted = false;
+      } else if (isPlainObject(tag) && typeof tag.value === 'string') {
+        value = tag.value;
+        regex = tag.regex === true;
+        flags = regex && typeof tag.flags === 'string' ? tag.flags : '';
+        blockHighlighted = tag.blockHighlighted === true;
+      } else {
+        continue;
+      }
+      if (!regex) {
+        result.string.add(value);
+        if (blockHighlighted) result.blockHighlightedString.add(value);
+        continue;
+      }
+      if (combineRegexes) {
+        groupByFlags(byFlags, flags, value);
+        if (blockHighlighted) groupByFlags(blockedByFlags, flags, value);
+      } else {
+        const compiled = compile(value, flags);
+        if (!compiled) continue;
+        result.regexp.push(compiled);
+        if (blockHighlighted) result.blockHighlightedRegexp.push(compiled);
+      }
     }
-    if (invalid.length) {
-      console.error(`[Pixiv Utils]: Skipping invalid regex rule(s) in ${settingName}:`, invalid);
+    if (combineRegexes) {
+      compileGroups(byFlags, result.regexp);
+      compileGroups(blockedByFlags, result.blockHighlightedRegexp);
+    }
+    if (invalid.size) {
+      console.error(`[Pixiv Utils]: Skipping invalid regex rule(s) in ${settingName}:`, [...invalid]);
     }
     return result;
   };
@@ -6345,6 +6436,12 @@
     CONFIG.PIXIV_BLOCKED_TAGS_COMBINE_REGEXES, 'PIXIV_BLOCKED_TAGS');
   const PIXIV_BLOCKED_TAGS_STRING = blockedTagRules.string;
   const PIXIV_BLOCKED_TAGS_REGEXP = blockedTagRules.regexp;
+  const PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_STRING = blockedTagRules.blockHighlightedString;
+  const PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_REGEXP = blockedTagRules.blockHighlightedRegexp;
+  const PIXIV_BLOCKED_TAGS_HAS_BLOCK_HIGHLIGHTED = Boolean(
+    PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_STRING.size ||
+    PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_REGEXP.length
+  );
 
   // Keep artist IDs as strings for exact matching, with no Number conversion.
   const PIXIV_BLOCKED_USERS_SET = new Set(CONFIG.PIXIV_BLOCKED_USERS);
@@ -6363,6 +6460,8 @@
       PIXIV_HIGHLIGHTED_TAGS_FORMATTED,
       PIXIV_BLOCKED_TAGS_STRING,
       PIXIV_BLOCKED_TAGS_REGEXP,
+      PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_STRING,
+      PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_REGEXP,
       PIXIV_BLOCKED_USERS_SET,
       SELECTORS_UTAGS
     });
@@ -8810,9 +8909,16 @@
     if (pixivData && pixivData.moderation) {
       return pixivData.moderation;
     }
+    const highlightOpts = PIXIV_HIGHLIGHTED_TAGS_VALIDATED
+      ? isImageHighlightedByData(pixivData)
+      : false;
     const moderation = {
-      highlightOpts: PIXIV_HIGHLIGHTED_TAGS_VALIDATED ? isImageHighlightedByData(pixivData) : false,
-      blockOpts: PIXIV_BLOCKED_TAGS_VALIDATED ? isImageBlockedByData(pixivData) : false
+      highlightOpts,
+      blockOpts: PIXIV_BLOCKED_TAGS_VALIDATED
+        ? isImageBlockedByData(pixivData, {
+          highlightBypass: CONFIG.PIXIV_HIGHLIGHTED_BYPASS_BLOCK && Boolean(highlightOpts)
+        })
+        : false
     };
     if (pixivData) pixivData.moderation = moderation;
     return moderation;
@@ -8826,7 +8932,9 @@
       ? getImageBlockSkipReason({
         isOwnProfile,
         bookmarked,
-        highlighted: CONFIG.PIXIV_HIGHLIGHTED_BYPASS_BLOCK && moderation.highlightOpts
+        highlighted: CONFIG.PIXIV_HIGHLIGHTED_BYPASS_BLOCK &&
+          moderation.highlightOpts &&
+          !moderation.blockOpts.blockHighlighted
       })
       : [];
     return { pixivData, moderation, skipReason };
@@ -9052,7 +9160,10 @@
     return true;
   };
 
-  const isImageBlockedByData = data => {
+  const isImageBlockedByData = (data, options = {}) => {
+    const highlightBypass = Boolean(options.highlightBypass);
+    const needsHighlightOverrideCheck = highlightBypass && PIXIV_BLOCKED_TAGS_HAS_BLOCK_HIGHLIGHTED;
+    const fast = CONFIG.PIXIV_BLOCKED_TAGS_FAST;
     const blockedUserId = data.userId !== null && PIXIV_BLOCKED_USERS_SET.has(data.userId)
       ? data.userId
       : null;
@@ -9060,27 +9171,48 @@
       blockedUserId,
       blockedAI: false,
       blockedTags: [],
+      blockHighlighted: false,
       hint: ''
     };
 
     // The artist match takes precedence in fast mode. No AI or tag checks are
-    // necessary; incomplete metadata can still be blocked by a known user ID.
-    if (CONFIG.PIXIV_BLOCKED_TAGS_FAST && blockedUserId !== null) {
+    // necessary unless highlight bypass needs to look for a tag override.
+    if (fast && !needsHighlightOverrideCheck && blockedUserId !== null) {
       result.hint = tr('tooltip.userId', { id: blockedUserId });
       return result;
     }
 
     result.blockedAI = CONFIG.PIXIV_BLOCK_AI && data.ai;
-    if (CONFIG.PIXIV_BLOCKED_TAGS_FAST && result.blockedAI) {
+    if (fast && !needsHighlightOverrideCheck && result.blockedAI) {
       result.hint = tr('tooltip.aiGenerated');
       return result;
     }
 
     for (const tag of data.tags || []) {
-      if (matchesConfiguredTag(tag, PIXIV_BLOCKED_TAGS_STRING, PIXIV_BLOCKED_TAGS_REGEXP)) {
+      if (fast && needsHighlightOverrideCheck && result.blockedTags.length) {
+        if (!matchesConfiguredTag(
+          tag,
+          PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_STRING,
+          PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_REGEXP
+        )) continue;
         result.blockedTags.push(tag);
-        if (CONFIG.PIXIV_BLOCKED_TAGS_FAST) break;
+        result.blockHighlighted = true;
+        break;
       }
+      if (!matchesConfiguredTag(tag, PIXIV_BLOCKED_TAGS_STRING, PIXIV_BLOCKED_TAGS_REGEXP)) {
+        continue;
+      }
+      result.blockedTags.push(tag);
+      if (needsHighlightOverrideCheck && matchesConfiguredTag(
+        tag,
+        PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_STRING,
+        PIXIV_BLOCKED_TAGS_BLOCK_HIGHLIGHTED_REGEXP
+      )) {
+        result.blockHighlighted = true;
+        if (fast) break;
+        continue;
+      }
+      if (fast && !needsHighlightOverrideCheck) break;
     }
 
     if (blockedUserId === null && !result.blockedAI && !result.blockedTags.length) return false;
