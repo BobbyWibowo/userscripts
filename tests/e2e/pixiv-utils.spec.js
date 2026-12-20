@@ -1546,7 +1546,7 @@ test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
   await expect(firstToggle).toHaveClass(/is-expanded/);
   expect(await firstRuleRow.locator('.gc-li-h').evaluate(head =>
     getComputedStyle(head).borderBottomWidth)).not.toBe('0px');
-  await expect(firstRuleRow.locator('.gc-li-b > .gc-r')).toHaveCount(1);
+  await expect(firstRuleRow.locator('.gc-li-b > .gc-r')).toHaveCount(2);
   await expect(firstRuleRow.locator('.gc-r input[id$="_value"]')).toBeVisible();
   const regexInput = firstRuleRow.locator('.gc-r input[id$="_regex"]');
   await expect(regexInput).toHaveAttribute('type', 'checkbox');
@@ -1577,6 +1577,8 @@ test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
   await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li').last().locator('.gc-li-b')).toBeVisible();
   await expect(page.locator('#PIXIV_BLOCKED_TAGS .gc-li-t').last().locator('.pixiv-utils-list-toggle'))
     .toHaveClass(/is-expanded/);
+  await page.locator('#PIXIV_BLOCKED_TAGS .gc-li').last().locator('input[id$="_value"]')
+    .fill('added-tag');
 
   await page.locator('#PIXIV_BLOCKED_TAGS .gc-li-b input.gc-c').first().fill('edited-tag');
 
@@ -1591,6 +1593,8 @@ test('hydrates and saves a large tag rule list lazily', async ({ page }) => {
 
   expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS[0]))
     .toBe('edited-tag');
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS[120]))
+    .toBe('added-tag');
 });
 
 test('rejects an empty date locale before saving', async ({ page }) => {
@@ -1620,6 +1624,42 @@ test('keeps invalid tag rules unsaved and the settings panel open', async ({ pag
   await expect(page.locator('.gc-p')).toBeVisible();
   expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS))
     .toEqual(invalid);
+});
+
+test('edits the block-even-when-highlighted flag on a blocked tag', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en', PIXIV_BLOCKED_TAGS: ['alpha'] });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Filtering' }).click();
+  const list = page.locator('#PIXIV_BLOCKED_TAGS');
+  await list.locator('.gc-li-t').first().click();
+
+  const checkbox = list.locator('input[id$="_blockHighlighted"]');
+  await expect(checkbox).not.toBeChecked();
+  const layout = await list.locator('.gc-li-b').evaluate(body => {
+    const rows = [...body.querySelectorAll(':scope > .gc-r')];
+    const value = body.querySelector('input[id$="_value"]');
+    const checkbox = body.querySelector('input[id$="_blockHighlighted"]');
+    return {
+      rowCount: rows.length,
+      valueRow: rows.indexOf(value.closest('.gc-r')),
+      checkboxRow: rows.indexOf(checkbox.closest('.gc-r')),
+      valueBottom: value.getBoundingClientRect().bottom,
+      checkboxTop: checkbox.getBoundingClientRect().top,
+      label: checkbox.closest('label').textContent
+    };
+  });
+  expect(layout.rowCount).toBe(2);
+  expect(layout.valueRow).toBe(0);
+  expect(layout.checkboxRow).toBe(1);
+  expect(layout.checkboxTop).toBeGreaterThanOrEqual(layout.valueBottom);
+  expect(layout.label).toContain('Block even when highlighted');
+
+  await checkbox.check();
+  await page.locator('.gc-f > button', { hasText: 'Save' }).click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS))
+    .toEqual([{ value: 'alpha', regex: false, flags: '', blockHighlighted: true }]);
 });
 
 test('normalizes cleared numeric settings and legacy nulls in backups', async ({ page }) => {
@@ -1668,6 +1708,22 @@ test('applies an imported settings language immediately', async ({ page }) => {
 
   await expect(page.locator('.gc-tb > button').first()).toHaveText('一般');
   expect(await page.evaluate(() => window.__pixivSettings.SETTINGS_LANGUAGE)).toBe('ja');
+});
+
+test('imports blocked tag entries with the block-even-when-highlighted flag', async ({ page }) => {
+  await openFixture(page, { SETTINGS_LANGUAGE: 'en' });
+  await openSettings(page);
+  await page.locator('.gc-tb > button', { hasText: 'Backup' }).click();
+  const textarea = page.locator('.pixiv-utils-backup textarea');
+  const rules = [{ value: 'alpha', regex: false, flags: '', blockHighlighted: true }];
+  await textarea.fill(JSON.stringify({ PIXIV_BLOCKED_TAGS: rules }));
+  await page.locator('.pixiv-utils-backup-buttons button', { hasText: 'Import' }).click();
+  await page.locator('.pixiv-utils-alert').locator('.pixiv-utils-alert-ok').click();
+  await expect(page.locator('.pixiv-utils-alert')).toBeVisible();
+  await page.locator('.pixiv-utils-alert-ok').click();
+
+  expect(await page.evaluate(() => window.__pixivSettings.PIXIV_BLOCKED_TAGS))
+    .toEqual(rules);
 });
 
 test('confirms and discards edits through Cancel', async ({ page }) => {

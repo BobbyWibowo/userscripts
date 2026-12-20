@@ -363,6 +363,43 @@ describe('settings panel integration', () => {
     expect(pixiv.console.error).toEqual([]);
   });
 
+  it('stores the block-even-when-highlighted flag from a separate rule row', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_BLOCKED_TAGS: ['alpha', ['^ai[- ]', 'i']]
+      }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons()[2].click();
+    await flush(2);
+
+    const list = document.getElementById('PIXIV_BLOCKED_TAGS');
+    const row = list.querySelector('.gc-li');
+    row.querySelector('.gc-li-t').click();
+    await flush(2);
+    const body = row.querySelector('.gc-li-b');
+    const checkbox = body.querySelector('input[id$="_blockHighlighted"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.closest('label').textContent).toContain('Block even when highlighted');
+    expect(checkbox.closest('.gc-r')).not.toBe(body.querySelector('.gc-r'));
+    expect(checkbox.closest('.gc-r').previousElementSibling?.querySelector('input[id$="_value"]'))
+      .not.toBeNull();
+
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush(1);
+    await saveSettings();
+
+    expect(pixiv.storage.get('PIXIV_BLOCKED_TAGS')).toEqual([
+      { value: 'alpha', regex: false, flags: '', blockHighlighted: true },
+      ['^ai[- ]', 'i']
+    ]);
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('selects the position index text on focus and clamps moved indexes', async () => {
     const tags = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel'];
     const pixiv = await loadPixivUtils({

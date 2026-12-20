@@ -118,6 +118,27 @@ describe('pixiv-utils configuration error isolation', () => {
     expect(isBlocked(card)).toBe(true);
   });
 
+  it('keeps valid blocked-tag objects and skips malformed ones', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        PIXIV_BLOCKED_TAGS: [
+          'ok',
+          { value: 'bad', regex: 'yes' },
+          { value: 'forced', regex: false, flags: '', blockHighlighted: true }
+        ]
+      }
+    });
+
+    expect(logMessages(pixiv)).toContain(STARTED_MESSAGE);
+    const errors = errorMessages(pixiv);
+    expect(errors.some(message =>
+      message.includes('PIXIV_BLOCKED_TAGS') && message.includes('item 1')
+    )).toBe(true);
+
+    const card = await processCard(pixiv, plainCard(), { id: '9020', tags: ['forced'] });
+    expect(isBlocked(card)).toBe(true);
+  });
+
   it('keeps valid regexes in a combined group when one pattern is malformed', async () => {
     const pixiv = await loadPixivUtils({
       settings: { PIXIV_BLOCKED_TAGS: [['^ai[- ]', 'i'], ['(bad', 'i']] }

@@ -157,6 +157,100 @@ describe('pixiv-utils artwork blocking', () => {
     expect(overlayOf(bypassed)).toBeNull();
   });
 
+  it('keeps fast-mode highlight bypass when no blocked tags opt out', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        PIXIV_BLOCKED_TAGS: ['blocked-tag'],
+        PIXIV_HIGHLIGHTED_TAGS: ['blocked-tag'],
+        PIXIV_HIGHLIGHTED_BYPASS_BLOCK: true,
+        PIXIV_BLOCKED_TAGS_FAST: true
+      }
+    });
+    const card = await processCard(pixiv, plainCard(), {
+      id: '9021',
+      tags: ['blocked-tag', 'other-tag']
+    });
+
+    expect(card.hasAttribute(HIGHLIGHT_ATTRIBUTE)).toBe(true);
+    expect(isBlocked(card)).toBe(false);
+  });
+
+  it('still blocks highlighted artwork when a matched tag opts out of bypass', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        PIXIV_BLOCKED_TAGS: [
+          { value: 'blocked-tag', regex: false, flags: '', blockHighlighted: true }
+        ],
+        PIXIV_HIGHLIGHTED_TAGS: ['blocked-tag'],
+        PIXIV_HIGHLIGHTED_BYPASS_BLOCK: true
+      }
+    });
+    const card = await processCard(pixiv, plainCard(), { id: '9016', tags: ['blocked-tag'] });
+
+    expect(card.hasAttribute(HIGHLIGHT_ATTRIBUTE)).toBe(true);
+    expect(isBlocked(card)).toBe(true);
+  });
+
+  it('finds a highlighted-blocking tag after an earlier match in fast mode', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        PIXIV_BLOCKED_TAGS: [
+          { value: 'normal-tag', regex: false, flags: '', blockHighlighted: false },
+          { value: '^force-', regex: true, flags: '', blockHighlighted: true }
+        ],
+        PIXIV_HIGHLIGHTED_TAGS: ['normal-tag', 'force-tag'],
+        PIXIV_HIGHLIGHTED_BYPASS_BLOCK: true,
+        PIXIV_BLOCKED_TAGS_FAST: true
+      }
+    });
+    const card = await processCard(pixiv, plainCard(), {
+      id: '9017',
+      tags: ['normal-tag', 'force-tag']
+    });
+
+    expect(card.hasAttribute(HIGHLIGHT_ATTRIBUTE)).toBe(true);
+    expect(isBlocked(card)).toBe(true);
+  });
+
+  it('checks highlighted-blocking tags before a fast-mode user match skips tags', async () => {
+    const settings = {
+      PIXIV_BLOCKED_TAGS: [
+        { value: 'force-tag', regex: false, flags: '', blockHighlighted: true }
+      ],
+      PIXIV_BLOCKED_USERS: ['2222'],
+      PIXIV_HIGHLIGHTED_TAGS: ['force-tag', 'other-tag'],
+      PIXIV_HIGHLIGHTED_BYPASS_BLOCK: true,
+      PIXIV_BLOCKED_TAGS_FAST: true
+    };
+    const blocking = await loadPixivUtils({ settings });
+    const blocked = await processCard(blocking, plainCard(), {
+      id: '9018',
+      userId: '2222',
+      tags: ['force-tag']
+    });
+
+    expect(blocked.hasAttribute(HIGHLIGHT_ATTRIBUTE)).toBe(true);
+    expect(isBlocked(blocked)).toBe(true);
+
+    cleanupPixivUtils();
+    loadFixture();
+
+    const bypassing = await loadPixivUtils({
+      settings: {
+        ...settings,
+        PIXIV_BLOCKED_TAGS: [{ value: 'other-tag', regex: false, flags: '', blockHighlighted: false }]
+      }
+    });
+    const bypassed = await processCard(bypassing, plainCard(), {
+      id: '9019',
+      userId: '2222',
+      tags: ['other-tag']
+    });
+
+    expect(bypassed.hasAttribute(HIGHLIGHT_ATTRIBUTE)).toBe(true);
+    expect(isBlocked(bypassed)).toBe(false);
+  });
+
   it('wires an edit-bookmark button into the artwork controls', async () => {
     const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
     const card = await processCard(pixiv, bookmarkedCard(), { id: '9013', tags: [] });
