@@ -3496,7 +3496,10 @@
         updateTitle();
       };
       row.addEventListener('click', event => {
-        if (event.target.closest?.('.gc-li-b, button, input, select, textarea, a, label')) return;
+        if (event.target.closest?.('.gc-li') !== row) return;
+        const clickedBody = event.target.closest?.('.gc-li-b');
+        if (clickedBody?.parentElement === row) return;
+        if (event.target.closest?.('button, input, select, textarea, a, label')) return;
         toggleBody();
       });
       title.addEventListener('keydown', event => {
