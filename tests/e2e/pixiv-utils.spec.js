@@ -964,6 +964,14 @@ test('starts colored highlight groups collapsed', async ({ page }) => {
   await expect(nestedList.locator('.pixiv-utils-list-position').nth(1)).toHaveValue('2');
 
   const nestedItems = nestedList.locator(':scope > .gc-list-items > .gc-li');
+  const firstNested = nestedItems.first();
+  await firstNested.locator('.gc-li-t').click();
+  await expect(firstNested.locator('.gc-li-b')).toBeVisible();
+  await expect(page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-li-b').first()).toBeVisible();
+  await firstNested.locator('.gc-li-t').click();
+  await expect(firstNested.locator('.gc-li-b')).toBeHidden();
+  await expect(page.locator('#PIXIV_HIGHLIGHTED_TAGS .gc-li-b').first()).toBeVisible();
+
   await nestedItems.nth(1).locator('.pixiv-utils-drag-handle').dragTo(
     nestedItems.nth(0),
     { targetPosition: { x: 10, y: 1 } }

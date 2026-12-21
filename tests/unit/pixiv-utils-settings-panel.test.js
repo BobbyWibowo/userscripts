@@ -393,6 +393,45 @@ describe('settings panel integration', () => {
     expect(pixiv.console.error).toEqual([]);
   });
 
+  it('toggles nested list items without collapsing their parent', async () => {
+    const pixiv = await loadPixivUtils({
+      settings: {
+        SETTINGS_LANGUAGE: 'en',
+        PIXIV_HIGHLIGHTED_TAGS: [{ tags: ['alpha', 'bravo'], color: '#32cd32' }]
+      }
+    });
+    await openSettings(pixiv);
+    const parts = panelParts();
+    parts.buttons().find(button => button.textContent === 'Highlights').click();
+    await flush(2);
+
+    const parent = document.querySelector('#PIXIV_HIGHLIGHTED_TAGS .gc-li');
+    const parentBody = () => parent.querySelector(':scope > .gc-li-b');
+    parent.querySelector('.gc-li-t').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(2);
+    expect(parentBody().hidden).toBe(false);
+
+    const nestedRow = parent.querySelector('.gc-list[id$="_tags"] .gc-li');
+    const nestedBody = () => nestedRow.querySelector(':scope > .gc-li-b');
+    const nestedTitle = nestedRow.querySelector('.gc-li-t');
+    nestedTitle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(2);
+    expect(nestedBody().hidden).toBe(false);
+    expect(parentBody().hidden).toBe(false);
+
+    nestedRow.querySelector('.pixiv-utils-list-move[data-list-move="down"]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(nestedBody().hidden).toBe(false);
+    expect(parentBody().hidden).toBe(false);
+
+    nestedTitle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush(1);
+    expect(nestedBody().hidden).toBe(true);
+    expect(parentBody().hidden).toBe(false);
+    expect(pixiv.console.error).toEqual([]);
+  });
+
   it('stores the block-even-when-highlighted flag from a separate rule row', async () => {
     const pixiv = await loadPixivUtils({
       settings: {
