@@ -8848,6 +8848,21 @@
     return 'illust';
   };
 
+  const resolvePixivWorkType = source => {
+    const explicitType = source?.type ?? source?.workType ?? source?.work_type ?? source?.kind;
+    if (explicitType !== undefined && explicitType !== null) {
+      return normalizePixivWorkType(explicitType);
+    }
+    if (source?.novelId != null || source?.novel_id != null) return 'novel';
+    // Modern Pixiv artwork objects use camelCase illustType: 0 illust,
+    // 1 manga, 2 ugoira. Legacy ranking content uses snake_case illust_type.
+    if (source?.illustType !== undefined && source.illustType !== null) {
+      const isUgoira = source.illustType === 2 || source.illustType === '2';
+      return normalizePixivWorkType(isUgoira ? 'illust' : source.illustType);
+    }
+    return normalizePixivWorkType(source?.illust_type);
+  };
+
   const extractImagePixivData = async element => {
     const data = {
       id: null,
@@ -8889,8 +8904,7 @@
 
       if (source) {
         const id = source.id ?? source.illust_id ?? source.workId;
-        const type = normalizePixivWorkType(source.type ?? source.workType ?? source.work_type ??
-          source.kind ?? source.illust_type ?? source.illustType);
+        const type = resolvePixivWorkType(source);
         const cached = id == null ? null : PIXIV_DATA_CACHE.get(`${type}:${id}`);
         if (cached) {
           Object.assign(data, cached);
