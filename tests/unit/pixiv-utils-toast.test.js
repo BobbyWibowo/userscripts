@@ -117,7 +117,7 @@ describe('pixiv-utils toast manager', () => {
     expect(css).not.toContain('.pixiv-utils-toast-primary');
 
     // Variants only change colors; shape and motion come from the base rule.
-    expect(css).toContain('.pixiv-utils-toast-success {\n    background: #b1cc29;\n    color: #1a1a1a;\n  }');
+    expect(css).toContain('.pixiv-utils-toast-success {\n    background: #30d288;\n    color: #1a1a1a;\n  }');
     expect(css).toContain('.pixiv-utils-toast-warning {\n    background: #ffaf0f;\n    color: #1a1a1a;\n  }');
     expect(css).toContain('.pixiv-utils-toast-error {\n    background: #ff2b00;\n    color: #fff;\n  }');
     expect(pixiv.console.error).toEqual([]);
