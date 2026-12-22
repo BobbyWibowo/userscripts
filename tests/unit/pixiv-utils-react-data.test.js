@@ -296,6 +296,36 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(card.querySelector('[data-pixiv_utils_edit_bookmark_novel]')).toBeNull();
   });
 
+  it('treats novel thumbnail metadata as novels and uses novel edit bookmarks', async () => {
+    const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
+    const card = renderNovelCards(['29738177'])[0];
+    mountReactCard(card, [
+      {},
+      {
+        thumbnail: {
+          id: '29738177',
+          title: 'Novel artwork',
+          tags: [{ name: 'original' }],
+          userId: '16679661',
+          userName: 'saya',
+          aiType: 1,
+          readingTime: 2152,
+          wordCount: 8620,
+          textCount: 14352,
+          createDate: '2026-11-27T00:58:19+09:00'
+        }
+      }
+    ]);
+
+    await processCard(pixiv, card);
+
+    expect(card.dataset.pixiv_utils_processed).toBe('29738177:n:c');
+    const edit = card.querySelector('.pixiv_utils_edit_bookmark');
+    expect(edit).not.toBeNull();
+    expect(edit.href).toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29738177');
+    expect(card.querySelector('[data-pixiv_utils_edit_bookmark_novel]')).not.toBeNull();
+  });
+
   it('maps numeric illust_type 2 to novels and removes them from home', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div data-ga4-label="page_root"></div>');
     const pixiv = await loadPixivUtils({

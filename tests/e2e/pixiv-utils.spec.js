@@ -190,6 +190,77 @@ test('filters the grid by bookmark state, including browser-detected bookmarks',
   await expect(page.locator('#card-color')).toBeVisible();
 });
 
+test('supports novel cards in the expanded view artist bottom bar', async ({ page }) => {
+  await openFixture(page, { PIXIV_HIGHLIGHTED_TAGS: ['test-tag'] });
+
+  const result = await page.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 1;';
+    host.innerHTML = `
+      <main>
+        <section>
+          <nav style="display: block; width: 600px; height: 120px">
+            <div>
+              <div class="novel-carousel-card" style="position: absolute; width: 300px; height: 100px">
+                <div><div>
+                  <a data-ga4-label="thumbnail_link" href="/novel/show.php?id=29738177">
+                    <img src="https://example.com/probe.png" alt="">
+                  </a>
+                  <div class="controls">
+                    <button type="button"><svg></svg></button>
+                  </div>
+                </div></div>
+              </div>
+            </div>
+          </nav>
+        </section>
+      </main>`;
+    document.body.append(host);
+
+    const card = host.querySelector('.novel-carousel-card');
+    card.__reactFiber$novel = {
+      memoizedProps: {
+        thumbnail: {
+          id: '29738177',
+          title: 'Novel title',
+          tags: [{ name: 'test-tag' }],
+          userId: '16679661',
+          userName: 'saya',
+          aiType: 1,
+          readingTime: 2152,
+          wordCount: 8620,
+          textCount: 14352,
+          createDate: '2026-11-27T00:58:19+09:00'
+        }
+      },
+      child: null,
+      return: null
+    };
+
+    await new Promise(resolve => setTimeout(resolve, 800));
+    const edit = card.querySelector('.pixiv_utils_edit_bookmark');
+    const thumbnail = card.querySelector('a[data-ga4-label="thumbnail_link"]');
+    return {
+      processed: card.dataset.pixiv_utils_processed,
+      href: edit?.href || null,
+      novelAttr: Boolean(card.querySelector('[data-pixiv_utils_edit_bookmark_novel]')),
+      title: card.getAttribute('title'),
+      position: getComputedStyle(card).position,
+      highlighted: card.dataset.pixiv_utils_highlight,
+      highlightRadius: getComputedStyle(thumbnail, '::after').borderRadius
+    };
+  });
+
+  expect(result.processed).toBe('29738177:n:c');
+  expect(result.href).toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29738177');
+  expect(result.novelAttr).toBe(true);
+  expect(result.title).toContain('Novel title');
+  expect(result.title).toContain('test-tag');
+  expect(result.position).toBe('absolute');
+  expect(result.highlighted).toBe('true');
+  expect(result.highlightRadius).toBe('8px');
+});
+
 test('keeps artist bottom carousel cards positioned when blocked', async ({ page }) => {
   await openFixture(page);
 
@@ -209,7 +280,7 @@ test('keeps artist bottom carousel cards positioned when blocked', async ({ page
                 <div class="carousel-card" style="position: absolute; width: 100px; height: 100px" data-pixiv_utils_blocked="true">
                   <a data-ga4-label="thumbnail_link" href="/artworks/1"><img alt=""></a>
                 </div>
-                <div class="carousel-card" style="position: absolute; width: 100px; height: 100px">
+                <div class="carousel-card" style="position: absolute; width: 100px; height: 100px" data-pixiv_utils_highlight="true">
                   <a data-ga4-label="thumbnail_link" href="/artworks/2"><img alt=""></a>
                 </div>
               </div>
@@ -219,12 +290,18 @@ test('keeps artist bottom carousel cards positioned when blocked', async ({ page
       </main>`;
     document.body.append(host);
     const blocked = host.querySelector('.carousel-card[data-pixiv_utils_blocked]');
+    const highlighted = host.querySelector('.carousel-card[data-pixiv_utils_highlight] a');
     const computed = getComputedStyle(blocked);
-    return { position: computed.position, overflow: computed.overflow };
+    return {
+      position: computed.position,
+      overflow: computed.overflow,
+      highlightRadius: getComputedStyle(highlighted, '::after').borderRadius
+    };
   });
 
   expect(result.position).toBe('absolute');
   expect(result.overflow).toBe('visible');
+  expect(result.highlightRadius).toBe('4px');
 });
 
 test('re-adds edit bookmark buttons to reused artist bar cards', async ({ page }) => {
