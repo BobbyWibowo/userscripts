@@ -268,6 +268,34 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(card.title).toContain('16112933 · illust');
   });
 
+  it('treats modern illustType 2 as ugoira, not a novel', async () => {
+    const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
+    const card = renderWorkCards(['153532682'])[0];
+    mountReactCard(card, [
+      {},
+      {
+        rawThumbnail: {
+          id: '153532682',
+          illustType: 2,
+          title: 'Ugoira artwork',
+          userId: '40586474',
+          userName: 'Z282g',
+          tags: ['original'],
+          createDate: '2026-12-22 01:07:03',
+          aiType: 0
+        }
+      }
+    ]);
+
+    await processCard(pixiv, card);
+
+    expect(card.dataset.pixiv_utils_processed).toBe('153532682:i:c');
+    const edit = card.querySelector('.pixiv_utils_edit_bookmark');
+    expect(edit).not.toBeNull();
+    expect(edit.href).toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153532682');
+    expect(card.querySelector('[data-pixiv_utils_edit_bookmark_novel]')).toBeNull();
+  });
+
   it('maps numeric illust_type 2 to novels and removes them from home', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div data-ga4-label="page_root"></div>');
     const pixiv = await loadPixivUtils({
