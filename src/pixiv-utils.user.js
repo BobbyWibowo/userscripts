@@ -4860,7 +4860,7 @@
   }
   /* Variants change only colors; shape and motion stay with the base rule. */
   .pixiv-utils-toast-success {
-    background: #b1cc29;
+    background: #30d288;
     color: #1a1a1a;
   }
   .pixiv-utils-toast-warning {
