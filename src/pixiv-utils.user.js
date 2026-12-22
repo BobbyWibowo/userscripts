@@ -329,7 +329,7 @@
     `,
 
     SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE: /*css*/`
-      main > section:has(figure) > :nth-child(2 of div) nav[style] > div > div:has(a[href])
+      main > section nav[style] > div > div:has(a[href])
     `,
 
     SELECTORS_MULTI_VIEW: /*css*/`
@@ -7129,8 +7129,8 @@
     }
 
     /* highlight outer corners */
-    /* expanded view's artist bottom bar */
-    ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED},
+    /* expanded view's artist bottom bar (artwork cards; novel covers keep the base 8px radius) */
+    ${CONFIG.SELECTORS_EXPANDED_VIEW_ARTIST_BOTTOM_IMAGE}:not(:has(a[href*="novel/"]))[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED},
     /* expanded view's artist sidebar */
     aside > section > nav:not([style]) > div[data-pixiv_utils_highlight] ${SELECTORS_IMAGE_HIGHLIGHTED} {
       border-radius: 4px;
@@ -8853,7 +8853,9 @@
     if (explicitType !== undefined && explicitType !== null) {
       return normalizePixivWorkType(explicitType);
     }
-    if (source?.novelId != null || source?.novel_id != null) return 'novel';
+    if (source?.novelId != null || source?.novel_id != null ||
+      source?.readingTime != null || source?.wordCount != null ||
+      source?.textCount != null) return 'novel';
     // Modern Pixiv artwork objects use camelCase illustType: 0 illust,
     // 1 manga, 2 ugoira. Legacy ranking content uses snake_case illust_type.
     if (source?.illustType !== undefined && source.illustType !== null) {
