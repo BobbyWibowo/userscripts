@@ -905,6 +905,45 @@ test('uses small image styling for React mobile standard grids', async ({ page }
   expect(result.anchorRadius).toBe('0px');
 });
 
+test('does not highlight mobile React page-count badges as artwork thumbnails', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <div id="highlighted-card" data-pixiv_utils_highlight="true">
+        <div id="highlighted-thumb" class="style_thumbnail__fixture">
+          <img class="style_thumb__fixture" src="https://i.pximg.net/thumb.jpg" alt="">
+          <div class="style_status-container__fixture">
+            <div id="highlighted-counter" class="style_page-count__fixture badge-page-count">
+              <img src="https://s.pximg.net/page-icon.svg" alt="">
+              <span>4</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.append(host);
+
+    const thumbAfter = getComputedStyle(
+      host.querySelector('#highlighted-thumb'), '::after'
+    );
+    const counterAfter = getComputedStyle(
+      host.querySelector('#highlighted-counter'), '::after'
+    );
+    return {
+      thumbContent: thumbAfter.content,
+      thumbShadow: thumbAfter.boxShadow,
+      counterContent: counterAfter.content,
+      counterShadow: counterAfter.boxShadow
+    };
+  });
+
+  expect(result.thumbContent).toBe('""');
+  expect(result.thumbShadow).not.toBe('none');
+  expect(result.counterContent).toBe('none');
+  expect(result.counterShadow).toBe('none');
+});
+
 test('keeps grouped highlight corners flat with rounded outer edges', async ({ page }) => {
   await openFixture(page);
 
