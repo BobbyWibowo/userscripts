@@ -5539,16 +5539,16 @@
   .gc-p .pixiv-utils-list-toggle::before {
     content: '';
     display: block;
-    width: 7px;
-    height: 7px;
-    margin-right: 2px;
+    width: 6.2px;
+    height: 6.2px;
     border-right: 1.8px solid currentColor;
     border-bottom: 1.8px solid currentColor;
-    transform: rotate(-45deg);
+    transform-origin: 75% 75%;
+    transform: translate(-1.55px, -1.55px) rotate(-45deg);
     transition: transform 120ms ease;
   }
   .gc-p .pixiv-utils-list-toggle.is-expanded::before {
-    transform: rotate(45deg);
+    transform: translate(-1.55px, -1.55px) rotate(45deg);
   }
   .gc-p .pixiv-utils-list-title {
     min-width: 0;
@@ -5849,11 +5849,12 @@
     margin-left: 2px;
     border-right: 1.5px solid currentcolor;
     border-bottom: 1.5px solid currentcolor;
-    transform: rotate(-45deg);
+    transform-origin: 75% 75%;
+    transform: translate(-1.5px, -1.5px) rotate(-45deg);
     transition: transform 120ms ease;
   }
   .gc-p .pixiv-utils-group-toggle[aria-expanded="true"]::before {
-    transform: rotate(45deg);
+    transform: translate(-1.5px, -1.5px) rotate(45deg);
   }
   .gc-p .pixiv-utils-group-toggle:hover {
     border-color: var(--pixiv-utils-ui-accent);
@@ -6076,6 +6077,7 @@
     .gc-p input[type="checkbox"]::before,
     .gc-p input[type="radio"],
     .gc-p input[type="radio"]::before,
+    .gc-p .pixiv-utils-list-toggle::before,
     .gc-p .pixiv-utils-group-toggle::before {
       transition: none !important;
     }
