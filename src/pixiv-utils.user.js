@@ -6879,7 +6879,8 @@
     formatChildSelectorList(CONFIG.SELECTORS_MULTI_VIEW, CONFIG.SELECTORS_MULTI_VIEW_CONTROLS);
 
   const SELECTORS_IMAGE_HIGHLIGHTED =
-    ':not(.page-count, [size="16"], [size="24"]):has(> img:not([src^="data"]))::after';
+    ':not(.page-count, .badge-page-count, [class*="style_page-count_"], [size="16"], [size="24"])' +
+    ':has(> img:not([src^="data"]))::after';
 
   const SELECTORS_DATE_ORIGINAL = `:is(${CONFIG.SELECTORS_DATE}):not([data-pixiv_utils_duplicate_date])`;
 
