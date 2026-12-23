@@ -30,6 +30,10 @@
   /**
    * Change Log
    *
+   * Version 1.1.10 (2026-12-23)
+   *  - Show copy buttons on quoted tweets again, including text-only quotes.
+   *  - Restore quoted author names, handles, and links in copied quote content.
+   *
    * Version 1.1.9 (2026-12-14)
    *  - Add the Shift-click template setting and default it to the canonical status link.
    *  - Add the {{linkNoHost}} placeholder for a canonical status link without host replacement.
