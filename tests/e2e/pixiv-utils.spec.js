@@ -61,6 +61,24 @@ const installStubs = settings => {
   };
 };
 
+const readPseudoIcon = locator => locator.evaluate(element => {
+  const style = getComputedStyle(element, '::before');
+  return {
+    content: style.content,
+    mask: style.maskImage || style.webkitMaskImage,
+    width: style.width,
+    height: style.height
+  };
+});
+
+const expectPseudoIcon = async locator => {
+  const icon = await readPseudoIcon(locator);
+  expect(icon.content).toBe('""');
+  expect(icon.mask).toContain('data:image/svg+xml');
+  expect(icon.width).toBe('14px');
+  expect(icon.height).toBe('14px');
+};
+
 const openFixture = async (page, settings = {}, fixturePath = FIXTURE_PATH, afterInit = null) => {
   await page.addInitScript(installStubs, settings);
   await page.addInitScript({ path: SETTINGS_PANEL_PATH });
@@ -1433,7 +1451,7 @@ test('starts colored highlight groups collapsed', async ({ page }) => {
   const nestedHandles = nestedList.locator('.pixiv-utils-drag-handle');
   await expect(nestedHandles).toHaveCount(2);
   expect(await nestedHandles.first().getAttribute('draggable')).toBe('true');
-  expect(await nestedHandles.first().locator('svg').count()).toBe(1);
+  await expectPseudoIcon(nestedHandles.first());
   await expect(nestedList.locator('.pixiv-utils-list-position')).toHaveCount(2);
   await expect(nestedList.locator('.pixiv-utils-list-position').nth(1)).toHaveValue('2');
 
@@ -1592,23 +1610,46 @@ test('styles settings fields, tabs, and list controls consistently', async ({ pa
   const arrowAfter = await arrow.evaluate(element => getComputedStyle(element).backgroundColor);
   expect(arrowAfter).not.toBe(arrowBefore);
 
-  const iconCenter = await arrow.evaluate(element => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const icon = range.getBoundingClientRect();
-    const button = element.getBoundingClientRect();
+  const iconLayout = await arrow.evaluate(element => {
+    const button = getComputedStyle(element);
+    const icon = getComputedStyle(element, '::before');
     return {
-      x: Math.abs((icon.left + icon.width / 2) - (button.left + button.width / 2)),
-      y: Math.abs((icon.top + icon.height / 2) - (button.top + button.height / 2))
+      display: button.display,
+      alignItems: button.alignItems,
+      justifyContent: button.justifyContent,
+      iconContent: icon.content,
+      iconWidth: icon.width,
+      iconHeight: icon.height,
+      svgCount: element.querySelectorAll('svg').length
     };
   });
-  expect(iconCenter.x).toBeLessThan(1);
-  expect(iconCenter.y).toBeLessThan(1);
+  expect(iconLayout.display).toContain('flex');
+  expect(iconLayout.alignItems).toBe('center');
+  expect(iconLayout.justifyContent).toBe('center');
+  expect(iconLayout.iconContent).toBe('""');
+  expect(iconLayout.iconWidth).toBe('14px');
+  expect(iconLayout.iconHeight).toBe('14px');
+  expect(iconLayout.svgCount).toBe(0);
   expect(await arrow.getAttribute('aria-label')).toBe('Move up');
-  expect(await arrow.locator('svg').count()).toBe(1);
+  await expectPseudoIcon(arrow);
+
+  const toggleIcon = await list.locator('.gc-li-t .pixiv-utils-list-toggle').first()
+    .evaluate(element => {
+      const style = getComputedStyle(element, '::before');
+      return {
+        content: style.content,
+        borderRightWidth: style.borderRightWidth,
+        borderRightStyle: style.borderRightStyle,
+        mask: style.maskImage || style.webkitMaskImage
+      };
+    });
+  expect(toggleIcon.content).toBe('""');
+  expect(parseFloat(toggleIcon.borderRightWidth)).toBeGreaterThan(0);
+  expect(toggleIcon.borderRightStyle).toBe('solid');
+  expect(toggleIcon.mask).toBe('none');
 
   const remove = list.locator('.gc-li-h > .gc-bd').first();
-  expect(await remove.locator('svg').count()).toBe(1);
+  await expectPseudoIcon(remove);
   expect(await remove.getAttribute('aria-label')).toBe('Delete item');
   const removeBefore = await remove.evaluate(element => getComputedStyle(element).backgroundColor);
   await remove.hover();
