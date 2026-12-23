@@ -696,6 +696,106 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(edit.parentElement.previousElementSibling).toBe(document.getElementById('native-like'));
   });
 
+  it('updates mobile React artwork edit bookmarks after SPA navigation', async () => {
+    const pixiv = await loadPixivUtils({
+      url: '/artworks/151917874',
+      settings: { SETTINGS_LANGUAGE: 'en' }
+    });
+    document.body.innerHTML = `
+      <div id="mobile-artwork-view" class="style_illust-details-view__fixture">
+        <div class="style_swipe-detector__fixture">
+          <figure><img src="https://i.pximg.net/old.jpg" alt=""></figure>
+          <div id="mobile-artwork-controls" class="style_work-interactions__fixture">
+            <div id="native-like"></div>
+            <div id="native-bookmark" class="style_works-bookmark-button__fixture"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const image = document.getElementById('mobile-artwork-view');
+    const controls = document.getElementById('mobile-artwork-controls');
+    const artwork = id => ({
+      id,
+      type: 'illust',
+      title: `Artwork ${id}`,
+      userId: '743604',
+      userName: '幸永',
+      tags: ['tag'],
+      aiType: 1,
+      upload_timestamp: 1762100700
+    });
+    image[REACT_FIBER_KEY] = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: { illustDetails: artwork('151917874') },
+        return: null
+      }
+    };
+
+    await pixiv.fireListener(expandedViewListener(pixiv), controls);
+    await flush(6);
+    expect(controls.querySelector('.pixiv_utils_edit_bookmark').href)
+      .toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=151917874');
+
+    image[REACT_FIBER_KEY].return.memoizedProps.illustDetails = artwork('153324988');
+    history.pushState({}, '', '/artworks/153324988');
+    image.querySelector('img').setAttribute('src', 'https://i.pximg.net/new.jpg');
+    await new Promise(resolve => setTimeout(resolve, 120));
+    await flush(6);
+
+    const edits = controls.querySelectorAll('.pixiv_utils_edit_bookmark');
+    expect(edits).toHaveLength(1);
+    expect(edits[0].href)
+      .toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988');
+  });
+
+  it('updates Vue artwork edit bookmarks when the expanded view data changes', async () => {
+    const pixiv = await loadPixivUtils({
+      url: '/artworks/151917874',
+      settings: { SETTINGS_LANGUAGE: 'en' }
+    });
+    document.body.innerHTML = `
+      <div id="vue-artwork-view" class="illust-details-view">
+        <div class="swipe-detector">
+          <figure><img src="https://i.pximg.net/old.jpg" alt=""></figure>
+          <div id="vue-artwork-controls" class="work-interactions">
+            <div id="vue-native-like"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const image = document.getElementById('vue-artwork-view');
+    const controls = document.getElementById('vue-artwork-controls');
+    const artwork = id => ({
+      id,
+      type: 'illust',
+      title: `Artwork ${id}`,
+      user_id: '743604',
+      user_name: '幸永',
+      tags: ['tag'],
+      ai_type: 1,
+      upload_timestamp: 1762100700
+    });
+    image.__vue__ = { _props: { item: artwork('151917874') } };
+
+    await pixiv.fireListener(expandedViewListener(pixiv), controls);
+    await flush(6);
+    expect(controls.querySelector('.pixiv_utils_edit_bookmark').href)
+      .toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=151917874');
+
+    image.__vue__._props.item = artwork('153324988');
+    history.pushState({}, '', '/artworks/153324988');
+    image.querySelector('img').setAttribute('src', 'https://i.pximg.net/new.jpg');
+    await new Promise(resolve => setTimeout(resolve, 120));
+    await flush(6);
+
+    const edits = controls.querySelectorAll('.pixiv_utils_edit_bookmark');
+    expect(edits).toHaveLength(1);
+    expect(edits[0].href)
+      .toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988');
+  });
+
   it('adds a novel edit bookmark left of the native bookmark on novel expanded views', async () => {
     const pixiv = await loadPixivUtils({
       url: '/novel/show.php?id=29738177',
@@ -760,6 +860,137 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(edit.nextElementSibling).toBe(document.getElementById('native-like'));
     expect(workContent.title).toContain('Novel expanded view');
     expect(workContent.title).toContain('novel-tag');
+  });
+
+  it('adds mobile novel expanded-view bookmarks to both controls and updates them after SPA navigation', async () => {
+    const pixiv = await loadPixivUtils({
+      url: '/novel/show.php?id=29416405',
+      settings: { SETTINGS_LANGUAGE: 'en' }
+    });
+    document.body.innerHTML = `
+      <div id="__next">
+        <div id="mobile-novel-view" class="style_novel-details-view__fixture">
+          <div class="style_swipe-detector__cover"></div>
+          <div id="mobile-novel-controls-top" class="style_work-interactions__top">
+            <div id="top-like" class="style_work-interactions-panel-item__like"></div>
+            <div id="top-native" class="style_works-bookmark-button__top"></div>
+            <div class="style_work-interactions-panel-item__share"></div>
+          </div>
+          <div class="style_swipe-detector__novel-body">
+            <div id="mobile-novel-controls-bottom" class="style_work-interactions__bottom">
+              <div id="bottom-like" class="style_work-interactions-panel-item__like"></div>
+              <div id="bottom-native" class="style_works-bookmark-button__bottom"></div>
+              <div class="style_work-interactions-panel-item__share"></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    const root = document.getElementById('mobile-novel-view');
+    const novelDetails = id => ({
+      id: String(id),
+      work_type: 'novel',
+      title: `Novel ${id}`,
+      user_id: '16679661',
+      user_name: 'saya',
+      ai_type: 1,
+      reading_time: 1881,
+      word_count: 7254,
+      character_count: 12545,
+      upload_timestamp: 1792332780,
+      tags: [{ name: 'novel-tag' }]
+    });
+    root[REACT_FIBER_KEY] = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: { novelDetails: novelDetails(29416405) },
+        return: null
+      }
+    };
+
+    const topControls = document.getElementById('mobile-novel-controls-top');
+    const bottomControls = document.getElementById('mobile-novel-controls-bottom');
+    const listener = expandedViewListener(pixiv);
+    await pixiv.fireListener(listener, topControls);
+    await pixiv.fireListener(listener, bottomControls);
+    await flush(6);
+
+    const checkControls = (controls, nativeId, id) => {
+      const edits = controls.querySelectorAll('.pixiv_utils_edit_bookmark_container');
+      expect(edits).toHaveLength(1);
+      const edit = edits[0];
+      expect(edit.querySelector('.pixiv_utils_edit_bookmark').href)
+        .toBe(`https://www.pixiv.net/novel/bookmark_add.php?id=${id}`);
+      expect(edit.hasAttribute('data-pixiv_utils_edit_bookmark_novel')).toBe(true);
+      expect(edit.nextElementSibling).toBe(document.getElementById(nativeId));
+    };
+    checkControls(topControls, 'top-native', 29416405);
+    checkControls(bottomControls, 'bottom-native', 29416405);
+
+    // Simulate SPA navigation to another novel page while the React root and
+    // first interactions node are reused.
+    root[REACT_FIBER_KEY].return.memoizedProps.novelDetails = novelDetails(29738177);
+    history.pushState({}, '', '/novel/show.php?id=29738177');
+    const updated = document.createElement('div');
+    updated.textContent = 'Novel 29738177';
+    root.append(updated);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    await flush(6);
+
+    checkControls(topControls, 'top-native', 29738177);
+    checkControls(bottomControls, 'bottom-native', 29738177);
+  });
+
+  it('adds a mobile novel expanded-view bookmark when only one native bookmark exists', async () => {
+    const pixiv = await loadPixivUtils({
+      url: '/novel/show.php?id=29416405',
+      settings: { SETTINGS_LANGUAGE: 'en' }
+    });
+    document.body.innerHTML = `
+      <div id="__next">
+        <div id="mobile-novel-view" class="style_novel-details-view__fixture">
+          <div class="style_swipe-detector__cover"></div>
+          <div id="mobile-novel-controls" class="style_work-interactions__single">
+            <div class="style_work-interactions-panel-item__like"></div>
+            <div id="single-native" class="style_works-bookmark-button__single"></div>
+            <div class="style_work-interactions-panel-item__share"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const root = document.getElementById('mobile-novel-view');
+    root[REACT_FIBER_KEY] = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: {
+          novelDetails: {
+            id: '29416405',
+            work_type: 'novel',
+            title: 'Single bookmark novel',
+            user_id: '16679661',
+            user_name: 'saya',
+            ai_type: 1,
+            reading_time: 1881,
+            word_count: 7254,
+            character_count: 12545,
+            upload_timestamp: 1792332780,
+            tags: [{ name: 'novel-tag' }]
+          }
+        },
+        return: null
+      }
+    };
+    const controls = document.getElementById('mobile-novel-controls');
+    await pixiv.fireListener(expandedViewListener(pixiv), controls);
+    await flush(6);
+
+    const edit = controls.querySelector('.pixiv_utils_edit_bookmark_container');
+    expect(edit).not.toBeNull();
+    expect(edit.nextElementSibling).toBe(document.getElementById('single-native'));
+    expect(edit.querySelector('.pixiv_utils_edit_bookmark').href)
+      .toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29416405');
   });
 
   it('reads novel cards that carry the workId and workType pair', async () => {

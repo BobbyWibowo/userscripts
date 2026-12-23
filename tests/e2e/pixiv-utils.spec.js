@@ -344,6 +344,168 @@ test('places the novel expanded-view edit bookmark left of the native bookmark',
   expect(result.workTitle).toContain('novel-tag');
 });
 
+test('adds edit bookmarks to React mobile novel cards', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 1;';
+    host.innerHTML = `
+      <div id="mobile-novel-card" class="style_works-item-novel__fixture"
+        style="position: relative; width: 350px; height: 150px">
+        <a href="/novel/show.php?id=29738177"><img src="https://example.com/probe.png" alt=""></a>
+        <div id="mobile-card-bookmark" class="style_bookmark__fixture"
+          style="display: flex; position: absolute; right: 0; bottom: 0; width: 64px; height: 32px">
+          <div id="mobile-card-native" class="style_works-bookmark-button__fixture"
+            style="width: 32px; height: 32px"></div>
+        </div>
+      </div>`;
+    document.body.append(host);
+
+    const card = host.querySelector('#mobile-novel-card');
+    card.__reactFiber$novel = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: {
+          item: {
+            id: '29738177',
+            work_type: 'novel',
+            title: 'Mobile novel card',
+            user_id: '16679661',
+            user_name: 'saya',
+            ai_type: 1,
+            reading_time: 2152,
+            word_count: 8620,
+            character_count: 14352,
+            upload_timestamp: 1792332780,
+            tags: [{ name: 'novel-tag' }]
+          }
+        },
+        return: null
+      }
+    };
+
+    for (let i = 0; i < 100 && !card.querySelector('.pixiv_utils_edit_bookmark'); i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    const controls = host.querySelector('#mobile-card-bookmark');
+    const edit = controls.querySelector('.pixiv_utils_edit_bookmark_container');
+    const editLink = edit?.querySelector('.pixiv_utils_edit_bookmark');
+    const native = host.querySelector('#mobile-card-native');
+    const editRect = editLink?.getBoundingClientRect();
+    const nativeRect = native.getBoundingClientRect();
+    return {
+      processed: card.dataset.pixiv_utils_processed,
+      href: editLink?.href || null,
+      novelAttr: edit?.hasAttribute('data-pixiv_utils_edit_bookmark_novel') ?? false,
+      beforeNative: edit?.nextElementSibling === native,
+      editRight: editRect?.right ?? null,
+      nativeLeft: nativeRect.left,
+      editCenterY: editRect ? editRect.top + editRect.height / 2 : null,
+      nativeCenterY: nativeRect.top + nativeRect.height / 2,
+      editMarginTop: editLink ? getComputedStyle(editLink).marginTop : null
+    };
+  });
+
+  expect(result.processed).toBe('29738177:n:c');
+  expect(result.href).toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29738177');
+  expect(result.novelAttr).toBe(true);
+  expect(result.beforeNative).toBe(true);
+  expect(result.editRight).toBeLessThanOrEqual(result.nativeLeft);
+  expect(Math.abs(result.editCenterY - result.nativeCenterY)).toBeLessThan(3);
+  expect(result.editMarginTop).toBe('7px');
+});
+
+test('adds edit bookmarks to both native bookmark controls in a mobile novel expanded view', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 1;';
+    host.innerHTML = `
+      <div id="mobile-novel-view" class="style_novel-details-view__fixture">
+        <div class="style_swipe-detector__cover"></div>
+        <div id="mobile-top-controls" class="style_work-interactions__top" style="display: flex">
+          <div class="style_work-interactions-panel-item__like" style="width: 44px; height: 22px"></div>
+          <div id="top-native" class="style_works-bookmark-button__top" style="width: 32px; height: 32px"></div>
+          <div class="style_work-interactions-panel-item__share" style="width: 32px; height: 32px"></div>
+        </div>
+        <div class="style_swipe-detector__body">
+          <div id="mobile-bottom-controls" class="style_work-interactions__bottom" style="display: flex">
+            <div class="style_work-interactions-panel-item__like" style="width: 44px; height: 22px"></div>
+            <div id="bottom-native" class="style_works-bookmark-button__bottom" style="width: 32px; height: 32px"></div>
+            <div class="style_work-interactions-panel-item__share" style="width: 32px; height: 32px"></div>
+          </div>
+        </div>
+      </div>`;
+    document.body.append(host);
+
+    const root = host.querySelector('#mobile-novel-view');
+    root.__reactFiber$novel = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: {
+          novelDetails: {
+            id: '29416405',
+            work_type: 'novel',
+            title: 'Mobile novel view',
+            user_id: '16679661',
+            user_name: 'saya',
+            ai_type: 1,
+            reading_time: 1881,
+            word_count: 7254,
+            character_count: 12545,
+            upload_timestamp: 1792332780,
+            tags: [{ name: 'novel-tag' }]
+          }
+        },
+        return: null
+      }
+    };
+
+    for (let i = 0; i < 100 &&
+      host.querySelectorAll('.pixiv_utils_edit_bookmark_container').length < 2; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    const inspect = (controlsId, nativeId) => {
+      const controls = host.querySelector(controlsId);
+      const edit = controls.querySelector('.pixiv_utils_edit_bookmark_container');
+      const native = host.querySelector(nativeId);
+      const editRect = edit?.getBoundingClientRect();
+      const nativeRect = native.getBoundingClientRect();
+      return {
+        count: controls.querySelectorAll('.pixiv_utils_edit_bookmark_container').length,
+        href: edit?.querySelector('.pixiv_utils_edit_bookmark')?.href || null,
+        novelAttr: edit?.hasAttribute('data-pixiv_utils_edit_bookmark_novel') ?? false,
+        beforeNative: edit?.nextElementSibling === native,
+        editRight: editRect?.right ?? null,
+        nativeLeft: nativeRect.left,
+        editCenterY: editRect ? editRect.top + editRect.height / 2 : null,
+        nativeCenterY: nativeRect.top + nativeRect.height / 2
+      };
+    };
+    return {
+      top: inspect('#mobile-top-controls', '#top-native'),
+      bottom: inspect('#mobile-bottom-controls', '#bottom-native')
+    };
+  });
+
+  for (const control of [result.top, result.bottom]) {
+    expect(control.count).toBe(1);
+    expect(control.href).toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29416405');
+    expect(control.novelAttr).toBe(true);
+    expect(control.beforeNative).toBe(true);
+    expect(control.editRight).toBeLessThanOrEqual(control.nativeLeft);
+    expect(Math.abs(control.editCenterY - control.nativeCenterY)).toBeLessThan(2);
+  }
+});
+
 test('keeps artist bottom carousel cards positioned when blocked', async ({ page }) => {
   await openFixture(page);
 
