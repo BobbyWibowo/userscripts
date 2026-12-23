@@ -8865,13 +8865,21 @@
   };
 
   const resolvePixivWorkType = source => {
-    const explicitType = source?.type ?? source?.workType ?? source?.work_type ?? source?.kind;
-    if (explicitType !== undefined && explicitType !== null) {
-      return normalizePixivWorkType(explicitType);
+    const workType = source?.workType ?? source?.work_type;
+    if (workType !== undefined && workType !== null) {
+      return normalizePixivWorkType(workType);
+    }
+    if (source?.kind !== undefined && source.kind !== null) {
+      return normalizePixivWorkType(source.kind);
     }
     if (source?.novelId != null || source?.novel_id != null ||
       source?.readingTime != null || source?.wordCount != null ||
       source?.textCount != null) return 'novel';
+    if (source?.type !== undefined && source.type !== null) {
+      const type = source.type;
+      if (typeof type === 'number' || /^\d+$/.test(String(type))) return 'illust';
+      return normalizePixivWorkType(type);
+    }
     // Modern Pixiv artwork objects use camelCase illustType: 0 illust,
     // 1 manga, 2 ugoira. Legacy ranking content uses snake_case illust_type.
     if (source?.illustType !== undefined && source.illustType !== null) {
