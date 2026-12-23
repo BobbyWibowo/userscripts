@@ -404,6 +404,9 @@
       body > div[id^="react-aria"][role="tooltip"] > div:first-of-type,
       /* mobile */
       .times,
+      /* mobile React */
+      [class*="style_times_"],
+      [class*="reupload-info_"] .tooltip-text,
       /* mobile's "updated on" popup */
       .reupload-info .tooltip-text
     `,
@@ -11885,7 +11888,8 @@
     if (CONFIG.DATE_CONVERSION) {
       sentinel.on([
         `:has(> :is(${CONFIG.SELECTORS_DATE})):not(:has(> [data-pixiv_utils_duplicate_date]))`,
-        `.reupload-info:has(${SELECTORS_DATE_ORIGINAL})`
+        `.reupload-info:has(${SELECTORS_DATE_ORIGINAL})`,
+        `[class*="reupload-info_"]:has(${SELECTORS_DATE_ORIGINAL})`
       ], element => {
         const date = element.querySelector(SELECTORS_DATE_ORIGINAL);
         if (date) {
