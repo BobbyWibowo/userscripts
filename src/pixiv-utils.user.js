@@ -166,6 +166,10 @@
   const MOBILE_REACT_EXPANDED_VIEW_CONTROLS = '[class*="style_work-interactions_"]';
   const MOBILE_REACT_SWIPE_DETECTOR = '[class*="style_swipe-detector_"]';
   const MOBILE_REACT_NATIVE_BOOKMARK = '[class*="style_works-bookmark-button_"]';
+  const NOVEL_EXPANDED_VIEW_SECTION = 'main > section:has([data-ga4-label="work_content"])';
+  const NOVEL_EXPANDED_VIEW_CONTENT = '[data-ga4-label="work_content"]';
+  const EXPANDED_VIEW_NATIVE_BOOKMARK =
+    'button.gtm-main-bookmark, a[href*="bookmark_add.php"]:not(.pixiv_utils_edit_bookmark)';
 
   /* Hard-coded preset values.
    * Specifying custom values will extend instead of replacing them.
@@ -8698,7 +8702,8 @@
     'work',
     'collection',
     'item',
-    'illustDetails'
+    'illustDetails',
+    'workData'
   ];
 
   const reactSourceIdentity = source =>
@@ -8766,7 +8771,12 @@
       // some legacy ranking content values instead carry it in a thumbnail.
       for (const key of REACT_SOURCE_KEYS) {
         const value = object[key];
-        if (isReactArtworkValue(value)) return value;
+        if (isReactArtworkValue(value)) {
+          if (key === 'workData' && !Array.isArray(value.tags) && Array.isArray(object.tags)) {
+            return { ...value, tags: object.tags };
+          }
+          return value;
+        }
 
         for (const thumbnail of value?.thumbnails ?? []) {
           if (isReactArtworkValue(thumbnail)) return thumbnail;
@@ -9860,12 +9870,17 @@
   `);
 
   const doExpandedViewControls = async (element, options = {}) => {
-    const image = element.closest(CONFIG.SELECTORS_EXPANDED_VIEW_IMAGE);
+    const artworkImage = element.closest(CONFIG.SELECTORS_EXPANDED_VIEW_IMAGE);
+    const novelRoot = artworkImage ? null : element.closest(NOVEL_EXPANDED_VIEW_SECTION);
+    const image = artworkImage || novelRoot;
     if (!image) {
       return false;
     }
+    const dataElement = artworkImage
+      ? image
+      : image.querySelector(NOVEL_EXPANDED_VIEW_CONTENT) || image;
 
-    const { pixivData, data } = await getImageData(image);
+    const { pixivData, data } = await getImageData(dataElement);
     if (!element.isConnected || data.id === null) return false;
 
     if (PIXIV_BLOCKED_TAGS_VALIDATED) {
@@ -9873,7 +9888,9 @@
       delete image.dataset.pixiv_utils_expanded_view_blocked;
     }
 
-    const titleTarget = image.querySelector(EXPANDED_VIEW_TITLE_TARGET) || image;
+    const titleTarget = artworkImage
+      ? image.querySelector(EXPANDED_VIEW_TITLE_TARGET) || image
+      : dataElement;
     const evaluation = evaluateArtworkModeration(pixivData, {
       bookmarked: isImageBookmarked(element)
     });
@@ -9920,7 +9937,8 @@
 
     // Re-attempt to convert date.
     if (CONFIG.DATE_CONVERSION) {
-      const dates = image.querySelectorAll(SELECTORS_DATE_ORIGINAL);
+      const dateRoot = artworkImage ? image : dataElement;
+      const dates = dateRoot.querySelectorAll(SELECTORS_DATE_ORIGINAL);
       for (const date of dates) {
         convertDate(date);
       }
@@ -9937,14 +9955,30 @@
       if (!/^\d+$/.test(id)) id = null;
       isNovel = true;
     }
+    if (id === null && data.id !== null) {
+      id = String(data.id);
+      isNovel = Boolean(data.novel);
+    }
 
     if (id !== null) {
+      const mobileReact = element.matches(MOBILE_REACT_EXPANDED_VIEW_CONTROLS);
+      const nativeBookmark = element.querySelector(
+        mobileReact ? MOBILE_REACT_NATIVE_BOOKMARK : EXPANDED_VIEW_NATIVE_BOOKMARK
+      );
       // React mobile places the edit control immediately before its native
-      // bookmark button; Vue and desktop append it after the existing controls.
-      const nativeBookmark = element.matches(MOBILE_REACT_EXPANDED_VIEW_CONTROLS)
-        ? element.querySelector(MOBILE_REACT_NATIVE_BOOKMARK)
-        : null;
-      ensureEditBookmarkButton(element, id, isNovel, 'append', nativeBookmark);
+      // bookmark button; Vue and desktop append it after existing controls.
+      let before = mobileReact ? nativeBookmark : null;
+      if (!mobileReact && isNovel && nativeBookmark) {
+        const nativeParent = nativeBookmark.parentElement;
+        const nativeAnchor = nativeParent === element
+          ? nativeBookmark
+          : nativeParent?.parentElement === element ? nativeParent : null;
+        if (nativeAnchor) {
+          const reversed = getComputedStyle(element).flexDirection.includes('reverse');
+          before = reversed ? nativeAnchor.nextElementSibling : nativeAnchor;
+        }
+      }
+      ensureEditBookmarkButton(element, id, isNovel, 'append', before);
 
       // The artist bottom bar is covered by the shared observer: its cards are
       // reused across artwork navigation and lose their injected buttons, so
