@@ -696,6 +696,72 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(edit.parentElement.previousElementSibling).toBe(document.getElementById('native-like'));
   });
 
+  it('adds a novel edit bookmark left of the native bookmark on novel expanded views', async () => {
+    const pixiv = await loadPixivUtils({
+      url: '/novel/show.php?id=29738177',
+      settings: { SETTINGS_LANGUAGE: 'en' }
+    });
+    document.body.innerHTML = `
+      <main>
+        <section id="novel-expanded-section">
+          <div id="novel-work-content" data-ga4-label="work_content"></div>
+          <div>
+            <div>
+              <div>
+                <div style="transform: translateY(0%)">
+                  <div>
+                    <section id="novel-expanded-controls" style="display: flex; flex-direction: row-reverse">
+                      <div id="native-more"></div>
+                      <div id="native-share"></div>
+                      <div id="native-bookmark-wrap"><button type="button" class="gtm-main-bookmark"></button></div>
+                      <div id="native-like"></div>
+                    </section>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>`;
+
+    const workContent = document.getElementById('novel-work-content');
+    const controls = document.getElementById('novel-expanded-controls');
+    workContent[REACT_FIBER_KEY] = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: {
+          workData: {
+            id: '29738177',
+            type: 'novel',
+            title: 'Novel expanded view',
+            userId: '16679661',
+            userName: 'saya',
+            aiType: 1,
+            createDate: '2026-11-26T15:58:19+00:00',
+            readingTime: 2152,
+            wordCount: 8620,
+            textCount: 14352
+          },
+          tags: [{ name: 'novel-tag' }]
+        },
+        return: null
+      }
+    };
+
+    await pixiv.fireListener(expandedViewListener(pixiv), controls);
+    await flush(6);
+
+    const edit = controls.querySelector('.pixiv_utils_edit_bookmark_container');
+    const editLink = edit.querySelector('.pixiv_utils_edit_bookmark');
+    expect(editLink.href).toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29738177');
+    expect(edit.hasAttribute('data-pixiv_utils_edit_bookmark_novel')).toBe(true);
+    expect(edit.previousElementSibling).toBe(document.getElementById('native-bookmark-wrap'));
+    expect(edit.nextElementSibling).toBe(document.getElementById('native-like'));
+    expect(workContent.title).toContain('Novel expanded view');
+    expect(workContent.title).toContain('novel-tag');
+  });
+
   it('reads novel cards that carry the workId and workType pair', async () => {
     const pixiv = await loadPixivUtils({ settings: { PIXIV_BLOCKED_USERS: ['60612096'] } });
     const [card] = renderNovelCards(['29527945']);

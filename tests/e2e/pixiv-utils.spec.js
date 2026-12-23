@@ -261,6 +261,89 @@ test('supports novel cards in the expanded view artist bottom bar', async ({ pag
   expect(result.highlightRadius).toBe('8px');
 });
 
+test('places the novel expanded-view edit bookmark left of the native bookmark', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 1;';
+    host.innerHTML = `
+      <main>
+        <section id="novel-expanded-section">
+          <div id="novel-work-content" data-ga4-label="work_content"></div>
+          <div><div><div>
+            <div style="transform: translateY(0%)"><div><div><div>
+              <section id="novel-expanded-controls"
+                style="display: flex; flex-direction: row-reverse; width: 240px">
+                <div id="native-more" style="width: 32px; height: 32px"></div>
+                <div id="native-share" style="width: 32px; height: 32px"></div>
+                <div id="native-bookmark-wrap" style="width: 32px; height: 32px">
+                  <button type="button" class="gtm-main-bookmark" style="width: 32px; height: 32px"></button>
+                </div>
+                <div id="native-like" style="width: 42px; height: 32px"></div>
+              </section>
+            </div></div></div></div>
+          </div></div></div>
+        </section>
+      </main>`;
+    document.body.append(host);
+
+    const workContent = host.querySelector('#novel-work-content');
+    workContent.__reactFiber$novel = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: {
+          workData: {
+            id: '29738177',
+            type: 'novel',
+            title: 'Novel expanded view',
+            userId: '16679661',
+            userName: 'saya',
+            aiType: 1,
+            createDate: '2026-11-26T15:58:19+00:00',
+            readingTime: 2152,
+            wordCount: 8620,
+            textCount: 14352
+          },
+          tags: [{ name: 'novel-tag' }]
+        },
+        return: null
+      }
+    };
+
+    for (let i = 0; i < 100 && !host.querySelector('.pixiv_utils_edit_bookmark'); i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const controls = host.querySelector('#novel-expanded-controls');
+    const edit = controls.querySelector('.pixiv_utils_edit_bookmark_container');
+    const bookmarkWrap = host.querySelector('#native-bookmark-wrap');
+    const like = host.querySelector('#native-like');
+    const editRect = edit?.getBoundingClientRect();
+    const bookmarkRect = bookmarkWrap.getBoundingClientRect();
+    return {
+      href: edit?.querySelector('.pixiv_utils_edit_bookmark')?.href || null,
+      novelAttr: edit?.hasAttribute('data-pixiv_utils_edit_bookmark_novel') ?? false,
+      domOrder: edit?.previousElementSibling === bookmarkWrap && edit?.nextElementSibling === like,
+      editRight: editRect?.right ?? null,
+      bookmarkLeft: bookmarkRect.left,
+      editCenterY: editRect ? editRect.top + editRect.height / 2 : null,
+      bookmarkCenterY: bookmarkRect.top + bookmarkRect.height / 2,
+      workTitle: workContent.getAttribute('title')
+    };
+  });
+
+  expect(result.href).toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29738177');
+  expect(result.novelAttr).toBe(true);
+  expect(result.domOrder).toBe(true);
+  expect(result.editRight).toBeLessThanOrEqual(result.bookmarkLeft);
+  expect(Math.abs(result.editCenterY - result.bookmarkCenterY)).toBeLessThan(2);
+  expect(result.workTitle).toContain('Novel expanded view');
+  expect(result.workTitle).toContain('novel-tag');
+});
+
 test('keeps artist bottom carousel cards positioned when blocked', async ({ page }) => {
   await openFixture(page);
 
