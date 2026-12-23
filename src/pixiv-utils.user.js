@@ -3232,40 +3232,29 @@
     }
   });
 
-  const createListControlIcon = kind => {
-    const namespace = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(namespace, 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    if (kind === 'drag') {
-      for (const y of [4, 8, 12]) {
-        for (const x of [6, 10]) {
-          const dot = document.createElementNS(namespace, 'circle');
-          dot.setAttribute('cx', String(x));
-          dot.setAttribute('cy', String(y));
-          dot.setAttribute('r', '1.25');
-          svg.append(dot);
-        }
-      }
-      return svg;
-    }
-    if (kind === 'blocked') {
-      const circle = document.createElementNS(namespace, 'circle');
-      circle.setAttribute('cx', '8');
-      circle.setAttribute('cy', '8');
-      circle.setAttribute('r', '5.5');
-      const slash = document.createElementNS(namespace, 'path');
-      slash.setAttribute('d', 'M4.1 4.1l7.8 7.8');
-      svg.append(circle, slash);
-      return svg;
-    }
-    const path = document.createElementNS(namespace, 'path');
-    path.setAttribute('d', kind === 'close'
-      ? 'M4 4l8 8M12 4l-8 8'
-      : kind === 'up' ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4');
-    svg.append(path);
-    return svg;
+  const createListOrderControls = row => {
+    const position = document.createElement('input');
+    position.type = 'number';
+    position.min = '1';
+    position.step = '1';
+    position.inputMode = 'numeric';
+    position.className = 'pixiv-utils-list-position';
+    position.addEventListener('focus', () => position.select());
+    // Index typing is purely navigation; don't send intermediate digits
+    // through the panel's form/list input listeners.
+    position.addEventListener('input', event => event.stopPropagation());
+    position.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); position.blur(); }
+    });
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'pixiv-utils-drag-handle';
+    handle.title = tr('list.dragKeyboard');
+    handle.setAttribute('aria-label', tr('list.dragKeyboard'));
+    handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
+    handle.draggable = true;
+    row._listPosition = position;
+    return [handle, position];
   };
 
   // Shared collapsible renderer for every list field. Large lists
@@ -3316,14 +3305,12 @@
       const toggle = document.createElement('span');
       toggle.className = 'pixiv-utils-list-toggle';
       toggle.setAttribute('aria-hidden', 'true');
-      toggle.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 3l5 5-5 5"/></svg>';
       const titleText = document.createElement('span');
       titleText.className = 'pixiv-utils-list-title';
       const indicator = document.createElement('span');
       indicator.className = 'pixiv-utils-list-indicator';
       indicator.hidden = true;
       indicator.setAttribute('role', 'img');
-      indicator.append(createListControlIcon('blocked'));
       title.append(toggle, titleText, indicator);
       let body = null;
       const controls = [];
@@ -3331,9 +3318,8 @@
         const expanded = Boolean(body && !body.hidden);
         toggle.classList.toggle('is-expanded', expanded);
         title.setAttribute('aria-expanded', String(expanded));
-        const index = [...items.children].indexOf(row);
-        titleText.textContent = s.itemTitle?.(record, index) || '';
-        const indicatorLabel = s.itemIndicator?.(record, index) || '';
+        titleText.textContent = s.itemTitle?.(record) || '';
+        const indicatorLabel = s.itemIndicator?.(record) || '';
         indicator.hidden = !indicatorLabel;
         indicator.title = indicatorLabel;
         if (indicatorLabel) indicator.setAttribute('aria-label', indicatorLabel);
@@ -3354,7 +3340,8 @@
         for (const item of items.children) item._refresh?.();
         sync();
       };
-      head.append(title);
+      const [handle, position] = createListOrderControls(row);
+      head.append(handle, position, title);
       for (const [direction, handler] of [[-1, () => move(-1)], [1, () => move(1)]]) {
         const button = document.createElement('button');
         const label = tr(direction < 0 ? 'action.moveUp' : 'action.moveDown');
@@ -3363,7 +3350,6 @@
         button.dataset.listMove = direction < 0 ? 'up' : 'down';
         button.setAttribute('aria-label', label);
         button.title = label;
-        button.append(createListControlIcon(direction < 0 ? 'up' : 'down'));
         button.addEventListener('click', handler);
         head.append(button);
       }
@@ -3372,7 +3358,6 @@
       remove.className = 'gc-ib gc-bd';
       remove.setAttribute('aria-label', tr('action.deleteItem'));
       remove.title = tr('action.deleteItem');
-      remove.append(createListControlIcon('close'));
       remove.addEventListener('click', () => {
         row.remove();
         for (const item of items.children) item._refresh?.();
@@ -3489,11 +3474,13 @@
         row.append(body);
         syncColoredGroupToggles(body);
         syncSettingsSectionCounts();
-        // Nested lists are created lazily with this body, so they need the
-        // same reorder controls and drag handlers as top-level lists.
-        queueMicrotask(() => {
-          if (settingsPanel?.isOpen) initListOrderControls(settingsPanel);
-        });
+        // Nested lists are created lazily with this body, so only those lists
+        // need order controls, drag handlers and observers on first expand.
+        if (body.querySelector('.gc-list')) {
+          queueMicrotask(() => {
+            if (settingsPanel?.isOpen) initListOrderControls(settingsPanel, body);
+          });
+        }
         return body;
       };
 
@@ -3520,7 +3507,6 @@
       });
       row._ensureBody = ensureBody;
       row._refresh = updateTitle;
-      updateTitle();
       return row;
     };
 
@@ -3531,12 +3517,14 @@
       collapsed = records.length > 0;
       items.replaceChildren();
       rowCounter = 0;
+      const fragment = document.createDocumentFragment();
       for (const record of records) {
         const row = buildRow(record);
-        items.append(row);
+        fragment.append(row);
         if (!collapsed) row._ensureBody();
         row._refresh();
       }
+      items.append(fragment);
     };
     root._readCollapsibleList = () => [...items.children]
       .filter(row => row.classList.contains('gc-li'))
@@ -4400,7 +4388,7 @@
   // List ordering is a UI-only enhancement. The panel reads records from the
   // actual .gc-list-items DOM order; moving existing nodes preserves all live
   // input values, nested editors and their original storage serialization.
-  const initListOrderControls = panel => {
+  const initListOrderControls = (panel, root = null) => {
     const dialog = panel.dialog;
     if (!dialog) return;
 
@@ -4630,8 +4618,10 @@
       const entries = [...items.children].filter(item => item.classList.contains('gc-li'));
       for (const [index, item] of entries.entries()) {
         item._refresh?.();
-        const control = item.querySelector(':scope > .gc-li-h > .pixiv-utils-list-position');
+        const control = item._listPosition ||
+          item.querySelector(':scope > .gc-li-h > .pixiv-utils-list-position');
         if (control) {
+          item._listPosition = control;
           control.value = String(index + 1);
           control.max = String(entries.length);
           control.title = tr('list.position', { max: entries.length });
@@ -4644,30 +4634,10 @@
       const items = list.querySelector(':scope > .gc-list-items');
       if (!items) return;
       for (const item of items.children) {
-        if (!item.classList.contains('gc-li')) continue;
+        if (!item.classList.contains('gc-li') || item._listPosition) continue;
         const head = item.querySelector(':scope > .gc-li-h');
-        if (!head || head.querySelector('.pixiv-utils-list-position')) continue;
-        const position = document.createElement('input');
-        position.type = 'number';
-        position.min = '1';
-        position.step = '1';
-        position.inputMode = 'numeric';
-        position.className = 'pixiv-utils-list-position';
-        position.addEventListener('focus', () => position.select());
-        // Index typing is purely navigation; don't send intermediate digits
-        // through the panel's form/list input listeners.
-        position.addEventListener('input', event => event.stopPropagation());
-        position.addEventListener('keydown', event => {
-          if (event.key === 'Enter') { event.preventDefault(); position.blur(); }
-        });
-        const handle = document.createElement('button');
-        handle.type = 'button';
-        handle.className = 'pixiv-utils-drag-handle';
-        handle.append(createListControlIcon('drag'));
-        handle.title = tr('list.dragKeyboard');
-        handle.setAttribute('aria-label', tr('list.dragKeyboard'));
-        handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
-        handle.draggable = true;
+        if (!head) continue;
+        const [handle, position] = createListOrderControls(item);
         const title = head.querySelector('.gc-li-t');
         head.insertBefore(handle, title ?? head.firstChild);
         handle.after(position);
@@ -4693,7 +4663,13 @@
     for (const [items, observer] of state.observers) {
       if (!items.isConnected) { observer.disconnect(); state.observers.delete(items); }
     }
-    for (const list of dialog.querySelectorAll('.gc-list')) setupList(list);
+    if (!root) {
+      for (const list of dialog.querySelectorAll('.gc-list')) setupList(list);
+    } else if (root.matches?.('.gc-list')) {
+      setupList(root);
+    } else {
+      for (const list of root.querySelectorAll('.gc-list')) setupList(list);
+    }
   };
 
   const disposeListOrderControls = panel => {
@@ -5389,15 +5365,6 @@
     background: var(--pixiv-utils-ui-subtle);
     color: var(--pixiv-utils-ui-text);
   }
-  .gc-p .gc-li-h > .gc-ib svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.7;
-  }
   .gc-p :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), select) {
     appearance: none;
     -webkit-appearance: none;
@@ -5430,8 +5397,42 @@
   }
   /* Keep the outer dialog height constant across tabs; scroll only its content. */
   .gc-p {
+    --pixiv-utils-mask-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 10l4-4 4 4' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --pixiv-utils-mask-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --pixiv-utils-mask-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --pixiv-utils-mask-blocked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5.5' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M4.1 4.1l7.8 7.8' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+    --pixiv-utils-mask-drag: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='black'%3E%3Ccircle cx='6' cy='4' r='1.25'/%3E%3Ccircle cx='10' cy='4' r='1.25'/%3E%3Ccircle cx='6' cy='8' r='1.25'/%3E%3Ccircle cx='10' cy='8' r='1.25'/%3E%3Ccircle cx='6' cy='12' r='1.25'/%3E%3Ccircle cx='10' cy='12' r='1.25'/%3E%3C/g%3E%3C/svg%3E");
     height: min(740px, calc(100dvh - 40px));
     max-height: calc(100dvh - 40px);
+  }
+  .gc-p :is(
+    .gc-li-h > .gc-ib,
+    .pixiv-utils-list-indicator,
+    .pixiv-utils-drag-handle
+  )::before {
+    content: '';
+    display: block;
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    background-color: currentColor;
+    -webkit-mask: var(--pixiv-utils-icon-mask) center / contain no-repeat;
+    mask: var(--pixiv-utils-icon-mask) center / contain no-repeat;
+  }
+  .gc-p .gc-li-h > .pixiv-utils-list-move[data-list-move="up"]::before {
+    --pixiv-utils-icon-mask: var(--pixiv-utils-mask-up);
+  }
+  .gc-p .gc-li-h > .pixiv-utils-list-move[data-list-move="down"]::before {
+    --pixiv-utils-icon-mask: var(--pixiv-utils-mask-down);
+  }
+  .gc-p .gc-li-h > .gc-bd::before {
+    --pixiv-utils-icon-mask: var(--pixiv-utils-mask-close);
+  }
+  .gc-p .pixiv-utils-list-indicator::before {
+    --pixiv-utils-icon-mask: var(--pixiv-utils-mask-blocked);
+  }
+  .gc-p .pixiv-utils-drag-handle::before {
+    --pixiv-utils-icon-mask: var(--pixiv-utils-mask-drag);
   }
   .gc-p.gc-p > form {
     height: 100%;
@@ -5529,22 +5530,25 @@
   .gc-p .pixiv-utils-list-toggle {
     display: inline-flex;
     flex: 0 0 14px;
+    align-items: center;
+    justify-content: center;
     width: 14px;
     height: 14px;
     color: var(--pixiv-utils-ui-muted);
+  }
+  .gc-p .pixiv-utils-list-toggle::before {
+    content: '';
+    display: block;
+    width: 7px;
+    height: 7px;
+    margin-right: 2px;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
     transition: transform 120ms ease;
   }
-  .gc-p .pixiv-utils-list-toggle.is-expanded {
-    transform: rotate(90deg);
-  }
-  .gc-p .pixiv-utils-list-toggle svg {
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .gc-p .pixiv-utils-list-toggle.is-expanded::before {
+    transform: rotate(45deg);
   }
   .gc-p .pixiv-utils-list-title {
     min-width: 0;
@@ -5563,15 +5567,6 @@
   }
   .gc-p .pixiv-utils-list-indicator[hidden] {
     display: none;
-  }
-  .gc-p .pixiv-utils-list-indicator svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   /* Keep tab geometry stable; use a filled selected state instead of the
      active bottom underline, which clashed with the legacy tab strip. */
@@ -5921,11 +5916,6 @@
     cursor: grab;
     touch-action: none;
     user-select: none;
-  }
-  .gc-p .pixiv-utils-drag-handle svg {
-    width: 14px;
-    height: 14px;
-    fill: currentColor;
   }
   .gc-p .pixiv-utils-drag-handle:hover {
     color: var(--pixiv-utils-ui-text);
