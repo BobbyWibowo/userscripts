@@ -210,34 +210,38 @@ export const buildQuotedTweet = ({
   userHandle = 'quoted',
   textHtml = 'Quoted text',
   statusHref = '/quoted/status/987654321',
-  media = false
+  media = false,
+  linkedIdentity = true
 } = {}) => {
   const article = document.createElement('article');
   const profileHref = `/${userHandle}`;
   const mediaMarkup = media
     ? `<div class="flex flex-col gap-3 empty:hidden"><div class="relative overflow-hidden rounded-md"><a class="x-link block h-full w-full cursor-zoom-in" data-engagement-action="media" href="${statusHref}/photo/1"><img alt="" class="w-full"></a></div></div>`
     : '';
+  const avatarMarkup = `<div class="x-avatar rounded-[10%] size-6"><img alt="@${userHandle}" class="size-full object-cover"></div>`;
+  const nameMarkup = `<div class="max-w-full text-body font-semibold text-primary block truncate min-w-0" dir="auto">${userName}</div>`;
+  const handleMarkup = `<span class="max-w-full text-body font-normal text-secondary line-clamp-1 wrap-break-word w-fit" dir="ltr">@${userHandle}</span>`;
+  const linked = markup => linkedIdentity
+    ? `<a class="x-link max-w-full min-w-0" href="${profileHref}">${markup}</a>`
+    : markup;
+  const timestampMarkup = linkedIdentity
+    ? `<a class="x-link text-body text-secondary inline-flex w-fit" href="${statusHref}">5h</a>`
+    : '<span class="max-w-full text-body font-normal text-secondary inline-flex w-fit" data-base-ui-tooltip-trigger="">5h</span>';
   article.innerHTML = `
     <div class="flex flex-col gap-1 p-3">
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         <div class="flex min-w-0 items-center gap-1">
           <div class="x-middot-group max-w-full text-body font-normal text-secondary min-w-0">
-            <div class="flex min-w-0 items-center gap-1">
-              <a class="x-link max-w-full rounded-none" href="${profileHref}">
-                <div class="x-avatar rounded-[10%] size-6"><img alt="@${userHandle}" class="size-full object-cover"></div>
-              </a>
+            <div class="flex min-w-0 items-center gap-1" data-anchor-to-hovered-child="">
+              ${linked(avatarMarkup)}
               <div class="flex items-center gap-1 min-w-0">
-                <span class="max-w-full min-w-0 flex shrink-0 items-center gap-1">
-                  <a class="x-link max-w-full min-w-0" href="${profileHref}"><div class="max-w-full text-body font-bold text-primary block truncate min-w-0" dir="auto">${userName}</div></a>
-                </span>
-                <span class="flex max-w-full min-w-0 items-center gap-2 text-body text-secondary">
-                  <a class="x-link max-w-full min-w-0" href="${profileHref}">@${userHandle}</a>
-                </span>
+                <span class="max-w-full min-w-0 flex shrink-0 items-center gap-1">${linked(nameMarkup)}</span>
+                <span class="flex max-w-full min-w-0 items-center gap-2">${linked(handleMarkup)}</span>
               </div>
             </div>
           </div>
           <span class="inline-flex w-fit shrink-0 whitespace-nowrap">
-            <a class="x-link text-body text-secondary inline-flex w-fit" href="${statusHref}">5h</a>
+            ${timestampMarkup}
           </span>
         </div>
         <div class="max-w-full text-body font-normal text-primary line-clamp-5 whitespace-pre-wrap wrap-anywhere" dir="auto">${textHtml}</div>

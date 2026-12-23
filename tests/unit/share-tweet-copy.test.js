@@ -244,6 +244,62 @@ describe('Share Tweet Copy', () => {
     expect(button.style.getPropertyValue('margin-inline-start')).toBe('auto');
   });
 
+  it('places a live quoted-tweet button in the header row outside media', async () => {
+    const api = await loadShareTweetCopy();
+    const quote = buildQuotedTweet({ linkedIdentity: false, media: true, textHtml: 'Live quoted text' });
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.dataset.href = '/quoted/status/987654321';
+    frame.appendChild(quote);
+    const main = buildTweet({ textHtml: 'Main text' });
+    main.querySelector('[class*="@container/post"]').appendChild(frame);
+    api.fire(quote);
+    api.fire(main);
+
+    const header = quote.firstElementChild.firstElementChild.firstElementChild;
+    const quoteButton = quote.querySelector('.copy-tweet-button');
+    const mainButton = main.querySelector('.copy-tweet-button');
+    expect(quoteButton).not.toBeNull();
+    expect(quoteButton.parentElement).toBe(header);
+    expect(quoteButton.closest('[data-engagement-action="media"]')).toBeNull();
+    expect(quoteButton.style.getPropertyValue('margin-inline-start')).toBe('auto');
+
+    await clickCopy(quoteButton);
+    expect(api.copiedText()).toContain('Quoted User (@quoted)');
+    expect(api.copiedText()).toContain('Live quoted text');
+    expect(api.copiedText()).toContain('📷 1 image');
+    expect(api.copiedText()).toContain('https://x.com/quoted/status/987654321');
+
+    await clickCopy(mainButton);
+    expect(api.copiedText()).toContain('Test User (@testuser)');
+    expect(api.copiedText()).toContain('🔁 Quoting Quoted User (@quoted):');
+    expect(api.copiedText()).toContain('Live quoted text');
+    expect(api.copiedText()).not.toContain('https://x.com/quoted/status/987654321');
+  });
+
+  it('finds a live text-only quote link from the embedded frame', async () => {
+    const api = await loadShareTweetCopy();
+    const quote = buildQuotedTweet({ linkedIdentity: false, textHtml: 'Text-only quote' });
+    const frame = document.createElement('div');
+    frame.dataset.slot = 'embedded-tweet-frame';
+    frame.dataset.href = '/quoted/status/987654321';
+    frame.appendChild(quote);
+    const main = buildTweet({ textHtml: 'Main quote' });
+    main.querySelector('[class*="@container/post"]').appendChild(frame);
+    api.fire(quote);
+    api.fire(main);
+
+    const header = quote.firstElementChild.firstElementChild.firstElementChild;
+    const quoteButton = quote.querySelector('.copy-tweet-button');
+    expect(quoteButton).not.toBeNull();
+    expect(quoteButton.parentElement).toBe(header);
+
+    await clickCopy(quoteButton);
+    expect(api.copiedText()).toContain('Quoted User (@quoted)');
+    expect(api.copiedText()).toContain('Text-only quote');
+    expect(api.copiedText()).toContain('https://x.com/quoted/status/987654321');
+  });
+
   it('keeps the focused status link when the quote card appears first in the DOM', async () => {
     const api = await loadShareTweetCopy();
     const quote = buildQuotedTweet();
