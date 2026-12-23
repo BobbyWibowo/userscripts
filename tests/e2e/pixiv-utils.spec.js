@@ -135,6 +135,43 @@ test('boots with GM stubs, injects its styles, and converts artwork dates', asyn
   await expect(page.locator('#card-marker .times[data-pixiv_utils_duplicate_date]')).toHaveCount(1);
 });
 
+test('converts mobile React updated-on tooltip text', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(async () => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <div class="style_wrap__fixture style_reupload-info__fixture">
+        <div class="style_tooltip__fixture">
+          <div id="mobile-updated-text" class="tooltip-text">Image updated on 2024-01-02T15:04:05Z</div>
+        </div>
+      </div>`;
+    document.body.append(host);
+
+    const text = host.querySelector('#mobile-updated-text');
+    for (let i = 0; i < 100 &&
+      !text.nextElementSibling?.dataset.pixiv_utils_duplicate_date; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 80));
+    const duplicate = text.nextElementSibling;
+    return {
+      duplicate: duplicate?.dataset.pixiv_utils_duplicate_date || null,
+      prefix: duplicate?.dataset.pixiv_utils_date_prefix || null,
+      timestamp: duplicate?.dataset.pixiv_utils_date_timestamp || null,
+      originalDisplay: getComputedStyle(text).display,
+      duplicateText: duplicate?.textContent || null
+    };
+  });
+
+  expect(result.duplicate).toBe('true');
+  expect(result.prefix).toBe('Image updated on ');
+  expect(result.timestamp).toBe(String(Date.parse('2024-01-02T15:04:05Z')));
+  expect(result.originalDisplay).toBe('none');
+  expect(result.duplicateText).toContain('Image updated on ');
+  expect(result.duplicateText).not.toContain('2024-01-02T15:04:05Z');
+});
+
 test('shows a toast when production selectors are rebuilt', async ({ page }) => {
   await openFixture(page, {
     _PREBUILT: { version: '0.0.0', selectors: {} }

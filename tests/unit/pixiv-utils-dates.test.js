@@ -172,6 +172,51 @@ describe('pixiv-utils date conversion', () => {
     expect(duplicateOf(meta).textContent).toBe(formattedFrom(meta));
   });
 
+  it('converts mobile React date elements independently', async () => {
+    const pixiv = await loadPixivUtils();
+    const listener = dateListener(pixiv);
+    document.body.innerHTML = `
+      <div class="style_times-wrap__top">
+        <div class="style_times__top">2024-01-02T15:04:05Z</div>
+      </div>
+      <div class="style_times-wrap__bottom">
+        <div class="style_times__bottom">2024-02-03T10:30:00Z</div>
+      </div>`;
+    const top = document.querySelector('.style_times__top');
+    const bottom = document.querySelector('.style_times__bottom');
+
+    await pixiv.fireListener(listener, top.parentElement);
+    expect(duplicateOf(top).dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-01-02T15:04:05Z')));
+    expect(bottom.nextElementSibling).toBeNull();
+
+    await pixiv.fireListener(listener, bottom.parentElement);
+    expect(duplicateOf(bottom).dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-02-03T10:30:00Z')));
+  });
+
+  it('converts mobile React updated-on tooltips with the existing prefix handling', async () => {
+    const pixiv = await loadPixivUtils();
+    const listener = dateListener(pixiv);
+    document.body.innerHTML = `
+      <div class="style_wrap__fixture style_reupload-info__fixture">
+        <div class="style_tooltip__fixture">
+          <div class="tooltip-text">Image updated on 2024-01-02T15:04:05Z</div>
+        </div>
+      </div>`;
+    const tooltip = document.querySelector('.tooltip-text');
+    const wrapper = document.querySelector('[class*="reupload-info_"]');
+
+    await pixiv.fireListener(listener, wrapper);
+
+    const duplicate = duplicateOf(tooltip);
+    expect(duplicate.dataset.pixiv_utils_duplicate_date).toBe('true');
+    expect(duplicate.dataset.pixiv_utils_date_prefix).toBe('Image updated on ');
+    expect(duplicate.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-01-02T15:04:05Z')));
+    expect(duplicate.textContent).toBe(`Image updated on ${formattedFrom(tooltip)}`);
+  });
+
   it('converts dates inside a mobile works-item card without a datetime attribute', async () => {
     // Mobile cards use .works-item instead of [data-ga4-label="thumbnail"].
     const card = renderCard(

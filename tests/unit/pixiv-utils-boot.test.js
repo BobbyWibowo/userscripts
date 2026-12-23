@@ -126,17 +126,20 @@ describe('pixiv-utils boot', () => {
     expect(pixiv.listeners).toHaveLength(DEFAULT_LISTENER_COUNT);
   });
 
-  it('subscribes to both date selector alternates', async () => {
+  it('subscribes to all date selector alternates', async () => {
     const pixiv = await loadPixivUtils();
     const dateEntries = pixiv.listeners.filter(entry => Array.isArray(entry.selector));
 
     expect(dateEntries).toHaveLength(1);
-    expect(dateEntries[0].selector).toHaveLength(2);
+    expect(dateEntries[0].selector).toHaveLength(3);
     expect(dateEntries[0].selector[0]).toContain(':has(> :is(');
     expect(dateEntries[0].selector[0]).toContain(':not(:has(> [data-pixiv_utils_duplicate_date]))');
     expect(dateEntries[0].selector[1]).toContain('.reupload-info:has(:is(');
     expect(dateEntries[0].selector[1]).toContain('.times');
     expect(dateEntries[0].selector[1]).toContain(':not([data-pixiv_utils_duplicate_date]))');
+    expect(dateEntries[0].selector[2]).toContain('[class*="reupload-info_"]:has(:is(');
+    expect(dateEntries[0].selector[2]).toContain('style_times_');
+    expect(dateEntries[0].selector[2]).toContain(':not([data-pixiv_utils_duplicate_date]))');
   });
 
   it('registers the default UTags selector and no tag/user callbacks', async () => {

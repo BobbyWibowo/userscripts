@@ -739,6 +739,12 @@ describe('pixiv-utils React artwork data extraction', () => {
             <div id="native-like"></div>
             <div id="native-bookmark" class="style_works-bookmark-button__fixture"></div>
           </div>
+          <div id="mobile-artwork-date" class="style_times__date">2024-01-02T15:04:05Z</div>
+          <div class="style_reupload-info__fixture">
+            <div class="style_tooltip__fixture">
+              <div id="mobile-artwork-updated" class="tooltip-text">Image updated on 2024-04-05T08:15:00Z</div>
+            </div>
+          </div>
         </div>
       </div>`;
 
@@ -767,9 +773,23 @@ describe('pixiv-utils React artwork data extraction', () => {
     await flush(6);
     expect(controls.querySelector('.pixiv_utils_edit_bookmark').href)
       .toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=151917874');
+    const date = document.getElementById('mobile-artwork-date');
+    const dateDuplicate = date.nextElementSibling;
+    expect(dateDuplicate.dataset.pixiv_utils_duplicate_date).toBe('true');
+    expect(dateDuplicate.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-01-02T15:04:05Z')));
+    const initialDateText = dateDuplicate.textContent;
+    const updated = document.getElementById('mobile-artwork-updated');
+    const updatedDuplicate = updated.nextElementSibling;
+    expect(updatedDuplicate.dataset.pixiv_utils_date_prefix).toBe('Image updated on ');
+    expect(updatedDuplicate.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-04-05T08:15:00Z')));
+    const initialUpdatedText = updatedDuplicate.textContent;
 
     image[REACT_FIBER_KEY].return.memoizedProps.illustDetails = artwork('153324988');
     history.pushState({}, '', '/artworks/153324988');
+    date.textContent = '2024-02-03T10:30:00Z';
+    updated.textContent = 'Image updated on 2024-05-06T09:20:00Z';
     image.querySelector('img').setAttribute('src', 'https://i.pximg.net/new.jpg');
     await new Promise(resolve => setTimeout(resolve, 120));
     await flush(6);
@@ -778,6 +798,12 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(edits).toHaveLength(1);
     expect(edits[0].href)
       .toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988');
+    expect(dateDuplicate.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-02-03T10:30:00Z')));
+    expect(dateDuplicate.textContent).not.toBe(initialDateText);
+    expect(updatedDuplicate.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-05-06T09:20:00Z')));
+    expect(updatedDuplicate.textContent).not.toBe(initialUpdatedText);
   });
 
   it('updates Vue artwork edit bookmarks when the expanded view data changes', async () => {
@@ -906,12 +932,14 @@ describe('pixiv-utils React artwork data extraction', () => {
             <div id="top-native" class="style_works-bookmark-button__top"></div>
             <div class="style_work-interactions-panel-item__share"></div>
           </div>
+          <div id="mobile-novel-date-top" class="style_times__top">2024-01-02T15:04:05Z</div>
           <div class="style_swipe-detector__novel-body">
             <div id="mobile-novel-controls-bottom" class="style_work-interactions__bottom">
               <div id="bottom-like" class="style_work-interactions-panel-item__like"></div>
               <div id="bottom-native" class="style_works-bookmark-button__bottom"></div>
               <div class="style_work-interactions-panel-item__share"></div>
             </div>
+            <div id="mobile-novel-date-bottom" class="style_times__bottom">2024-02-03T10:30:00Z</div>
           </div>
         </div>
       </div>`;
@@ -957,11 +985,19 @@ describe('pixiv-utils React artwork data extraction', () => {
     };
     checkControls(topControls, 'top-native', 29416405);
     checkControls(bottomControls, 'bottom-native', 29416405);
+    const dateTop = document.getElementById('mobile-novel-date-top');
+    const dateBottom = document.getElementById('mobile-novel-date-bottom');
+    expect(dateTop.nextElementSibling.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-01-02T15:04:05Z')));
+    expect(dateBottom.nextElementSibling.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-02-03T10:30:00Z')));
 
     // Simulate SPA navigation to another novel page while the React root and
     // first interactions node are reused.
     root[REACT_FIBER_KEY].return.memoizedProps.novelDetails = novelDetails(29738177);
     history.pushState({}, '', '/novel/show.php?id=29738177');
+    dateTop.textContent = '2024-03-04T12:00:00Z';
+    dateBottom.textContent = '2024-04-05T08:15:00Z';
     const updated = document.createElement('div');
     updated.textContent = 'Novel 29738177';
     root.append(updated);
@@ -970,6 +1006,10 @@ describe('pixiv-utils React artwork data extraction', () => {
 
     checkControls(topControls, 'top-native', 29738177);
     checkControls(bottomControls, 'bottom-native', 29738177);
+    expect(dateTop.nextElementSibling.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-03-04T12:00:00Z')));
+    expect(dateBottom.nextElementSibling.dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-04-05T08:15:00Z')));
   });
 
   it('adds a mobile novel expanded-view bookmark when only one native bookmark exists', async () => {
@@ -986,6 +1026,7 @@ describe('pixiv-utils React artwork data extraction', () => {
             <div id="single-native" class="style_works-bookmark-button__single"></div>
             <div class="style_work-interactions-panel-item__share"></div>
           </div>
+          <div id="single-date" class="style_times__single">2024-03-04T12:00:00Z</div>
         </div>
       </div>`;
 
@@ -1021,6 +1062,9 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(edit.nextElementSibling).toBe(document.getElementById('single-native'));
     expect(edit.querySelector('.pixiv_utils_edit_bookmark').href)
       .toBe('https://www.pixiv.net/novel/bookmark_add.php?id=29416405');
+    expect(document.getElementById('single-date').nextElementSibling
+      .dataset.pixiv_utils_date_timestamp)
+      .toBe(String(Date.parse('2024-03-04T12:00:00Z')));
   });
 
   it('reads novel cards that carry the workId and workType pair', async () => {
