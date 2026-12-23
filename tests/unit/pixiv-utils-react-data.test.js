@@ -326,6 +326,36 @@ describe('pixiv-utils React artwork data extraction', () => {
     expect(card.querySelector('[data-pixiv_utils_edit_bookmark_novel]')).not.toBeNull();
   });
 
+  it('keeps mobile React artwork with numeric type 2 and work_type illust as an illust', async () => {
+    const pixiv = await loadPixivUtils({ settings: { SETTINGS_LANGUAGE: 'en' } });
+    const card = renderWorkCards(['153324988'])[0];
+    mountReactCard(card, [
+      {},
+      {
+        item: {
+          id: '153324988',
+          type: '2',
+          work_type: 'illust',
+          title: 'Ugoira mobile card',
+          user_id: '16679661',
+          user_name: 'saya',
+          tags: [{ name: 'original' }],
+          ai_type: 1,
+          upload_timestamp: 1797436620,
+          ugoira_meta: { src: '', mime_type: 'image/webp', frames: [] }
+        }
+      }
+    ]);
+
+    await processCard(pixiv, card);
+
+    expect(card.dataset.pixiv_utils_processed).toBe('153324988:i:c');
+    const edit = card.querySelector('.pixiv_utils_edit_bookmark');
+    expect(edit).not.toBeNull();
+    expect(edit.href).toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988');
+    expect(card.querySelector('[data-pixiv_utils_edit_bookmark_novel]')).toBeNull();
+  });
+
   it('maps numeric illust_type 2 to novels and removes them from home', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div data-ga4-label="page_root"></div>');
     const pixiv = await loadPixivUtils({

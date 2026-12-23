@@ -419,6 +419,82 @@ test('adds edit bookmarks to React mobile novel cards', async ({ page }) => {
   expect(result.editMarginTop).toBe('7px');
 });
 
+test('adds illust edit bookmarks to React mobile ugoira cards with numeric type 2', async ({ page }) => {
+  await openFixture(page);
+
+  const result = await page.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 1;';
+    host.innerHTML = `
+      <div id="mobile-ugoira-card" class="style_works-item-illust__fixture"
+        style="position: relative; width: 111px; height: 111px">
+        <a href="/en/artworks/153324988">
+          <div class="style_thumbnail__fixture"><img class="style_thumb__fixture" alt=""></div>
+        </a>
+        <div id="mobile-card-bookmark" class="style_bookmark__fixture"
+          style="display: flex; position: absolute; right: 0; bottom: 0; width: 64px; height: 32px">
+          <div id="mobile-card-native" class="style_works-bookmark-button__fixture"
+            style="width: 32px; height: 32px"></div>
+        </div>
+      </div>`;
+    document.body.append(host);
+
+    const card = host.querySelector('#mobile-ugoira-card');
+    card.__reactFiber$novel = {
+      memoizedProps: {},
+      child: null,
+      return: {
+        memoizedProps: {
+          item: {
+            id: '153324988',
+            type: '2',
+            work_type: 'illust',
+            title: 'Ugoira mobile card',
+            user_id: '16679661',
+            user_name: 'saya',
+            ai_type: 1,
+            upload_timestamp: 1797436620,
+            ugoira_meta: { src: '', mime_type: 'image/webp', frames: [] },
+            tags: [{ name: 'original' }]
+          }
+        },
+        return: null
+      }
+    };
+
+    for (let i = 0; i < 100 && !card.querySelector('.pixiv_utils_edit_bookmark'); i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    const controls = host.querySelector('#mobile-card-bookmark');
+    const edit = controls.querySelector('.pixiv_utils_edit_bookmark_container');
+    const editLink = edit?.querySelector('.pixiv_utils_edit_bookmark');
+    const native = host.querySelector('#mobile-card-native');
+    const editRect = editLink?.getBoundingClientRect();
+    const nativeRect = native.getBoundingClientRect();
+    return {
+      processed: card.dataset.pixiv_utils_processed,
+      href: editLink?.href || null,
+      novelAttr: edit?.hasAttribute('data-pixiv_utils_edit_bookmark_novel') ?? false,
+      beforeNative: edit?.nextElementSibling === native,
+      editRight: editRect?.right ?? null,
+      nativeLeft: nativeRect.left,
+      editCenterY: editRect ? editRect.top + editRect.height / 2 : null,
+      nativeCenterY: nativeRect.top + nativeRect.height / 2,
+      editMarginTop: editLink ? getComputedStyle(editLink).marginTop : null
+    };
+  });
+
+  expect(result.processed).toBe('153324988:i:c');
+  expect(result.href).toBe('https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988');
+  expect(result.novelAttr).toBe(false);
+  expect(result.beforeNative).toBe(true);
+  expect(result.editRight).toBeLessThanOrEqual(result.nativeLeft);
+  expect(Math.abs(result.editCenterY - result.nativeCenterY)).toBeLessThan(3);
+  expect(result.editMarginTop).toBe('7px');
+});
+
 test('adds edit bookmarks to both native bookmark controls in a mobile novel expanded view', async ({ page }) => {
   await openFixture(page);
 
