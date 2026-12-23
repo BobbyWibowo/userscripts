@@ -163,6 +163,7 @@
   // Mobile React hashed class names that change per deploy; keep the stable
   // prefixes in one place for selectors, CSS, and placement logic.
   const MOBILE_REACT_EXPANDED_VIEW_IMAGE = '[class*="style_illust-details-view_"]';
+  const MOBILE_REACT_NOVEL_DETAILS_VIEW = '[class*="style_novel-details-view_"]';
   const MOBILE_REACT_EXPANDED_VIEW_CONTROLS = '[class*="style_work-interactions_"]';
   const MOBILE_REACT_SWIPE_DETECTOR = '[class*="style_swipe-detector_"]';
   const MOBILE_REACT_NATIVE_BOOKMARK = '[class*="style_works-bookmark-button_"]';
@@ -259,7 +260,9 @@
       /* novels page's editor's picks */
       .works-item-novel-editor-recommend:has(.cover:not([style^="data"])),
       /* discovery feed */
-      [class*="works-item-illust__"]:has([class*="style_thumb"])
+      [class*="works-item-illust_"]:has([class*="style_thumb"]),
+      /* React mobile novels */
+      [class*="style_works-item-novel_"]
     `,
 
     SELECTORS_IMAGE_TITLE: /*css*/`
@@ -303,7 +306,7 @@
       .bookmark,
       .hSoPoc,
       /* mobile's rankings page */
-      div[class*="style_bookmark__"]
+      div[class*="style_bookmark_"]
     `,
 
     SELECTORS_IMAGE_BOOKMARKED: /*css*/`
@@ -311,7 +314,7 @@
       [data-ga4-label="bookmark_button"] svg.text-\\[\\#ff4060\\],
       /* mobile */
       .works-bookmark-button svg path[fill="#FF4060"],
-      div[class*="style_works-bookmark-button__"] svg path[fill="#FF4060"]
+      div[class*="style_works-bookmark-button_"] svg path[fill="#FF4060"]
     `,
 
     SELECTORS_EXPANDED_VIEW_IMAGE: /*css*/`
@@ -320,7 +323,8 @@
       /* mobile Vue */
       .illust-details-view,
       /* mobile React */
-      ${MOBILE_REACT_EXPANDED_VIEW_IMAGE}
+      ${MOBILE_REACT_EXPANDED_VIEW_IMAGE},
+      ${MOBILE_REACT_NOVEL_DETAILS_VIEW}
     `,
 
     SELECTORS_EXPANDED_VIEW_CONTROLS: /*css*/`
@@ -534,13 +538,13 @@
       // Mobile rankings page
       {
         selectorParent: /*css*/`
-          div[class*="style_ranking-page__"]
+          div[class*="style_ranking-page_"]
         `,
         selectorHeader: /*css*/`
-          & > div[class*="style_header-buttons__"]
+          & > div[class*="style_header-buttons_"]
         `,
         selectorImagesContainer: /*css*/`
-          & > div[class*="style_header-buttons__"] ~ div:not([class]):not([style])
+          & > div[class*="style_header-buttons_"] ~ div:not([class]):not([style])
         `
       }
     ],
@@ -7001,7 +7005,8 @@
     .absolute.right-0,
     .novel-series-thumbnail,
     .works-item-novel,
-    .works-item-novel-editor-recommend
+    .works-item-novel-editor-recommend,
+    [class*="style_works-item-novel_"]
   ) {
     .pixiv_utils_edit_bookmark {
       margin-top: 7px !important;
@@ -8703,7 +8708,8 @@
     'collection',
     'item',
     'illustDetails',
-    'workData'
+    'workData',
+    'novelDetails'
   ];
 
   const reactSourceIdentity = source =>
@@ -9883,6 +9889,60 @@
     const { pixivData, data } = await getImageData(dataElement);
     if (!element.isConnected || data.id === null) return false;
 
+    const vueView = Boolean(image.__vue__);
+    const observerTarget = vueView
+      ? image.querySelector('.swipe-detector') || image
+      : image;
+    const observerOptions = {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['href', 'src'],
+      ...(vueView ? {} : { characterData: true })
+    };
+    image.dataset.pixiv_utils_last_id = String(data.id);
+    image.dataset.pixiv_utils_last_novel = data.novel ? '1' : '0';
+    if (!observerTarget.dataset.pixiv_utils_observing) {
+      let syncScheduled = false;
+      initElementObserver(observerTarget, () => {
+        if (syncScheduled) return;
+        syncScheduled = true;
+        requestAnimationFrame(() => {
+          syncScheduled = false;
+          if (!image.isConnected) return;
+          const controls = [...image.querySelectorAll(CONFIG.SELECTORS_EXPANDED_VIEW_CONTROLS)];
+          if (!controls.length) controls.push(element);
+          const lastId = image.dataset.pixiv_utils_last_id;
+          const lastNovel = image.dataset.pixiv_utils_last_novel === '1';
+          const match = currentUrl.pathname.match(/artworks\/(\d+)/);
+          const novelId = currentUrl.pathname.startsWith('/novel/show.php')
+            ? currentUrl.searchParams.get('id')
+            : null;
+          const urlId = match?.[1] || (/^\d+$/.test(novelId || '') ? novelId : null);
+          const expectedHref = editBookmarkHref(lastId, lastNovel);
+          const buttonsSynced = !CONFIG.ENABLE_EDIT_BOOKMARK ||
+            controls.every(control => {
+              const button = control.querySelector('.pixiv_utils_edit_bookmark');
+              return Boolean(button?.isConnected &&
+                control.contains(button) && button.href === expectedHref);
+            });
+          if (urlId && urlId === lastId && buttonsSynced) return;
+          getImageData(dataElement).then(({ data: latestData }) => {
+            if (!image.isConnected || latestData.id === null) return;
+            const idChanged = String(latestData.id) !== image.dataset.pixiv_utils_last_id;
+            const missingEdit = CONFIG.ENABLE_EDIT_BOOKMARK &&
+              controls.some(control => !hasEditBookmarkButton(control, latestData.id, Boolean(latestData.novel)));
+            if (!idChanged && !missingEdit) return;
+            image.dataset.pixiv_utils_last_id = String(latestData.id);
+            image.dataset.pixiv_utils_last_novel = latestData.novel ? '1' : '0';
+            for (const control of controls) {
+              if (control.isConnected) doExpandedViewControls(control, { forced: true });
+            }
+          });
+        });
+      }, observerOptions);
+    }
+
     if (PIXIV_BLOCKED_TAGS_VALIDATED) {
       // Reset the expanded view's blocked status before re-evaluating.
       delete image.dataset.pixiv_utils_expanded_view_blocked;
@@ -9909,27 +9969,6 @@
       // The artwork was not blocked this pass, so drop any earlier verdict.
       if (isModerationBlocked(image)) clearModerationBlock(image);
       setModerationTooltip(titleTarget, evaluation);
-    }
-
-    // Init MutationObserver for dynamic expanded view.
-    if (image.__vue__) {
-      const target = image.querySelector('.swipe-detector');
-      if (!image.dataset.pixiv_utils_last_id) {
-        initElementObserver(target, mutations => {
-          getImageData(image).then(({ data }) => {
-            if (data.id !== image.dataset.pixiv_utils_last_id) {
-              options.forced = true;
-              doExpandedViewControls(element, options);
-            }
-          });
-        }, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-          attributeFilter: ['href', 'src']
-        });
-      }
-      image.dataset.pixiv_utils_last_id = data.id;
     }
 
     // A replaced or detached button is not proof this control was processed.
