@@ -731,6 +731,19 @@
   }
 
   /**
+   * Checks whether an element contains quoted-tweet author identity.
+   * Current quote cards can render plain text without profile links.
+   * @param {Element|null} element - Candidate header row.
+   * @returns {boolean} Whether identity is present outside media.
+   */
+  function hasQuoteIdentity (element) {
+    if (!element || element.querySelector(SELECTORS.MEDIA_IMAGE)) return false;
+    if (element.querySelector('div.x-avatar, img[alt^="@"]')) return true;
+    return [...element.querySelectorAll(SELECTORS.PROFILE_LINK)]
+      .some(anchor => isProfileHref(getProfileHref(anchor)));
+  }
+
+  /**
    * Finds the right-aligned header row in a quoted tweet card.
    * Quoted cards have no interaction row, so the author header row is used.
    * @param {Element} tweetElement - The quoted tweet article.
@@ -740,22 +753,43 @@
     if (!tweetElement.closest(SELECTORS.EMBEDDED_FRAME)) {
       return null;
     }
-    const hasIdentityLinks = element =>
-      Boolean(element?.querySelector(SELECTORS.PROFILE_LINK)) &&
-      Boolean(element.querySelector(SELECTORS.STATUS_LINK));
+    const headerClass = 'div.flex.min-w-0.items-center.gap-1';
     const structural = tweetElement.firstElementChild?.firstElementChild?.firstElementChild;
-    const headerRow = structural?.closest('div.flex.min-w-0.items-center.gap-1');
-    if (hasIdentityLinks(headerRow)) {
-      return headerRow;
-    }
-    if (hasIdentityLinks(structural)) {
-      return structural;
-    }
-    const classFallback = tweetElement.querySelector('div.flex.min-w-0.items-center.gap-1');
-    if (hasIdentityLinks(classFallback)) {
-      return classFallback;
-    }
-    return [...tweetElement.querySelectorAll('div')].find(hasIdentityLinks) ?? null;
+    const headerRow = structural?.closest(headerClass);
+    if (hasQuoteIdentity(headerRow)) return headerRow;
+    if (hasQuoteIdentity(structural)) return structural;
+    const classFallback = tweetElement.querySelector(headerClass);
+    if (hasQuoteIdentity(classFallback)) return classFallback;
+    return null;
+  }
+
+  /**
+   * Reads author identity from a quote header that renders plain text instead
+   * of profile links.
+   * @param {Element} header - Quoted-tweet header row.
+   * @returns {{username: string, userId: string}|null} Parsed author, or null.
+   */
+  function findQuoteHeaderDetails (header) {
+    const avatarAlt = header.querySelector('img[alt^="@"]')?.getAttribute('alt')?.trim() || '';
+    const leafTexts = [...header.querySelectorAll('*')]
+      .filter(element => !element.children.length)
+      .map(element => element.textContent.trim())
+      .filter(text => /^@[A-Za-z0-9_]+$/.test(text));
+    const handleText = leafTexts.find(text => !avatarAlt || text === avatarAlt) ?? leafTexts[0] ?? avatarAlt;
+    if (!handleText) return null;
+
+    const clone = header.cloneNode(true);
+    clone.querySelectorAll('img').forEach(img => {
+      if ((img.getAttribute('alt') || '').startsWith('@')) {
+        img.remove();
+      } else {
+        img.parentNode.replaceChild(document.createTextNode(img.alt || ''), img);
+      }
+    });
+    const text = clone.textContent.trim();
+    const handleIndex = text.lastIndexOf(handleText);
+    const username = handleIndex > 0 ? text.slice(0, handleIndex).trim() : '';
+    return { username, userId: handleText };
   }
 
   /**
@@ -957,6 +991,12 @@
     if (cached) return cached;
 
     const quoteContext = findQuoteContext(tweetElement);
+    const quoteHeader = findQuoteNameContainer(tweetElement);
+    const headerHasProfileLinks = quoteHeader && [...quoteHeader.querySelectorAll(SELECTORS.PROFILE_LINK)]
+      .some(anchor => isProfileHref(getProfileHref(anchor)));
+    const headerDetails = quoteHeader && !headerHasProfileLinks
+      ? findQuoteHeaderDetails(quoteHeader)
+      : null;
     const tweetText = tweetElement.querySelector(SELECTORS.TWEET_TEXT);
     const statusAuthors = getStatusAuthors(tweetElement, quoteContext);
     const scopedLinks = tweetElement.querySelectorAll(SELECTORS.USER_LINKS);
@@ -995,10 +1035,12 @@
     }
     const authorHrefForId = authorHref || handleCandidate?.href || nameCandidate?.href || '';
     const legacyDetails = findLegacyUserDetails(tweetElement);
-    const details = {
-      username: nameCandidate?.text || legacyDetails.username,
-      userId: authorHrefForId ? `@${authorHrefForId.slice(1)}` : legacyDetails.userId
-    };
+    const details = headerDetails?.userId || headerDetails?.username
+      ? headerDetails
+      : {
+          username: nameCandidate?.text || legacyDetails.username,
+          userId: authorHrefForId ? `@${authorHrefForId.slice(1)}` : legacyDetails.userId
+        };
     userDetails.set(tweetElement, details);
     return details;
   }
@@ -1400,9 +1442,19 @@
    * @returns {string} Canonical origin and status path, or empty.
    */
   function getCanonicalStatusLink (link, replaceHost = true) {
+    return getCanonicalStatusHref(link.href, replaceHost);
+  }
+
+  /**
+   * Resolves a status href without accepting external lookalikes.
+   * @param {string} href - Status href, absolute or relative.
+   * @param {boolean} replaceHost - Whether to apply the configured host.
+   * @returns {string} Canonical origin and status path, or empty.
+   */
+  function getCanonicalStatusHref (href, replaceHost = true) {
     let url;
     try {
-      url = new URL(link.href);
+      url = new URL(href, document.baseURI);
     } catch {
       return '';
     }
@@ -1428,6 +1480,16 @@
       if (quoteContext?.contains(link)) continue;
       const statusLink = getCanonicalStatusLink(link, replaceHost);
       if (statusLink) return statusLink;
+    }
+    const frame = tweetElement.closest(SELECTORS.EMBEDDED_FRAME);
+    if (frame && frame.querySelector(SELECTORS.ARTICLE) === tweetElement) {
+      const overlay = [...frame.children].find(child => child.matches?.('a[href*="/status/"]'));
+      if (overlay) {
+        const statusLink = getCanonicalStatusLink(overlay, replaceHost);
+        if (statusLink) return statusLink;
+      }
+      const dataHref = frame.getAttribute('data-href');
+      if (dataHref) return getCanonicalStatusHref(dataHref, replaceHost);
     }
     return '';
   }
