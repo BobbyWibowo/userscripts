@@ -1,10 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   cleanupPixivUtils,
   flush,
   loadFixture,
   loadPixivUtils
 } from '../helpers/pixiv-utils-harness.js';
+
+// jsdom drives requestAnimationFrame from a 16ms interval that can be starved
+// under full-suite parallel load. Use a zero-delay timer so observer callbacks
+// settle ahead of the polling helper's timers.
+const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
+globalThis.requestAnimationFrame = callback => setTimeout(() => callback(Date.now()), 0);
+
+afterAll(() => {
+  if (originalRequestAnimationFrame) {
+    globalThis.requestAnimationFrame = originalRequestAnimationFrame;
+  } else {
+    delete globalThis.requestAnimationFrame;
+  }
+});
 
 const CARD_SELECTOR = '[data-ga4-label="thumbnail"]';
 const OVERLAY_SELECTOR = '.pixiv_utils_blocked_image_container';
