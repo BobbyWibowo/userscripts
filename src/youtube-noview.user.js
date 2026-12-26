@@ -1139,28 +1139,69 @@
     (element.tagName === 'YTM-SHORTS-LOCKUP-VIEW-MODEL-V2' && element) ||
     element.querySelector('yt-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytm-shorts-lockup-view-model');
 
-  // componentProps payload of a card. Desktop lockups wrap it in a
-  // symbol-keyed envelope ({[Symbol]: {value}}); on home the envelope sits
-  // on a FUNCTION data property (live: data = fn "C" with Symbol(Db)), so
-  // functions must be accepted too. The shorts-shelf variant stores a
-  // plain string-keyed object directly (no symbols). Null when absent.
-  const getLockupPayload = lockupViewModel => {
-    const data = lockupViewModel?.componentProps?.data;
-    if (data === null || data === undefined) return null;
-    if (typeof data !== 'object' && typeof data !== 'function') return null;
-    // Probe every symbol: a live sample had symbols but no payload at index 0,
-    // so trusting symbols[0] can miss the real envelope (and return an
-    // unrelated value). Accept the first payload-shaped value instead.
-    for (const symbol of Object.getOwnPropertySymbols(data)) {
-      const candidate = data[symbol]?.value ?? data[symbol];
-      if (candidate && typeof candidate === 'object' &&
-        (candidate.metadata || candidate.overlayMetadata || candidate.contentType)) {
-        return candidate;
+  // A lockup payload carries metadata, overlayMetadata, or contentType.
+  const isLockupPayload = value => Boolean(value && typeof value === 'object' &&
+    (value.metadata || value.overlayMetadata || value.contentType));
+
+  // Unwrap a payload from an envelope value. Live shapes:
+  // - direct payload ({metadata|overlayMetadata|contentType}) — legacy and
+  //   watch/sidebar lockups;
+  // - a content wrapper ({content: {lockupViewModel|shortsLockupViewModel}})
+  //   — signed-in home rich items (live 2026-12-26), one hop below the
+  //   symbol store's value.
+  const unwrapLockupPayload = value => {
+    if (isLockupPayload(value)) return value;
+    const content = value?.content;
+    if (content && typeof content === 'object') {
+      if (isLockupPayload(content.lockupViewModel)) return content.lockupViewModel;
+      if (isLockupPayload(content.shortsLockupViewModel)) return content.shortsLockupViewModel;
+      for (const child of Object.values(content)) {
+        if (isLockupPayload(child)) return child;
       }
     }
-    // Bare string-keyed object = shorts payload; a symbol-less function is
-    // not a payload (fail open to the API).
-    return typeof data === 'object' ? data : null;
+    return null;
+  };
+
+  // componentProps payload of a card. Desktop lockups wrap it in a
+  // symbol-keyed envelope; on home the envelope sits on a FUNCTION data
+  // property (live: data = fn "C" with Symbol(Db)), so functions must be
+  // accepted too. The shorts-shelf variant stores a plain string-keyed object
+  // directly (no symbols). Signed-in home (live 2026-12-26) moves
+  // componentProps onto the wrapping ytd-rich-item-renderer, not the inner
+  // lockup, and stores the payload under data[Symbol].value.content.*. Null
+  // when absent.
+  const getLockupPayload = (lockupViewModel, element) => {
+    const containers = [
+      lockupViewModel,
+      element,
+      lockupViewModel?.closest?.('ytd-rich-item-renderer'),
+      element?.closest?.('ytd-rich-item-renderer')
+    ];
+    const seenData = new Set();
+    for (const container of containers) {
+      let data;
+      try { data = container?.componentProps?.data; } catch { continue; }
+      if (data === null || data === undefined || seenData.has(data)) continue;
+      seenData.add(data);
+      if (typeof data !== 'object' && typeof data !== 'function') continue;
+      // Probe every symbol: a live sample had symbols but no payload at index 0,
+      // so trusting symbols[0] can miss the real envelope (and return an
+      // unrelated value). Accept the first payload-shaped value instead.
+      for (const symbol of Object.getOwnPropertySymbols(data)) {
+        let store;
+        try { store = data[symbol]; } catch { continue; }
+        const candidate = store && typeof store === 'object' && 'value' in store ? store.value : store;
+        const payload = unwrapLockupPayload(candidate);
+        if (payload) return payload;
+      }
+      if (typeof data === 'object') {
+        const payload = unwrapLockupPayload(data);
+        if (payload) return payload;
+        return data;
+      }
+    }
+    // A symbol-less function is not a payload (fail open to the API).
+    return null;
   };
 
   // Positive playlist detection — never inferred from a missing views row:
@@ -1342,7 +1383,7 @@
       element.dataset.noview_id = videoID;
     }
 
-    const payload = getLockupPayload(findLockupViewModel(element));
+    const payload = getLockupPayload(findLockupViewModel(element), element);
 
     // Playlists are skipped outright: visible (noview_views marker set in
     // finally), no threshold, no fetch — instead of an API fallback.
