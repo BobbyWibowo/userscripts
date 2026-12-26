@@ -13,7 +13,7 @@
 // @grant        GM_getValue
 // @grant        GM_registerMenuCommand
 // @grant        GM_setValue
-// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@f9962b5/src/lib/settings-panel.js#sha256=WmD1Ms69TJ/PciADZkoTzLLdT7+pbHoNzx9IRo7ERzg=
+// @require      https://cdn.jsdelivr.net/gh/BobbyWibowo/userscripts@3420e75/src/lib/settings-panel.js#sha256=A1cfnH1qXsL3OXp7J23a+S2s0jboUQsbX6ETi2ooaFU=
 // @noframes
 // ==/UserScript==
 
@@ -431,6 +431,14 @@
       retainPending: true,
       discardOnCancel: true,
       reloadOnSave: true,
+      footerContent: () => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'us-settings-button noview-settings-reload';
+        button.textContent = 'Reload page';
+        button.addEventListener('click', () => location.reload());
+        return button;
+      },
       onOpen: () => decorateEntryCounts(),
       onReset: () => decorateEntryCounts(),
       onBeforeCancel: panel => !panel.hasUnsavedChanges() ||
@@ -508,6 +516,10 @@
 
     dialog.us-settings .us-settings-label .noview-entry-count {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    dialog.us-settings .noview-settings-reload {
+      margin-right: auto;
     }
   `);
 
