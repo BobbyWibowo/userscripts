@@ -17,6 +17,15 @@ const cardWithArtwork = id => cards().find(card => card.querySelector(`a[href*="
 
 const plainCard = () => cardWithArtwork('16112933');
 
+const waitForCondition = async (predicate, timeout = 3000) => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    if (predicate()) return;
+    if (Date.now() >= deadline) throw new Error('Timed out waiting for observer update');
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+};
+
 /**
  * Attach a synthetic React fiber chain to a card element. The first entry is
  * the card's own host fiber; each following entry is a component fiber
@@ -791,7 +800,14 @@ describe('pixiv-utils React artwork data extraction', () => {
     date.textContent = '2024-02-03T10:30:00Z';
     updated.textContent = 'Image updated on 2024-05-06T09:20:00Z';
     image.querySelector('img').setAttribute('src', 'https://i.pximg.net/new.jpg');
-    await new Promise(resolve => setTimeout(resolve, 120));
+    await waitForCondition(() =>
+      controls.querySelector('.pixiv_utils_edit_bookmark')?.href ===
+        'https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988' &&
+      dateDuplicate.dataset.pixiv_utils_date_timestamp ===
+        String(Date.parse('2024-02-03T10:30:00Z')) &&
+      updatedDuplicate.dataset.pixiv_utils_date_timestamp ===
+        String(Date.parse('2024-05-06T09:20:00Z'))
+    );
     await flush(6);
 
     const edits = controls.querySelectorAll('.pixiv_utils_edit_bookmark');
@@ -843,7 +859,10 @@ describe('pixiv-utils React artwork data extraction', () => {
     image.__vue__._props.item = artwork('153324988');
     history.pushState({}, '', '/artworks/153324988');
     image.querySelector('img').setAttribute('src', 'https://i.pximg.net/new.jpg');
-    await new Promise(resolve => setTimeout(resolve, 120));
+    await waitForCondition(() =>
+      controls.querySelector('.pixiv_utils_edit_bookmark')?.href ===
+        'https://www.pixiv.net/bookmark_add.php?type=illust&illust_id=153324988'
+    );
     await flush(6);
 
     const edits = controls.querySelectorAll('.pixiv_utils_edit_bookmark');
@@ -1001,7 +1020,16 @@ describe('pixiv-utils React artwork data extraction', () => {
     const updated = document.createElement('div');
     updated.textContent = 'Novel 29738177';
     root.append(updated);
-    await new Promise(resolve => setTimeout(resolve, 120));
+    await waitForCondition(() =>
+      topControls.querySelector('.pixiv_utils_edit_bookmark')?.href ===
+        'https://www.pixiv.net/novel/bookmark_add.php?id=29738177' &&
+      bottomControls.querySelector('.pixiv_utils_edit_bookmark')?.href ===
+        'https://www.pixiv.net/novel/bookmark_add.php?id=29738177' &&
+      dateTop.nextElementSibling?.dataset.pixiv_utils_date_timestamp ===
+        String(Date.parse('2024-03-04T12:00:00Z')) &&
+      dateBottom.nextElementSibling?.dataset.pixiv_utils_date_timestamp ===
+        String(Date.parse('2024-04-05T08:15:00Z'))
+    );
     await flush(6);
 
     checkControls(topControls, 'top-native', 29738177);
