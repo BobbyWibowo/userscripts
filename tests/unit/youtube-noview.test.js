@@ -578,6 +578,33 @@ describe('youtube-noview DOM view parser and playlist skip', () => {
     expect(card.dataset.noview_threshold_unmet).toBeUndefined();
   });
 
+  it('reads signed-in home wrapper payloads under the content envelope (live 2026-12-26)', async () => {
+    await loadNoview();
+    // On signed-in home, componentProps sits on the wrapping
+    // ytd-rich-item-renderer (not the inner lockup) and the symbol store's
+    // value wraps the payload in content.lockupViewModel /
+    // content.shortsLockupViewModel. Missing either hop forced every card
+    // (normal videos and shorts) to the API fallback.
+    const [videoCard, shortsCard, playlistCard] = installPage({
+      cards: [
+        { href: watchUrl(vid(1)), viewsText: '496K', homePayload: true },
+        { href: watchUrl(vid(2)), type: 'shorts', viewsText: '2.9M views', homePayload: true },
+        { href: watchUrl(vid(3)), playlist: true, homePayload: true }
+      ]
+    });
+
+    navigate();
+    await pump(() => videoCard.dataset.noview_views !== undefined &&
+      shortsCard.dataset.noview_views !== undefined &&
+      playlistCard.dataset.noview_views !== undefined);
+
+    expect(fetchCalls()).toHaveLength(0);
+    expect(videoCard.dataset.noview_views).toBe('1000');
+    expect(shortsCard.dataset.noview_views).toBe('1000');
+    // Playlist contentType inside content.lockupViewModel is still recognized.
+    expect(playlistCard.dataset.noview_views).toBe('');
+  });
+
   it('routes labelled exact shorts rows to the API (watching guard)', async () => {
     await loadNoview();
     // Shorts rows carry no PLAY_ARROW icon gate, so a live row can look like

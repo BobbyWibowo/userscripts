@@ -333,6 +333,10 @@ const buildCard = (card, id) => {
  * - dataAsFunction: put the symbol envelope on a FUNCTION data property,
  *   mirroring live home desktop lockups (data = fn with a symbol key) —
  *   the 2026-11-16 regression shape.
+ * - homePayload: signed-in home shape (live 2026-12-26) — componentProps
+ *   moves to the wrapping ytd-rich-item-renderer (not the inner lockup) and
+ *   the symbol store's value wraps the payload in
+ *   content.lockupViewModel (or content.shortsLockupViewModel for shorts).
  *
  * type:'shorts' always attaches (live shorts cards always carry
  * componentProps), as a plain string-keyed data object with
@@ -371,13 +375,18 @@ const attachLockupPayload = (element, card) => {
         ? { secondaryText: { content: card.viewsText } }
         : {})
     };
-    lockup.componentProps = {
-      data: {
-        entityId: `shorts_${element.id}`,
-        accessibilityText: 'Short title, 2.7 million views - play Short',
-        overlayMetadata
-      }
+    const payload = {
+      entityId: `shorts_${element.id}`,
+      accessibilityText: 'Short title, 2.7 million views - play Short',
+      overlayMetadata
     };
+    if (card.homePayload) {
+      const data = () => {};
+      data[Symbol('bridge')] = { value: { content: { shortsLockupViewModel: payload }, trackingParams: 'x' } };
+      element.componentProps = { data };
+    } else {
+      lockup.componentProps = { data: payload };
+    }
     return;
   }
   if (!card.channelId && card.viewsText === undefined && !card.playlist && !card.noViewsRow) return;
@@ -426,6 +435,13 @@ const attachLockupPayload = (element, card) => {
   }
   value.metadata = metadata;
 
+  if (card.homePayload) {
+    const data = () => {};
+    data[Symbol('bridge')] = { value: { content: { lockupViewModel: value }, trackingParams: 'x' } };
+    element.componentProps = { data };
+    return;
+  }
+
   const data = card.dataAsFunction ? () => {} : {};
   data[Symbol('bridge')] = { value };
   lockup.componentProps = { data };
@@ -441,6 +457,8 @@ const attachLockupPayload = (element, card) => {
  *   noViewsRow  – contentType VIDEO without a views row (false-positive guard)
  *   playlist    – contentType LOCKUP_CONTENT_TYPE_PLAYLIST, no views row
  *   dataAsFunction – symbol envelope on a function data property (live shape)
+ *   homePayload – signed-in home wrapper componentProps + content envelope
+ *                 (live 2026-12-26 for video and shorts)
  *   type        – 'shorts' renders the shorts-shelf inner component
  *                 (componentProps always attached; viewsText feeds
  *                 overlayMetadata.secondaryText); 'grid' renders an
