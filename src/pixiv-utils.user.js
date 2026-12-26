@@ -289,6 +289,7 @@
     `,
 
     SELECTORS_IMAGE_AUXILIARY_ELEMENTS: /*css*/`
+      span:has(> pixiv-icon[name*="Translation"]),
       /* illustrations page's popular projects section */
       div:has(> a[href*="/bookmark_detail"]),
       /* novels page's recommended works section */
