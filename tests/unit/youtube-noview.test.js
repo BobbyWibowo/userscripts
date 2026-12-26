@@ -1413,7 +1413,7 @@ describe('youtube-noview settings panel', () => {
   });
 
   it('exposes the expected field keys, types, defaults, and tabs', async () => {
-    const { options } = await openFakePanel();
+    const { options, fx } = await openFakePanel();
     const { fields } = options;
 
     expect(Object.keys(fields)).toEqual([
@@ -1463,6 +1463,14 @@ describe('youtube-noview settings panel', () => {
       discardOnCancel: true,
       reloadOnSave: true
     });
+    expect(typeof options.footerContent).toBe('function');
+    const reload = options.footerContent();
+    expect(reload.textContent).toBe('Reload page');
+    expect(reload.classList.contains('noview-settings-reload')).toBe(true);
+    expect(reload.classList.contains('us-settings-button')).toBe(true);
+    expect(fx.styles().some(css =>
+      /dialog\.us-settings \.noview-settings-reload[\s\S]*margin-right: auto/.test(css)
+    )).toBe(true);
     expect(typeof options.onBeforeCancel).toBe('function');
     expect(typeof options.storage.get).toBe('function');
     expect(typeof options.storage.set).toBe('function');
@@ -1566,6 +1574,11 @@ describe('youtube-noview settings panel', () => {
 
       expect([...document.querySelectorAll('.us-settings-tab')].map(tab => tab.textContent))
         .toEqual(['General', 'Thresholds', 'Filters', 'Selectors']);
+
+      const reload = document.querySelector('.noview-settings-reload');
+      expect(reload).not.toBeNull();
+      expect(reload.textContent).toBe('Reload page');
+      expect(reload.nextElementSibling.textContent).toBe('Cancel');
 
       // Saving through the real library round-trips the encoded shapes:
       // list fields persist as arrays, cleared optional numbers as null.
